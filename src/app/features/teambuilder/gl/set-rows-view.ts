@@ -78,7 +78,7 @@ export class SetRowsView {
         const categoryX = right - 52 - CATEGORY_ICON_W;
         categoryBadge(ctx, move.category, categoryX, cy);
         const type = { x: categoryX - 8 - 96, y: cy - 13, w: 96, h: 26 };
-        renderer.rect(type.x, type.y, type.w, type.h, { fill: typeRgba(move.type) ?? p.rim, radius: 4 });
+        renderer.rect(type.x, type.y, type.w, type.h, { fill: typeRgba(move.type) ?? p.rim, radius: type.h / 2 });
         label(ctx, move.type, type.x + type.w / 2, cy, { size: 16 }, WHITE, { align: 'center' });
       }
     }

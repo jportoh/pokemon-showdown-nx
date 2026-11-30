@@ -191,7 +191,7 @@ export class ChooserView {
         categoryBadge(ctx, category, end, cy);
         if (option.type) {
           end -= 8 + 90;
-          renderer.rect(end, cy - 13, 90, 26, { fill: typeRgba(option.type) ?? p.rim, radius: 4 });
+          renderer.rect(end, cy - 13, 90, 26, { fill: typeRgba(option.type) ?? p.rim, radius: 13 });
           label(ctx, option.type, end + 45, cy, { size: 16 }, WHITE, { align: 'center', maxWidth: 84 });
         }
         break;
@@ -200,7 +200,7 @@ export class ChooserView {
         const types = option.types ?? [];
         types.forEach((type, i) => {
           const tx = right - (types.length - i) * 92 + 8;
-          renderer.rect(tx, cy - 13, 84, 26, { fill: typeRgba(type) ?? p.rim, radius: 4 });
+          renderer.rect(tx, cy - 13, 84, 26, { fill: typeRgba(type) ?? p.rim, radius: 13 });
           label(ctx, type, tx + 42, cy, { size: 16 }, WHITE, { align: 'center', maxWidth: 78 });
         });
         end = right - types.length * 92;

@@ -1,16 +1,21 @@
 import { computed, inject } from '@angular/core';
+import { ChampionsDex, DexSpecies } from '@core/dex/champions-dex';
 import { withAlpha } from '@core/gl/gl-renderer';
 import { STAGE_H, STAGE_W } from '@core/gl/gl-stage';
-import { ListView, UiContext, button, label, retroBox } from '@core/gl/ui/retro-kit';
-import { menuFocus } from '@core/gl/ui/menu-kit';
+import { ImagePriority } from '@core/gl/sprite-bitmaps';
+import { ListRow, ListView, UiContext, arrowButton, label } from '@core/gl/ui/retro-kit';
+import { drawChip, drawKeyButton, menuFocus, menuPanel } from '@core/gl/ui/menu-kit';
 import { Team } from '@features/teambuilder/models/team';
 import { TeamValidation } from '@features/teambuilder/state/team-validation';
-import { WrapCache, entrance } from './tb-draw';
+import { WHITE, WrapCache, entrance } from './tb-draw';
 import { shortFormat } from './team-grid-view';
 
-const BOX = { x: 200, y: 110, w: 880, h: 500 };
-const LIST = { x: BOX.x + 28, y: BOX.y + 172, w: BOX.w - 56, h: 256 };
-const ROW_H = 58;
+/** The box: as tall as the answer needs, its list from LIST_TOP. */
+const BOX = { x: 200, w: 880 };
+const PAD = 36;
+const LIST_TOP = 170;
+const ROW_H = 72;
+const ROW_GAP = 8;
 const ROWS = 4;
 export const VALIDATION_BACK_ID = 'validation-back';
 
@@ -21,7 +26,8 @@ export const VALIDATION_BACK_ID = 'validation-back';
  */
 export class ValidationView {
   private readonly validation = inject(TeamValidation);
-  private readonly list = new ListView('problem', ROW_H, ROWS, 8, true);
+  private readonly dex = inject(ChampionsDex);
+  private readonly list = new ListView('problem', ROW_H, ROWS, ROW_GAP, true);
   private readonly wraps = new WrapCache();
   /** When it opened (on the next frame drawn after validate()). */
   private openedAt: number | null = null;
@@ -46,37 +52,72 @@ export class ValidationView {
     const shown = entrance(ctx.now, this.openedAt, 0, 220);
     ctx.renderer.rect(0, 0, STAGE_W, STAGE_H, { fill: withAlpha(p.bg, 0.72 * shown) });
     ctx.focus.trap();
-    const box = { ...BOX, y: BOX.y + (1 - shown) * 16 };
-    const dy = box.y - BOX.y;
-    retroBox(ctx, box);
-
-    const x = box.x + 28;
-    label(ctx, 'Validate', x, box.y + 40, { size: 28, bold: true }, p.ink);
-    label(ctx, `${team.name} · ${shortFormat(team.format)}`, x + 140, box.y + 42, { size: 20 }, p.muted, { maxWidth: box.w - 196 });
-    const status = this.status();
-    const color = status === 'checking' ? p.muted : status === 'valid' ? p.teal : p.danger;
-    ctx.renderer.rect(x, box.y + 76, box.w - 56, 64, { fill: p.bg, radius: 10 });
-    label(ctx, this.message(), x + 18, box.y + 108, { size: 22, bold: true }, color, { maxWidth: box.w - 92 });
-
     const problems = this.problems();
-    if (problems.length > 0) {
-      this.list.draw(
-        ctx,
-        LIST.x,
-        LIST.y + dy,
-        LIST.w,
-        problems.length,
-        (row) => {
-          const { box: rowBox } = row;
-          ctx.renderer.rect(rowBox.x, rowBox.y, rowBox.w, rowBox.h, { fill: row.focused ? p.select : [0, 0, 0, 0], stroke: p.rim, radius: 8, border: 2 });
-          // One line or two, in the middle of the row.
-          const lines = this.wraps.get(ctx, problems[row.index], { size: 18 }, rowBox.w - 32, 2).length;
-          this.wraps.draw(ctx, problems[row.index], rowBox.x + 16, rowBox.y + (rowBox.h - lines * 24) / 2, rowBox.w - 32, 24, { size: 18 }, p.ink, 2);
-          if (row.focused) menuFocus(ctx, rowBox, 8);
-        },
-        () => undefined,
-      );
+    const rows = Math.min(ROWS, problems.length);
+    const h = LIST_TOP + rows * (ROW_H + ROW_GAP) + 72;
+    const box = { ...BOX, h, y: (STAGE_H - h) / 2 + (1 - shown) * 16 };
+    menuPanel(ctx, box);
+
+    const x = box.x + PAD;
+    const right = box.x + box.w - PAD;
+    label(ctx, 'Validate', x, box.y + 44, { size: 30, bold: true }, p.ink);
+    const format = shortFormat(team.format);
+    drawChip(ctx, { text: format, tone: 'muted' }, right - ctx.text.measure(format, { size: 16, bold: true }) - 24, box.y + 44, 1, 32);
+    this.drawVerdict(ctx, team, problems.length, x, box.y, right);
+
+    if (rows > 0) {
+      this.list.draw(ctx, x, box.y + LIST_TOP, right - x, problems.length, (row) => this.drawProblem(ctx, row, problems[row.index], team), () => undefined);
     }
-    button(ctx, VALIDATION_BACK_ID, { x, y: box.y + box.h - 64, w: 140, h: 44 }, 'Close', { size: 18, accept: close });
+    const footY = box.y + h - 62;
+    if (problems.length > ROWS) {
+      const page = (by: 1 | -1) => this.list.page(by, problems.length, ctx.focus);
+      arrowButton(ctx, 'validation-up', { x, y: footY, w: 72, h: 44 }, '▲', this.list.canPage(-1, problems.length), () => page(-1));
+      arrowButton(ctx, 'validation-down', { x: x + 82, y: footY, w: 72, h: 44 }, '▼', this.list.canPage(1, problems.length), () => page(1));
+      label(ctx, this.list.range(problems.length), x + 172, footY + 22, { size: 17 }, p.muted);
+    }
+    // On the d-pad's path too: with no problems it's the only control.
+    drawKeyButton(ctx, VALIDATION_BACK_ID, { x: right - 136, y: footY, w: 136, h: 44 }, 'B', 'Close', close, false);
+  }
+
+  /** The verdict's mark, what the server said, and the team with how many problems it has. */
+  private drawVerdict(ctx: UiContext, team: Team, problems: number, x: number, top: number, right: number): void {
+    const p = ctx.palette;
+    const status = this.status();
+    const checking = status === 'checking';
+    const valid = status === 'valid';
+    ctx.renderer.rect(x, top + 88, 60, 60, { fill: checking ? p.rim : valid ? p.accent : p.danger, radius: 30 });
+    label(ctx, checking ? '…' : valid ? '✓' : '!', x + 30, top + 118, { size: 32, bold: true }, checking ? p.ink : valid ? WHITE : p.contrast, { align: 'center' });
+    const left = x + 78;
+    const style = { size: 22, bold: true };
+    const lines = Math.max(1, this.wraps.get(ctx, this.message(), style, right - left, 2).length);
+    const textTop = top + 118 - (lines * 27 + 24) / 2;
+    this.wraps.draw(ctx, this.message(), left, textTop, right - left, 27, style, p.ink, 2);
+    const count = problems === 0 ? '' : problems === 1 ? ' · 1 problem' : ` · ${problems} problems`;
+    label(ctx, team.name + count, left, textTop + lines * 27 + 12, { size: 18 }, p.muted, { maxWidth: right - left });
+  }
+
+  /** A problem's row, with the Pokémon it's about when it names one. */
+  private drawProblem(ctx: UiContext, row: ListRow, problem: string, team: Team): void {
+    const p = ctx.palette;
+    const { box, focused } = row;
+    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.panel, stroke: p.rim, radius: 14, border: 1 });
+    const species = this.speciesIn(problem, team);
+    const sprite = species ? ctx.images.sprite(species.sprite, false, ImagePriority.Screen) : null;
+    if (sprite) ctx.renderer.rect(box.x + 12, box.y + 4, 64, 64, { fill: WHITE, texture: sprite });
+    const left = box.x + (species ? 90 : 20);
+    const width = box.x + box.w - 16 - left;
+    // One line or two, in the middle of the row.
+    const lines = Math.max(1, this.wraps.get(ctx, problem, { size: 19 }, width, 2).length);
+    this.wraps.draw(ctx, problem, left, box.y + (box.h - lines * 25) / 2, width, 25, { size: 19 }, p.ink, 2);
+    if (focused) menuFocus(ctx, box, 14);
+  }
+
+  /** The team's Pokémon a problem names, by nickname or species (the longest name first: Mewtwo isn't Mew). */
+  private speciesIn(problem: string, team: Team): DexSpecies | undefined {
+    const named = team.sets
+      .flatMap((set) => [set.name, set.species].map((name) => ({ name, species: set.species })))
+      .filter(({ name }) => name && problem.includes(name))
+      .sort((a, b) => b.name.length - a.name.length)[0];
+    return named && this.dex.species(named.species);
   }
 }
