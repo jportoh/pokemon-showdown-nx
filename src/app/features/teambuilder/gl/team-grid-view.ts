@@ -7,7 +7,7 @@ import { Box, UiContext, label } from '@core/gl/ui/retro-kit';
 
 import { MAX_TEAM_SIZE, Team } from '@features/teambuilder/models/team';
 import { formatLabel } from '@shared/data/formats';
-import { BAR_FILL, EDIT_X, TOP, WHITE, arrow, entrance, fadeIn, typeRgba } from './tb-draw';
+import { STAR_FILL, EDIT_X, TOP, WHITE, arrow, entrance, fadeIn, typeRgba } from './tb-draw';
 
 const BLACK: Rgba = [0, 0, 0, 1];
 
@@ -42,7 +42,7 @@ export const STAR_W = STAR[0].length * STAR_SCALE;
 /** Draws the favourite's star (gold over an ink shadow, so it shows on light and dark cards). */
 export function favouriteStar(ctx: UiContext, x: number, y: number): void {
   arrow(ctx, STAR, x + 1, y + 2, STAR_SCALE, ctx.palette.ink);
-  arrow(ctx, STAR, x, y, STAR_SCALE, BAR_FILL);
+  arrow(ctx, STAR, x, y, STAR_SCALE, STAR_FILL);
 }
 
 /**

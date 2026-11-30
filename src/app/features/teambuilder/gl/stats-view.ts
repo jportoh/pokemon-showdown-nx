@@ -5,7 +5,7 @@ import { Box, UiContext, label } from '@core/gl/ui/retro-kit';
 import { drawKeyButton, menuFocus, menuModal } from '@core/gl/ui/menu-kit';
 import { MAX_STAT_POINTS, MAX_TOTAL_STAT_POINTS, NATURES, STAT_IDS, STAT_NAMES, calcStat, totalStatPoints } from '@features/teambuilder/data/game-rules';
 import { PokemonSet, StatId, StatSpread } from '@features/teambuilder/models/team';
-import { BAR_FILL, BAR_FULL, LEFT, LOWERED_FILL, RIGHT, WHITE, arrow, card, menuCard, ring } from './tb-draw';
+import { DOWN, LEFT, RIGHT, UP, arrow, menuCard } from './tb-draw';
 
 const FULL_NAMES: Record<StatId, string> = { hp: 'HP', atk: 'Attack', def: 'Defense', spa: 'Sp. Atk', spd: 'Sp. Def', spe: 'Speed' };
 const DEFAULT_NATURE = 'Serious';
@@ -20,6 +20,11 @@ const NATURE_GRID: readonly { name: string; neutral: boolean; row: number; colum
     column,
   })),
 );
+const HEADER_H = 66;
+const ROW_H = 71;
+/** The card's room over and under its rows. */
+const PAD = 5;
+const NATURE_W = 450;
 const NATURE_ID = 'stat-nature';
 const CELL_PREFIX = 'nature-';
 
@@ -43,8 +48,8 @@ export interface StatsModel {
 }
 
 /**
- * The Stats tab (SetStats on the canvas), Pokémon Champions style in the retro palette, beside the
- * compact card: six full-width rows (the stat at level 50, a gauge of its 32 points) under the points
+ * The Stats tab, Pokémon Champions style, beside the compact card: a card with a row per stat (the
+ * stat at level 50, tinted by the nature, and a gauge of its 32 points) under one with the points
  * spent and the nature. The focused row is edited as it is: left/right move a point at a time (held,
  * faster and faster), kept at once; A fills it as far as the 66 in all allow, or empties it when full.
  * ZL undoes everything changed since the tab opened. A on the nature opens the natures' grid in a
@@ -120,17 +125,23 @@ export class StatsView {
   draw(ctx: UiContext, area: Box, model: StatsModel): void {
     this.model = model;
     this.initial ??= { ...(model.set.evs ?? {}) };
-    const p = ctx.palette;
     const used = totalStatPoints(this.spread());
-    const natureBox = { x: area.x + area.w - 440, y: area.y, w: 440, h: 56 };
-    this.drawPointsTotal(ctx, area.x, area.y + 16, used);
-    if (model.note) label(ctx, model.note, area.x, area.y + 44, { size: 16 }, p.muted, { maxWidth: natureBox.x - area.x - 16 });
-    this.drawNatureButton(ctx, natureBox);
-    STAT_IDS.forEach((stat, i) => this.drawRow(ctx, { x: area.x, y: area.y + 64 + i * 76, w: area.w, h: 70 }, stat, used));
+    const header = { x: area.x, y: area.y, w: area.w, h: HEADER_H };
+    menuCard(ctx, header);
+    this.drawPointsTotal(ctx, header, used);
+    this.drawNatureButton(ctx, { x: header.x + header.w - NATURE_W - 6, y: header.y + 6, w: NATURE_W, h: header.h - 12 });
+    const height = STAT_IDS.length * ROW_H + PAD * 2;
+    const rows = { x: area.x, y: area.y + area.h - height, w: area.w, h: height };
+    menuCard(ctx, rows);
+    STAT_IDS.forEach((stat, i) => {
+      const y = rows.y + PAD + i * ROW_H;
+      if (i) ctx.renderer.rect(rows.x + 20, y, rows.w - 40, 1, { fill: ctx.palette.rim });
+      this.drawRow(ctx, { x: rows.x + PAD, y, w: rows.w - PAD * 2, h: ROW_H }, stat);
+    });
     if (this.choosingNature) this.drawNatures(ctx);
   }
 
-  private drawRow(ctx: UiContext, box: Box, stat: StatId, used: number): void {
+  private drawRow(ctx: UiContext, box: Box, stat: StatId): void {
     const p = ctx.palette;
     const model = this.model!;
     const wasFocused = this.focusedStat() === stat;
@@ -147,62 +158,78 @@ export class StatsView {
     });
     // A click on its arrows (web) focuses them: the row still counts as focused.
     const active = focused || this.focusedStat() === stat;
-    card(ctx, box, { focused: active });
+    if (active) {
+      ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.select, radius: 14 });
+      menuFocus(ctx, box, 14);
+    }
     const points = pointsOf(this.spread(), stat);
     const base = model.baseStats?.[stat] ?? 0;
     const total = model.baseStats ? calcStat(stat, base, points, this.natureName()) : 0;
-    label(ctx, FULL_NAMES[stat], box.x + 20, box.y + 24, { size: 24, bold: true }, p.ink, { maxWidth: 130 });
-    label(ctx, `Base ${base}`, box.x + 20, box.y + 52, { size: 18 }, p.muted, { fast: true });
-    this.signBadge(ctx, stat, box.x + 160, box.y + 21, 28);
-    label(ctx, String(total), box.x + 272, box.y + box.h / 2, { size: 34, bold: true }, p.ink, { align: 'right', fast: true });
-    const bar = { x: box.x + 318, y: box.y + 15, w: 500, h: 40 };
+    const cy = box.y + box.h / 2;
+    label(ctx, FULL_NAMES[stat], box.x + 18, box.y + 25, { size: 22 }, p.ink, { maxWidth: 130 });
+    label(ctx, `Base ${base}`, box.x + 18, box.y + 51, { size: 17 }, p.muted, { fast: true });
+    const nature = NATURES.find((n) => n.name === this.natureName());
+    const tint = !nature?.plus || !nature.minus ? null : nature.plus === stat ? p.accentText : nature.minus === stat ? p.lowered : null;
+    if (tint) arrow(ctx, tint === p.accentText ? UP : DOWN, box.x + 160, cy - 6, 3, tint);
+    label(ctx, String(total), box.x + 262, cy, { size: 32, bold: true }, tint ?? p.ink, { align: 'right', fast: true });
+    const bar = { x: box.x + 316, y: cy - 14, w: 500, h: 28 };
     // The focused row shows its arrows (clickable on the web) and how far its points can go.
     if (active) {
-      this.clickArrow(ctx, `${rowId(stat)}-less`, { x: bar.x - 30, y: bar.y + 4, w: 24, h: 32 }, LEFT, () => this.setPoints(stat, points - 1));
-      this.clickArrow(ctx, `${rowId(stat)}-more`, { x: bar.x + bar.w + 8, y: bar.y + 4, w: 24, h: 32 }, RIGHT, () => this.setPoints(stat, points + 1));
+      this.clickArrow(ctx, `${rowId(stat)}-less`, { x: bar.x - 34, y: cy - 16, w: 24, h: 32 }, LEFT, () => this.setPoints(stat, points - 1));
+      this.clickArrow(ctx, `${rowId(stat)}-more`, { x: bar.x + bar.w + 10, y: cy - 16, w: 24, h: 32 }, RIGHT, () => this.setPoints(stat, points + 1));
     }
-    this.gauge(ctx, bar, points, active ? this.reachable(stat) : 0, used);
-    label(ctx, String(points), box.x + 904, box.y + box.h / 2, { size: 28, bold: true }, p.ink, { align: 'right', fast: true });
-    label(ctx, '/32', box.x + 908, box.y + box.h / 2 + 3, { size: 18 }, p.muted);
-    ring(ctx, box, active);
+    this.gauge(ctx, bar, points, active ? this.reachable(stat) : 0);
+    const maxW = label(ctx, '/32', box.x + box.w - 16, cy + 3, { size: 18 }, p.muted, { align: 'right' });
+    label(ctx, String(points), box.x + box.w - 20 - maxW, cy, { size: 27, bold: true }, p.ink, { align: 'right', fast: true });
   }
 
-  private drawPointsTotal(ctx: UiContext, x: number, cy: number, used: number): void {
+  /** The points spent of the 66, as a number and a bar, and the line about the Mega under them. */
+  private drawPointsTotal(ctx: UiContext, box: Box, used: number): void {
     const p = ctx.palette;
-    const width = label(ctx, 'Stat points', x, cy, { size: 20 }, p.muted);
-    const value = label(ctx, String(used), x + width + 14, cy, { size: 28, bold: true }, used >= MAX_TOTAL_STAT_POINTS ? BAR_FULL : p.ink, { fast: true });
-    label(ctx, ` / ${MAX_TOTAL_STAT_POINTS}`, x + width + 14 + value, cy + 3, { size: 20 }, p.muted);
+    const note = this.model?.note;
+    const cy = box.y + (note ? 24 : box.h / 2);
+    let x = box.x + 23;
+    x += label(ctx, 'Stat points', x, cy, { size: 20 }, p.muted) + 14;
+    x += label(ctx, String(used), x, cy, { size: 27, bold: true }, p.ink, { fast: true });
+    x += label(ctx, ` / ${MAX_TOTAL_STAT_POINTS}`, x, cy + 3, { size: 20 }, p.muted) + 18;
+    const end = box.x + box.w - NATURE_W - 22;
+    const barW = Math.min(180, end - x);
+    ctx.renderer.rect(x, cy - 6, barW, 12, { fill: p.segmentFree, radius: 6 });
+    if (used) ctx.renderer.rect(x, cy - 6, Math.max(12, (barW * Math.min(used, MAX_TOTAL_STAT_POINTS)) / MAX_TOTAL_STAT_POINTS), 12, { fill: p.accent, radius: 6 });
+    if (note) label(ctx, note, box.x + 23, box.y + 49, { size: 16 }, p.muted, { maxWidth: end - box.x - 23 });
   }
 
   /** The 32 points as segments: spent, still reachable (on the focused row), or out of reach. */
-  private gauge(ctx: UiContext, box: Box, points: number, reachable: number, used: number): void {
+  private gauge(ctx: UiContext, box: Box, points: number, reachable: number): void {
     const p = ctx.palette;
-    const pad = 6;
     const gap = 3;
-    const fill = used >= MAX_TOTAL_STAT_POINTS ? BAR_FULL : BAR_FILL;
-    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.input, stroke: p.outline, radius: 4, border: 2 });
-    const size = (box.w - pad * 2 - gap * (MAX_STAT_POINTS - 1)) / MAX_STAT_POINTS;
+    const size = (box.w - gap * (MAX_STAT_POINTS - 1)) / MAX_STAT_POINTS;
+    const free = withAlpha(p.segmentFree, reachable ? 0.15 : 0.4);
     for (let i = 0; i < MAX_STAT_POINTS; i++) {
-      const color = i < points ? fill : i < reachable ? ctx.palette.segmentFree : p.button;
-      ctx.renderer.rect(box.x + pad + i * (size + gap), box.y + pad, size, box.h - pad * 2, { fill: color });
+      const color = i < points ? p.accent : i < reachable ? p.segmentFree : free;
+      ctx.renderer.rect(box.x + i * (size + gap), box.y, size, box.h, { fill: color, radius: 4 });
     }
   }
 
+  /** The nature and what it changes, at the header's right; A opens the grid. */
   private drawNatureButton(ctx: UiContext, box: Box): void {
     const p = ctx.palette;
     const focused = ctx.focus.control({ id: NATURE_ID, ...box, accept: () => this.openNatures() });
-    card(ctx, box, { active: this.choosingNature, focused });
+    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.input, stroke: p.rim, border: 2, radius: 14 });
     const name = this.natureName();
     const nature = NATURES.find((n) => n.name === name);
     const cy = box.y + box.h / 2;
-    let x = box.x + 16;
+    let x = box.x + 18;
     x += label(ctx, 'Nature', x, cy, { size: 18 }, p.muted) + 14;
-    x += label(ctx, name, x, cy, { size: 24, bold: true }, p.ink) + 14;
+    x += label(ctx, name, x, cy, { size: 23, bold: true }, p.ink) + 18;
     if (nature?.plus && nature.minus) {
-      x += label(ctx, `+${STAT_NAMES[nature.plus]}`, x, cy, { size: 18, bold: true }, p.accentText) + 10;
-      label(ctx, `−${STAT_NAMES[nature.minus]}`, x, cy, { size: 18, bold: true }, ctx.palette.lowered);
+      for (const [mask, stat, color] of [[UP, nature.plus, p.accentText], [DOWN, nature.minus, p.lowered]] as const) {
+        arrow(ctx, mask, x, cy - 4, 2, color);
+        x += 20;
+        x += label(ctx, FULL_NAMES[stat], x, cy, { size: 18 }, color, { maxWidth: box.x + box.w - 12 - x }) + 14;
+      }
     } else label(ctx, 'Neutral', x, cy, { size: 18 }, p.muted);
-    ring(ctx, box, focused);
+    if (focused) menuFocus(ctx, box, 14);
   }
 
   /** The natures' grid in a modal; beside it, the stats the focused one would leave. B (or its button, for a finger) keeps it. */
@@ -264,15 +291,6 @@ export class StatsView {
       label(ctx, String(to), right, y + 35, { size: 25, bold: true }, stat === raised ? p.accentText : stat === lowered ? p.lowered : p.ink, { align: 'right', fast: true });
       if (from !== to) label(ctx, `${from} →`, right - 58, y + 35, { size: 19 }, p.muted, { align: 'right', fast: true });
     });
-  }
-
-  /** The nature's + or − on a stat, in a badge. */
-  private signBadge(ctx: UiContext, stat: StatId, x: number, y: number, size: number): void {
-    const nature = NATURES.find((n) => n.name === this.natureName());
-    const sign = nature?.plus === stat ? '+' : nature?.minus === stat ? '−' : '';
-    if (!sign) return;
-    ctx.renderer.rect(x, y, size, size, { fill: sign === '+' ? ctx.palette.accent : LOWERED_FILL, radius: 4 });
-    label(ctx, sign, x + size / 2, y + size / 2, { size: size - 8, bold: true }, WHITE, { align: 'center' });
   }
 
   /** A click-only pixel arrow (a point less or more). */
