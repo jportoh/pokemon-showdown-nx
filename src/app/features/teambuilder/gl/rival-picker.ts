@@ -1,34 +1,34 @@
 import { inject } from '@angular/core';
 import { ChampionsDex } from '@core/dex/champions-dex';
+import { withAlpha } from '@core/gl/gl-renderer';
 import { CanvasFocus } from '@core/gl/canvas-ui';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
 import { CanvasKeyboard } from '@core/gl/ui/canvas-keyboard';
-import { Box, ListView, UiContext, label, listPager, modal, textField } from '@core/gl/ui/retro-kit';
-import { menuFocus } from '@core/gl/ui/menu-kit';
+import { Box, ListView, UiContext, arrowButton, label } from '@core/gl/ui/retro-kit';
+import { drawKeyButton, menuFocus, menuModal } from '@core/gl/ui/menu-kit';
 import { RivalSet, RivalSets, spreadText } from '@features/teambuilder/calc/rival-sets';
 import { toId } from '@shared/utils/to-id';
-import { ChooserOption, filterChips, matching, searchKey, searchWords } from './chooser-view';
-import { WHITE, typePills } from './tb-draw';
+import { ChooserOption, filterChips, matching, searchWords } from './chooser-view';
+import { WHITE, searchBox, typePills, typeRgba } from './tb-draw';
 
-/** The modal, under the page bar down to the legend, its title strip and its two columns. */
-const BOX: Box = { x: 90, y: 86, w: 1100, h: 572 };
-const HEAD_H = 56;
-const PAD = 16;
-const BODY_Y = BOX.y + HEAD_H + 14;
+/** The modal, under the page bar down to the legend, and its two columns under its title. */
+const BOX: Box = { x: 90, y: 84, w: 1100, h: 574 };
+const PAD = 24;
+const BODY_Y = BOX.y + 70;
 const BODY_BOTTOM = BOX.y + BOX.h - PAD;
 const LIST_X = BOX.x + PAD;
-const LIST_W = 430;
-const SETS_X = LIST_X + LIST_W + 20;
+const LIST_W = 420;
+const SETS_X = LIST_X + LIST_W + 18;
 const SETS_W = BOX.x + BOX.w - PAD - SETS_X;
 /** The species list under its search box, and the focused species' sets under its name. */
-const SPECIES_H = 52;
-const SPECIES_GAP = 6;
-const SPECIES_ROWS = 7;
-const SPECIES_Y = BODY_Y + 52;
-const SET_H = 84;
-const SET_GAP = 8;
-const SET_ROWS = 4;
-const SETS_Y = BODY_Y + 112;
+const SPECIES_H = 62;
+const SPECIES_GAP = 3;
+const SPECIES_ROWS = 6;
+const SPECIES_Y = BODY_Y + 56;
+const SET_H = 168;
+const SET_GAP = 10;
+const SET_ROWS = 2;
+const SETS_Y = BODY_Y + 116;
 const SEARCH_ID = 'rival-search';
 const SPECIES_ID = 'rival-sp';
 const SET_ID = 'rival-set';
@@ -121,16 +121,16 @@ export class RivalPicker {
     this.speciesList.jump(to, this.results().length, this.focus);
   }
 
-  draw(ctx: UiContext, current: RivalSet | null, picked: (set: RivalSet) => void): void {
+  draw(ctx: UiContext, current: RivalSet | null, picked: (set: RivalSet) => void, close: () => void): void {
     const p = ctx.palette;
-    modal(ctx, BOX, 0.72);
-    // The title strip: what it's for, and the filters.
-    ctx.renderer.rect(BOX.x + 3, BOX.y + 3, BOX.w - 6, HEAD_H - 3, { fill: p.select, radius: 6 });
-    ctx.renderer.rect(BOX.x + 3, BOX.y + HEAD_H, BOX.w - 6, 3, { fill: p.outline });
-    label(ctx, 'Choose the rival', BOX.x + 24, BOX.y + HEAD_H / 2 + 2, { size: 24, bold: true }, p.ink);
+    menuModal(ctx, BOX, undefined, 0.72);
+    // What it's for, the filters, and B's button (the way out for a finger).
+    const headY = BOX.y + 36;
+    label(ctx, 'Choose the rival', LIST_X + 4, headY, { size: 28, bold: true }, p.ink);
+    drawKeyButton(ctx, 'rival-keep', { x: BOX.x + BOX.w - PAD - 124, y: headY - 22, w: 124, h: 44 }, 'B', 'Keep', close);
     filterChips(
       ctx,
-      { x: BOX.x + BOX.w - 560, y: BOX.y + HEAD_H / 2 - 16, w: 540, h: 34 },
+      { x: BOX.x + BOX.w - PAD - 640, y: headY - 17, w: 500, h: 34 },
       this.filters.map((filter) => filter.name),
       this.filter,
     );
@@ -151,9 +151,8 @@ export class RivalPicker {
 
   private drawSpecies(ctx: UiContext, results: readonly ChooserOption[], currentId: string): void {
     const p = ctx.palette;
-    const field = { x: LIST_X, y: BODY_Y, w: LIST_W, h: 44 };
-    textField(ctx, SEARCH_ID, field, this.query, { placeholder: 'Search Pokémon', edit: () => this.search() });
-    searchKey(ctx, field, this.speciesList.range(results.length) || 'None');
+    const range = this.speciesList.range(results.length) || 'None';
+    searchBox(ctx, SEARCH_ID, { x: LIST_X, y: BODY_Y, w: LIST_W, h: 48 }, this.query, 'Search Pokémon', range, () => this.search());
 
     if (results.length === 0) {
       label(ctx, 'No matches: fewer letters, or another filter.', LIST_X + 12, SPECIES_Y + 30, { size: 18 }, p.muted, { maxWidth: LIST_W - 24 });
@@ -170,23 +169,28 @@ export class RivalPicker {
       (_, direction) => direction === 'right' && this.toSets(),
     );
     // Under the list, when it's longer than it shows: its pages (the d-pad scrolls; a finger taps these).
-    const footY = SPECIES_Y + SPECIES_ROWS * (SPECIES_H + SPECIES_GAP) + 8;
-    if (results.length > SPECIES_ROWS) listPager(ctx, 'rival-sp-pages', { x: LIST_X, y: footY - 14, w: LIST_W, h: 32 }, this.speciesList, results.length);
+    const footY = SPECIES_Y + SPECIES_ROWS * (SPECIES_H + SPECIES_GAP) + 4;
+    if (results.length > SPECIES_ROWS) {
+      const w = (LIST_W - 10) / 2;
+      const page = (by: 1 | -1) => this.speciesList.page(by, results.length, ctx.focus);
+      arrowButton(ctx, 'rival-sp-up', { x: LIST_X, y: footY, w, h: 42 }, '▲', this.speciesList.canPage(-1, results.length), () => page(-1));
+      arrowButton(ctx, 'rival-sp-down', { x: LIST_X + w + 10, y: footY, w, h: 42 }, '▼', this.speciesList.canPage(1, results.length), () => page(1));
+    }
   }
 
   private drawSpeciesRow(ctx: UiContext, option: ChooserOption, box: Box, focused: boolean, chosen: boolean): void {
     const p = ctx.palette;
     const shown = option.id === this.species;
-    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused || shown ? p.select : chosen ? p.button : p.panel, radius: 6 });
+    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused || shown ? p.select : chosen ? p.button : p.panel, radius: 12 });
     const cy = box.y + box.h / 2;
     const species = this.dex.species(option.id);
     const sprite = species ? ctx.images.sprite(species.sprite, false, ImagePriority.Screen) : null;
-    if (sprite) ctx.renderer.rect(box.x + 4, box.y + 2, 48, 48, { fill: WHITE, texture: sprite });
-    const valueW = option.value ? label(ctx, option.value, box.x + box.w - 16, cy, { size: 15 }, p.muted, { align: 'right' }) : 0;
-    label(ctx, option.name, box.x + 62, cy, { size: 20 }, p.ink, { maxWidth: box.w - 62 - valueW - 28 });
+    if (sprite) ctx.renderer.rect(box.x + 6, box.y + 1, 60, 60, { fill: WHITE, texture: sprite });
+    const valueW = option.value ? label(ctx, option.value, box.x + box.w - 16, cy, { size: 17 }, p.muted, { align: 'right' }) : 0;
+    label(ctx, option.name, box.x + 76, cy, { size: 21 }, p.ink, { maxWidth: box.w - 76 - valueW - 28 });
     // The rival now: a bar at the row's end.
     if (chosen) ctx.renderer.rect(box.x + box.w - 5, box.y + 8, 4, box.h - 16, { fill: p.accentText, radius: 2 });
-    if (focused) menuFocus(ctx, box, 6);
+    if (focused) menuFocus(ctx, box, 12);
   }
 
   /**
@@ -257,14 +261,13 @@ export class RivalPicker {
     const p = ctx.palette;
     const species = this.dex.species(this.species);
     if (!species) return;
-    const stage = { x: SETS_X, y: BODY_Y, w: 96, h: 96 };
-    ctx.renderer.rect(stage.x, stage.y, stage.w, stage.h, { fill: p.bg, radius: 8 });
+    ctx.renderer.rect(SETS_X, BODY_Y, SETS_W, 106, { fill: withAlpha(p.hero, 0.8), fillEnd: withAlpha(p.hero, 0), radius: 14 });
     const sprite = ctx.images.sprite(species.sprite, false, ImagePriority.Screen);
-    if (sprite) ctx.renderer.rect(stage.x, stage.y, 96, 96, { fill: WHITE, texture: sprite });
-    const x = SETS_X + 112;
-    label(ctx, species.name, x, BODY_Y + 20, { size: 28, bold: true }, p.ink, { maxWidth: SETS_W - 112 });
-    typePills(ctx, species.types, x, BODY_Y + 40, 96, 104, 26, 15);
-    label(ctx, this.action === 'Pick this set' ? 'A picks the set · ◀ back to the list' : 'A or ▶: its sets', x, BODY_Y + 86, { size: 15 }, p.muted);
+    if (sprite) ctx.renderer.rect(SETS_X + 10, BODY_Y + 5, 96, 96, { fill: WHITE, texture: sprite });
+    const x = SETS_X + 120;
+    label(ctx, species.name, x, BODY_Y + 20, { size: 28, bold: true }, p.ink, { maxWidth: SETS_W - 132 });
+    typePills(ctx, species.types, x, BODY_Y + 40, 96, 104, 26, 16);
+    label(ctx, this.action === 'Pick this set' ? 'A picks the set · ◀ back to the list' : 'A or ▶: its sets', x, BODY_Y + 88, { size: 16 }, p.muted);
 
     const sets = this.sets.setsFor(species.name);
     this.setList.draw(
@@ -282,26 +285,33 @@ export class RivalPicker {
   private drawSet(ctx: UiContext, rival: RivalSet, box: Box, focused: boolean, chosen: boolean): void {
     const p = ctx.palette;
     const { renderer } = ctx;
-    renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.panel, stroke: focused ? p.outline : p.rim, radius: 6, border: 2 });
-    const x = box.x + 14;
-    const right = box.x + box.w - 16;
+    renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.panel, stroke: focused ? p.outline : p.rim, radius: 16, border: 1 });
+    const x = box.x + 20;
+    const right = box.x + box.w - 20;
     const where = rival.source === 'common' ? 'Common set' : rival.source === 'team' ? 'Your team' : rival.source === 'custom' ? 'Your edit' : 'Generic spread';
-    const whereW = label(ctx, where, right, box.y + 20, { size: 14, bold: true }, rival.source === 'common' ? p.accentText : p.muted, { align: 'right' });
-    label(ctx, rival.title, x, box.y + 20, { size: 19, bold: true }, p.ink, { maxWidth: right - whereW - 16 - x });
+    const whereW = label(ctx, where, right, box.y + 26, { size: 17 }, rival.source === 'common' ? p.accentText : p.muted, { align: 'right' });
+    label(ctx, rival.title, x, box.y + 26, { size: 22, bold: true }, p.ink, { maxWidth: right - whereW - 16 - x });
 
     // "Jolly · [icon] White Herb · Unburden · Atk 32 / Spe 32 / HP 2"
     const set = rival.set;
-    const natureW = set.nature ? label(ctx, `${set.nature} · `, x, box.y + 46, { size: 15 }, p.muted) : 0;
+    const natureW = set.nature ? label(ctx, `${set.nature} · `, x, box.y + 57, { size: 17 }, p.muted) : 0;
     const item = set.item ? this.dex.item(set.item) : undefined;
-    if (item) ctx.images.drawItem(item.id, x + natureW, box.y + 37, 18);
-    const restX = x + natureW + (item ? 22 : 0);
+    if (item) ctx.images.drawItem(item.id, x + natureW, box.y + 45, 24);
+    const restX = x + natureW + (item ? 28 : 0);
     const ability = this.dex.mega(set.species, set.item)?.ability ?? set.ability;
-    label(ctx, [set.item || 'No item', ability, spreadText(set)].filter(Boolean).join(' · '), restX, box.y + 46, { size: 15 }, p.muted, { maxWidth: right - restX });
-    const moves = set.moves.length ? set.moves.join(' · ') : 'No moves: it only takes hits';
-    label(ctx, moves, x, box.y + 68, { size: 15 }, set.moves.length ? p.ink : p.muted, { maxWidth: right - x });
+    label(ctx, [set.item || 'No item', ability, spreadText(set)].filter(Boolean).join(' · '), restX, box.y + 57, { size: 17 }, p.muted, { maxWidth: right - restX });
+    if (set.moves.length === 0) label(ctx, 'No moves: it only takes hits', x, box.y + 100, { size: 17 }, p.muted, { maxWidth: right - x });
+    const moveW = (right - x - 10) / 2;
+    set.moves.forEach((name, i) => {
+      const pill = { x: x + (i % 2) * (moveW + 10), y: box.y + 80 + Math.floor(i / 2) * 40, w: moveW, h: 34 };
+      const type = this.dex.move(name)?.type;
+      const color = type ? typeRgba(type) : null;
+      renderer.rect(pill.x, pill.y, pill.w, pill.h, { fill: color ?? p.rim, radius: pill.h / 2 });
+      label(ctx, name, pill.x + 16, pill.y + pill.h / 2, { size: 18 }, color ? WHITE : p.ink, { maxWidth: pill.w - 32 });
+    });
     // The rival now: a bar at the card's end.
     if (chosen) renderer.rect(box.x + box.w - 6, box.y + 10, 4, box.h - 20, { fill: p.accentText, radius: 2 });
-    if (focused) menuFocus(ctx, box, 6);
+    if (focused) menuFocus(ctx, box, 16);
   }
 
   /** From a species to its sets: on the rival's set when it's this species, else the first. */

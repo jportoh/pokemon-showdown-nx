@@ -1,10 +1,11 @@
 import { StatTable } from '@core/dex/champions-dex';
 import { CanvasFocus } from '@core/gl/canvas-ui';
-import { Box, UiContext, label, modal } from '@core/gl/ui/retro-kit';
-import { menuFocus } from '@core/gl/ui/menu-kit';
+import { withAlpha } from '@core/gl/gl-renderer';
+import { Box, UiContext, label } from '@core/gl/ui/retro-kit';
+import { drawKeyButton, menuFocus, menuModal } from '@core/gl/ui/menu-kit';
 import { MAX_STAT_POINTS, MAX_TOTAL_STAT_POINTS, NATURES, STAT_IDS, STAT_NAMES, calcStat, totalStatPoints } from '@features/teambuilder/data/game-rules';
 import { PokemonSet, StatId, StatSpread } from '@features/teambuilder/models/team';
-import { BAR_FILL, BAR_FULL, LEFT, LOWERED_FILL, RIGHT, WHITE, arrow, card, ring } from './tb-draw';
+import { BAR_FILL, BAR_FULL, LEFT, LOWERED_FILL, RIGHT, WHITE, arrow, card, menuCard, ring } from './tb-draw';
 
 const FULL_NAMES: Record<StatId, string> = { hp: 'HP', atk: 'Attack', def: 'Defense', spa: 'Sp. Atk', spd: 'Sp. Def', spe: 'Speed' };
 const DEFAULT_NATURE = 'Serious';
@@ -204,68 +205,65 @@ export class StatsView {
     ring(ctx, box, focused);
   }
 
-  /** The natures' grid in a modal; above it, what the focused one would change at these points. */
+  /** The natures' grid in a modal; beside it, the stats the focused one would leave. B (or its button, for a finger) keeps it. */
   private drawNatures(ctx: UiContext): void {
     const p = ctx.palette;
-    const box = { x: 150, y: 90, w: 980, h: 540 };
-    modal(ctx, box, 0.75);
-    label(ctx, 'Nature', box.x + 28, box.y + 42, { size: 30, bold: true }, p.ink);
-    this.drawChanges(ctx, box.x + box.w - 28, box.y + 42);
+    const box = { x: 110, y: 84, w: 1060, h: 574 };
+    menuModal(ctx, box, undefined, 0.75);
+    const left = box.x + 32;
+    const gridW = 690;
+    label(ctx, 'Nature', left, box.y + 38, { size: 30, bold: true }, p.ink);
+    drawKeyButton(ctx, 'stat-keep-nature', { x: left + gridW - 124, y: box.y + 16, w: 124, h: 44 }, 'B', 'Keep', () => this.closeNatures());
 
-    const left = box.x + 28;
-    const top = box.y + 80;
-    const header = 96;
-    const gap = 8;
-    const cellW = (box.w - 56 - header - gap * GRID_STATS.length) / GRID_STATS.length;
-    const cellH = 72;
+    const header = 74;
+    const gap = 9;
+    const top = box.y + 104;
+    const cellW = (gridW - header - gap * (GRID_STATS.length - 1)) / GRID_STATS.length;
+    const cellH = 80;
     GRID_STATS.forEach((stat, i) => {
-      label(ctx, `−${STAT_NAMES[stat]}`, left + header + gap + i * (cellW + gap) + cellW / 2, top + 16, { size: 20, bold: true }, ctx.palette.lowered, { align: 'center' });
-      label(ctx, `+${STAT_NAMES[stat]}`, left, top + 40 + i * (cellH + gap) + cellH / 2, { size: 20, bold: true }, p.accentText);
+      label(ctx, `▼ ${STAT_NAMES[stat]}`, left + header + i * (cellW + gap) + cellW / 2, top - 20, { size: 20 }, p.lowered, { align: 'center' });
+      label(ctx, `▲ ${STAT_NAMES[stat]}`, left, top + i * (cellH + gap) + cellH / 2, { size: 20 }, p.accentText);
     });
     const current = this.natureName();
     for (const cell of NATURE_GRID) {
-      const cellBox = { x: left + header + gap + cell.column * (cellW + gap), y: top + 40 + cell.row * (cellH + gap), w: cellW, h: cellH };
+      const cellBox = { x: left + header + cell.column * (cellW + gap), y: top + cell.row * (cellH + gap), w: cellW, h: cellH };
       const focused = ctx.focus.control({ id: cellId(cell.name), ...cellBox, accept: () => this.pickNature(cell.name) });
       const chosen = cell.name === current;
-      const fill = focused ? p.select : cell.neutral ? p.bg : p.button;
-      const stroke = chosen ? p.accentText : cell.neutral ? p.rim : p.outline;
-      ctx.renderer.rect(cellBox.x, cellBox.y, cellBox.w, cellBox.h, { fill, stroke, radius: 8, border: chosen ? 3 : 2 });
-      label(ctx, cell.name, cellBox.x + cellW / 2, cellBox.y + cellH / 2, { size: 24, bold: true }, cell.neutral && !chosen ? p.muted : p.ink, { align: 'center', maxWidth: cellW - 12 });
-      if (focused) menuFocus(ctx, cellBox, 8);
+      // The neutral ones are outlined only: they can be picked, and change nothing.
+      const fill = focused ? p.select : withAlpha(p.panel, cell.neutral ? 0 : 1);
+      ctx.renderer.rect(cellBox.x, cellBox.y, cellBox.w, cellBox.h, { fill, stroke: chosen ? p.accentText : cell.neutral ? p.segmentFree : p.rim, radius: 14, border: chosen || cell.neutral ? 2 : 1 });
+      label(ctx, cell.name, cellBox.x + cellW / 2, cellBox.y + cellH / 2, { size: 22, bold: chosen }, cell.neutral && !chosen ? p.muted : p.ink, { align: 'center', maxWidth: cellW - 12 });
+      if (focused) menuFocus(ctx, cellBox, 14);
     }
+    this.drawNatureStats(ctx, { x: left + gridW + 30, y: box.y + 24, w: box.w - gridW - 94, h: box.h - 48 });
   }
 
-  /** "Attack 200 → 182", "Speed 154 → 169": the stats the focused nature changes, right-aligned at `right`. */
-  private drawChanges(ctx: UiContext, right: number, cy: number): void {
+  /** Each stat with the focused nature, after what it is now where that changes. */
+  private drawNatureStats(ctx: UiContext, box: Box): void {
     const p = ctx.palette;
-    const model = this.model!;
-    const next = this.focusedNature;
+    const base = this.model?.baseStats;
     const current = this.natureName();
-    if (!next || !model.baseStats) return;
-    if (next === current) {
-      label(ctx, 'Current nature', right, cy, { size: 20 }, p.muted, { align: 'right' });
-      return;
-    }
-    const spread = this.spread();
-    const changes = STAT_IDS.map((stat) => {
-      const base = model.baseStats![stat];
-      const points = pointsOf(spread, stat);
-      return { stat, from: calcStat(stat, base, points, current), to: calcStat(stat, base, points, next) };
-    }).filter((change) => change.from !== change.to);
-    if (changes.length === 0) {
-      label(ctx, 'No change', right, cy, { size: 20 }, p.muted, { align: 'right' });
-      return;
-    }
-    let x = right;
-    for (const change of [...changes].reverse()) {
-      const text = `${FULL_NAMES[change.stat]} ${change.from} → ${change.to}`;
-      const width = ctx.text.measure(text, { size: 20, bold: true }) + 28;
-      x -= width;
-      ctx.renderer.rect(x, cy - 18, width, 36, { fill: p.bg, radius: 6 });
-      label(ctx, text, x + 14, cy, { size: 20, bold: true }, change.to > change.from ? p.accentText : ctx.palette.lowered);
-      x -= 10;
-    }
-    label(ctx, 'Changes', x - 6, cy, { size: 20 }, p.muted, { align: 'right' });
+    const name = this.focusedNature ?? current;
+    const nature = NATURES.find((n) => n.name === name);
+    const raised = nature?.minus ? nature.plus : undefined;
+    const lowered = nature?.plus ? nature.minus : undefined;
+    menuCard(ctx, box);
+    const x = box.x + 24;
+    const right = box.x + box.w - 24;
+    label(ctx, name, x, box.y + 36, { size: 27, bold: true }, p.ink);
+    const note = name === current ? 'Current nature' : raised && lowered ? `▲ ${FULL_NAMES[raised]}  ▼ ${FULL_NAMES[lowered]}` : 'Neutral';
+    label(ctx, note, x, box.y + 68, { size: 17 }, p.muted, { maxWidth: right - x });
+    if (!base) return;
+    STAT_IDS.forEach((stat, i) => {
+      const y = box.y + 96 + i * 70;
+      const points = pointsOf(this.spread(), stat);
+      const from = calcStat(stat, base[stat], points, current);
+      const to = calcStat(stat, base[stat], points, name);
+      ctx.renderer.rect(x, y, right - x, 1, { fill: p.rim });
+      label(ctx, FULL_NAMES[stat], x, y + 35, { size: 21 }, p.ink);
+      label(ctx, String(to), right, y + 35, { size: 25, bold: true }, stat === raised ? p.accentText : stat === lowered ? p.lowered : p.ink, { align: 'right', fast: true });
+      if (from !== to) label(ctx, `${from} →`, right - 58, y + 35, { size: 19 }, p.muted, { align: 'right', fast: true });
+    });
   }
 
   /** The nature's + or − on a stat, in a badge. */

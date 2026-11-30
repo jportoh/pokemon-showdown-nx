@@ -1,4 +1,4 @@
-import { pillKeys } from '@core/input/console-keys';
+import { ROLE_KEYS, pillKeys } from '@core/input/console-keys';
 import { Rgba, rgba, withAlpha } from '@core/gl/gl-renderer';
 import { STAGE_H, STAGE_W } from '@core/gl/gl-stage';
 import { pillTarget, textSkeleton } from '@core/gl/canvas-ui';
@@ -7,7 +7,7 @@ import { Box, UiContext, label } from '@core/gl/ui/retro-kit';
 import { menuFocus } from '@core/gl/ui/menu-kit';
 import { TextStyle } from '@core/gl/gl-textures';
 import { maskOf } from '@core/gl/ui/masks';
-import { typeColor } from '@shared/data/type-colors';
+import { typePillColor } from '@shared/data/type-colors';
 import { CATEGORY_ICON_H, CATEGORY_ICON_W, categoryIcon } from '@core/gl/ui/category-icons';
 
 /** The page under the bar. */
@@ -83,7 +83,7 @@ const TYPE_COLORS = new Map<string, Rgba>();
 export function typeRgba(type: string): Rgba | null {
   let color = TYPE_COLORS.get(type);
   if (!color) {
-    const hex = typeColor(type);
+    const hex = typePillColor(type);
     if (!hex) return null;
     color = rgba(hex);
     TYPE_COLORS.set(type, color);
@@ -95,15 +95,26 @@ export function typeRgba(type: string): Rgba | null {
 export function typePills(ctx: UiContext, types: readonly string[], x: number, y: number, width = 72, step = 80, height = 20, size = 12): void {
   types.forEach((type, i) => {
     const px = x + i * step;
-    ctx.renderer.rect(px, y, width, height, { fill: typeRgba(type) ?? ctx.palette.rim, radius: 3 });
+    ctx.renderer.rect(px, y, width, height, { fill: typeRgba(type) ?? ctx.palette.rim, radius: height / 2 });
     label(ctx, type, px + width / 2, y + height / 2, { size }, WHITE, { align: 'center', maxWidth: width - 6 });
   });
+}
+
+/** A list's search box in the menu's style: the search key's chip, the query, and `range` at its end; A or a tap types. */
+export function searchBox(ctx: UiContext, id: string, box: Box, query: string, placeholder: string, range: string, edit: () => void): void {
+  const p = ctx.palette;
+  const focused = ctx.focus.control({ id, ...box, accept: edit });
+  ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.input, stroke: focused ? p.accentText : p.rim, border: focused ? 3 : 2, radius: 14 });
+  const cy = box.y + box.h / 2;
+  const left = box.x + 26 + keyPill(ctx, ROLE_KEYS.search.label, box.x + 14, cy);
+  const rangeW = label(ctx, range, box.x + box.w - 16, cy, { size: 17 }, p.muted, { align: 'right' });
+  label(ctx, query || placeholder, left, cy, { size: 20 }, query ? p.ink : p.muted, { maxWidth: box.x + box.w - 28 - rangeW - left, fast: !!query });
 }
 
 /** A coloured pill with white text (a type, a move's category), `height` high; returns its width. */
 export function tag(ctx: UiContext, text: string, x: number, y: number, fill: Rgba, height = 30, size = 18): number {
   const width = ctx.text.measure(text, { size }) + 28;
-  ctx.renderer.rect(x, y, width, height, { fill, radius: 4 });
+  ctx.renderer.rect(x, y, width, height, { fill, radius: height / 2 });
   label(ctx, text, x + width / 2, y + height / 2, { size }, WHITE, { align: 'center' });
   return width;
 }

@@ -121,13 +121,11 @@ export class CalcsView {
       return true;
     }
     if (this.field.isOpen) {
-      this.field.close();
-      this.focus.focus(RIVAL_ID);
+      this.closeField();
       return true;
     }
     if (this.picker.isOpen) {
-      this.picker.close();
-      this.focus.focus(RIVAL_ID);
+      this.closePicker();
       return true;
     }
     return false;
@@ -224,8 +222,14 @@ export class CalcsView {
     this.drawRival(ctx, rival, mode, field, outcome);
     this.drawMoves(ctx, rival, mode, outcome);
     this.drawDetail(ctx, rival, mode, outcome);
-    if (this.field.isOpen) this.field.draw(ctx, { field, mode, yours: model.set, rival: rival?.set ?? null, outcome, change: (f) => this.state.update(f) });
-    if (this.picker.isOpen) this.picker.draw(ctx, rival, (set) => this.pick(set));
+    if (this.field.isOpen) {
+      const shown = (set: PokemonSet) => {
+        const form = this.form(set);
+        return { name: form?.name ?? set.species, sprite: form?.sprite ?? '' };
+      };
+      this.field.draw(ctx, { field, mode, yours: shown(model.set), rival: rival && shown(rival.set), outcome, change: (f) => this.state.update(f), close: () => this.closeField() });
+    }
+    if (this.picker.isOpen) this.picker.draw(ctx, rival, (set) => this.pick(set), () => this.closePicker());
   }
 
   /** The rival, the format's most used Pokémon to start with. */
@@ -379,7 +383,7 @@ export class CalcsView {
     const x = box.x + 20;
     const w = box.w - 40;
     label(ctx, 'In battle', x, box.y + 312, { size: 16 }, p.muted);
-    label(ctx, 'ZL Field', x + w, box.y + 312, { size: 14 }, p.muted, { align: 'right' });
+    label(ctx, `${ROLE_KEYS.calcsField.label} Field`, x + w, box.y + 312, { size: 14 }, p.muted, { align: 'right' });
 
     drawBattleState(ctx, x, box.y + 338, w, battleState(field, outcome, mode, 'yours'));
 
@@ -414,7 +418,7 @@ export class CalcsView {
       const text =
         mode === 'attack'
           ? 'Your Pokémon has no moves yet: give it some on the Details tab.'
-          : `This ${rival.source === 'preset' ? 'generic spread' : 'set'} has no moves. R3 edits it and gives it some; left/right on the rival's card: a common set or one of your teams' has them.`;
+          : `This ${rival.source === 'preset' ? 'generic spread' : 'set'} has no moves. ${ROLE_KEYS.editRival.label} edits it and gives it some; left/right on the rival's card: a common set or one of your teams' has them.`;
       this.wraps.draw(ctx, text, box.x + 24, box.y + 24, box.w - 48, 30, { size: 20 }, p.muted, 4);
       return;
     }
@@ -507,7 +511,7 @@ export class CalcsView {
     const moves = rival.set.moves.length ? rival.set.moves.join(' · ') : 'No moves (a generic spread: it only takes hits)';
     this.wraps.draw(ctx, `${rival.title}: ${moves}`, x, box.y + 10, width, 24, { size: 17 }, p.ink, 2);
     const source = rival.source === 'common' ? ` · Common sets from the ${this.sets.source}` : '';
-    label(ctx, `A: another Pokémon · ◀▶: its other sets · R3: edit this one${source}`, x, box.y + 72, { size: 15 }, p.muted, { maxWidth: width });
+    label(ctx, `A: another Pokémon · ◀▶: its other sets · ${ROLE_KEYS.editRival.label}: edit this one${source}`, x, box.y + 72, { size: 15 }, p.muted, { maxWidth: width });
   }
 
   // ---------------------------------------------------------------- the rival picker
@@ -518,6 +522,15 @@ export class CalcsView {
 
   private pick(set: RivalSet): void {
     this.state.rival.set(set);
+    this.closePicker();
+  }
+
+  private closeField(): void {
+    this.field.close();
+    this.focus.focus(RIVAL_ID);
+  }
+
+  private closePicker(): void {
     this.picker.close();
     this.focus.focus(RIVAL_ID);
   }

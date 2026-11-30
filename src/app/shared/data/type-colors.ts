@@ -22,6 +22,34 @@ const TYPE_COLORS: Readonly<Record<string, string>> = {
   fairy: '#8a3a73',
 };
 
+// The pills' colours: lighter and further apart (as rows, Dark and Ground nearly match), for white
+// text only, which keeps at least 4.5:1 on them.
+const TYPE_PILL_COLORS: Readonly<Record<string, string>> = {
+  normal: '#676762',
+  fire: '#b5401a',
+  water: '#2763bd',
+  grass: '#34752c',
+  electric: '#876500',
+  ice: '#1f7280',
+  fighting: '#9c2b22',
+  poison: '#85399a',
+  ground: '#96591a',
+  flying: '#5c62b5',
+  psychic: '#b8306a',
+  bug: '#5d6c1c',
+  rock: '#6c6a58',
+  ghost: '#62509a',
+  dragon: '#5a3fd0',
+  dark: '#54465a',
+  steel: '#55697b',
+  fairy: '#a63f87',
+};
+
+/** A type pill's colour (white text on it), or '' for an unknown type. */
+export function typePillColor(type: string): string {
+  return TYPE_PILL_COLORS[type.toLowerCase()] ?? '';
+}
+
 /** The row colour for a type name ("Fire"), or '' for an unknown one. */
 export function typeColor(type: string): string {
   return TYPE_COLORS[type.toLowerCase()] ?? '';
