@@ -96,15 +96,15 @@ export function typePills(ctx: UiContext, types: readonly string[], x: number, y
   types.forEach((type, i) => {
     const px = x + i * step;
     ctx.renderer.rect(px, y, width, height, { fill: typeRgba(type) ?? ctx.palette.rim, radius: 3 });
-    label(ctx, type, px + width / 2, y + height / 2, { size, bold: true }, WHITE, { align: 'center', maxWidth: width - 6 });
+    label(ctx, type, px + width / 2, y + height / 2, { size }, WHITE, { align: 'center', maxWidth: width - 6 });
   });
 }
 
 /** A coloured pill with white text (a type, a move's category), `height` high; returns its width. */
 export function tag(ctx: UiContext, text: string, x: number, y: number, fill: Rgba, height = 30, size = 18): number {
-  const width = ctx.text.measure(text, { size, bold: true }) + 28;
+  const width = ctx.text.measure(text, { size }) + 28;
   ctx.renderer.rect(x, y, width, height, { fill, radius: 4 });
-  label(ctx, text, x + width / 2, y + height / 2, { size, bold: true }, WHITE, { align: 'center' });
+  label(ctx, text, x + width / 2, y + height / 2, { size }, WHITE, { align: 'center' });
   return width;
 }
 

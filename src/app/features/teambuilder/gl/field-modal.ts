@@ -194,14 +194,14 @@ export class FieldModal {
     const focused = ctx.focus.control({ id: row.id, ...box, accept: () => row.step(1) });
     ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.bg, stroke: focused ? p.outline : p.rim, radius: 8, border: 2 });
     const cy = box.y + box.h / 2;
-    label(ctx, row.name, box.x + 16, cy, { size: 19, bold: true }, p.ink, { maxWidth: 200 });
+    label(ctx, row.name, box.x + 16, cy, { size: 19 }, p.ink, { maxWidth: 200 });
     const valueX = box.x + 226;
     const valueW = box.w - 226 - 10;
     if (focused) {
       keyPillButton(ctx, 'field-l', 'L', valueX, cy);
       keyPillButton(ctx, 'field-r', 'R', valueX + valueW - keyPillWidth(ctx, 'R'), cy);
     }
-    label(ctx, row.value, valueX + valueW / 2, cy, { size: 19, bold: !row.plain }, row.plain ? p.muted : p.accentText, { align: 'center', maxWidth: valueW - 84 });
+    label(ctx, row.value, valueX + valueW / 2, cy, { size: 19 }, row.plain ? p.muted : p.accentText, { align: 'center', maxWidth: valueW - 84 });
     if (focused) menuFocus(ctx, box, 8);
   }
 }

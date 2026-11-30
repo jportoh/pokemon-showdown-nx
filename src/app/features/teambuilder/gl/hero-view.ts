@@ -156,7 +156,7 @@ export class HeroView {
     });
     field(ctx, box, focused, !set);
     label(ctx, 'Nickname', box.x + 14, box.y + 18, { size: 16 }, p.muted);
-    label(ctx, set?.name || 'None', box.x + 14, box.y + 44, { size: 22, bold: !!set?.name }, set?.name ? p.ink : p.muted, { maxWidth: box.w - 28 });
+    label(ctx, set?.name || 'None', box.x + 14, box.y + 44, { size: 22 }, set?.name ? p.ink : p.muted, { maxWidth: box.w - 28 });
     if (focused) menuFocus(ctx, box, 8);
   }
 
@@ -172,7 +172,7 @@ export class HeroView {
     const focused = canChange && ctx.focus.control({ id: GENDER_ID, ...box, accept: next });
     field(ctx, box, focused, !canChange);
     label(ctx, 'Gender', box.x + 14, box.y + 18, { size: 16 }, p.muted);
-    label(ctx, genderName(model), box.x + 14, box.y + 44, { size: 22, bold: true }, p.ink, { maxWidth: box.w - 28 });
+    label(ctx, genderName(model), box.x + 14, box.y + 44, { size: 22 }, p.ink, { maxWidth: box.w - 28 });
     if (focused) menuFocus(ctx, box, 8);
   }
 
@@ -195,7 +195,7 @@ export class HeroView {
     for (let i = 0; i < MAX_MOVES; i++) {
       const move = set.moves[i] ?? '';
       const lit = i === model.replacingMove;
-      label(ctx, `${lit ? '▶ ' : ''}${move || '—'}`, box.x + 20, box.y + 350 + i * 30, { size: 18, bold: lit }, lit ? p.accentText : move ? p.ink : p.muted, { maxWidth: box.w - 40 });
+      label(ctx, `${lit ? '▶ ' : ''}${move || '—'}`, box.x + 20, box.y + 350 + i * 30, { size: 18 }, lit ? p.accentText : move ? p.ink : p.muted, { maxWidth: box.w - 40 });
     }
     label(ctx, 'Item', box.x + 20, box.y + 482, { size: 16 }, p.muted);
     const item = set.item ? this.dex.item(set.item) : undefined;

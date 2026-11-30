@@ -183,7 +183,7 @@ export class RivalPicker {
     const sprite = species ? ctx.images.sprite(species.sprite, false, ImagePriority.Screen) : null;
     if (sprite) ctx.renderer.rect(box.x + 4, box.y + 2, 48, 48, { fill: WHITE, texture: sprite });
     const valueW = option.value ? label(ctx, option.value, box.x + box.w - 16, cy, { size: 15 }, p.muted, { align: 'right' }) : 0;
-    label(ctx, option.name, box.x + 62, cy, { size: 20, bold: true }, p.ink, { maxWidth: box.w - 62 - valueW - 28 });
+    label(ctx, option.name, box.x + 62, cy, { size: 20 }, p.ink, { maxWidth: box.w - 62 - valueW - 28 });
     // The rival now: a bar at the row's end.
     if (chosen) ctx.renderer.rect(box.x + box.w - 5, box.y + 8, 4, box.h - 16, { fill: p.accentText, radius: 2 });
     if (focused) menuFocus(ctx, box, 6);

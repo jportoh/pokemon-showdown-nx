@@ -192,7 +192,7 @@ export class TeamView {
     });
   }
 
-  /** A chip: what it is (muted, if it says), its value (bold), and a ▶ when A steps it to the next value. */
+  /** A chip: what it is (muted, if it says), its value, and a ▶ when A steps it to the next value. */
   private chip(ctx: UiContext, id: string, box: Box, name: string, value: string, accept: () => void, steps = false): void {
     const p = ctx.palette;
     const focused = ctx.focus.control({ id, ...box, accept });
@@ -200,7 +200,7 @@ export class TeamView {
     const cy = box.y + box.h / 2;
     const valueX = box.x + 14 + (name ? label(ctx, name, box.x + 14, cy, { size: 17 }, p.muted) + 10 : 0);
     const right = box.x + box.w - (steps ? 30 : 14);
-    label(ctx, value, valueX, cy, { size: 18, bold: true }, p.ink, { maxWidth: right - valueX });
+    label(ctx, value, valueX, cy, { size: 18 }, p.ink, { maxWidth: right - valueX });
     if (steps) arrow(ctx, RIGHT, box.x + box.w - 20, cy - 7, 2, p.muted);
     if (focused) menuFocus(ctx, box, 14);
   }
@@ -243,7 +243,7 @@ export class TeamView {
         continue;
       }
       ctx.renderer.rect(mx, my, moveW, 30, { fill: color ?? p.rim, radius: 10 });
-      label(ctx, name, mx + 12, my + 15, { size: 18, bold: true }, WHITE, { maxWidth: moveW - 24 });
+      label(ctx, name, mx + 12, my + 15, { size: 18 }, WHITE, { maxWidth: moveW - 24 });
     }
   }
 
@@ -255,7 +255,7 @@ export class TeamView {
       ctx.images.drawItem(icon, valueX, cy - 12, 24);
       valueX += 28;
     }
-    label(ctx, value, valueX, cy, { size: 19, bold: true }, p.ink, { maxWidth: x + width - valueX });
+    label(ctx, value, valueX, cy, { size: 19 }, p.ink, { maxWidth: x + width - valueX });
   }
 
   /** A Pokémon's row: the ▶ while focused, its sprite (hopping then), name, item and ability, its moves' types, its types. */

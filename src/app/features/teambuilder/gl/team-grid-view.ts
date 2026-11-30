@@ -318,16 +318,16 @@ export class TeamGridView {
     const card = this.cardShape(ctx, box, focused, lead?.types[0] ? (typeRgba(lead.types[0]) ?? null) : null);
     const count = `${team.sets.length}/${MAX_TEAM_SIZE}`;
     let right = card.x + card.w - 20;
-    right -= label(ctx, count, right, card.y + 32, { size: 18, bold: true }, p.muted, { align: 'right' });
+    right -= label(ctx, count, right, card.y + 32, { size: 18 }, p.muted, { align: 'right' });
     if (team.favourite) {
       right -= 12 + STAR_W;
       favouriteStar(ctx, right, card.y + 32 - STAR_W / 2 - 1);
     }
     label(ctx, team.name, card.x + 20, card.y + 32, { size: 24, bold: true }, p.ink, { maxWidth: right - card.x - 36 });
     const format = shortFormat(team.format);
-    const chipW = Math.min(card.w - 40, ctx.text.measure(format, { size: 14, bold: true }) + 24);
+    const chipW = Math.min(card.w - 40, ctx.text.measure(format, { size: 14 }) + 24);
     renderer.rect(card.x + 20, card.y + 50, chipW, 26, { fill: p.rim, radius: 13 });
-    label(ctx, format, card.x + 32, card.y + 63, { size: 14, bold: true }, p.ink, { maxWidth: chipW - 24 });
+    label(ctx, format, card.x + 32, card.y + 63, { size: 14 }, p.ink, { maxWidth: chipW - 24 });
 
     const step = (card.w - 28) / MAX_TEAM_SIZE;
     const ground = card.y + card.h - 22;
