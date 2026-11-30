@@ -8,37 +8,52 @@ import { ImagePriority } from '@core/gl/sprite-bitmaps';
 import { Box, UiContext, label } from '@core/gl/ui/retro-kit';
 import { menuFocus } from '@core/gl/ui/menu-kit';
 import { CalcMode, CalcState, freshField } from '@features/teambuilder/calc/calc-state';
-import { CalcBoosts, CalcField, CalcOutcome, CalcRun, DamageCalc, MoveCalc, percent } from '@features/teambuilder/calc/damage-calc';
+import { CalcBoosts, CalcField, CalcSide, CalcOutcome, CalcRun, DamageCalc, MoveCalc, percent } from '@features/teambuilder/calc/damage-calc';
 import { RivalSet, RivalSets, spreadText } from '@features/teambuilder/calc/rival-sets';
 import { PokemonSet } from '@features/teambuilder/models/team';
 import { FieldModal } from './field-modal';
 import { RivalEditor } from './rival-editor';
 import { RivalPicker } from './rival-picker';
-import { TIER_FILL, BESIDE_COMPACT_X, EDIT_BODY_BOTTOM, EDIT_BODY_Y, EDIT_RIGHT, LEFT, RIGHT, WHITE, WrapCache, arrow, categoryBadge, shortcutButton, typePills, typeRgba } from './tb-draw';
-import { CATEGORY_ICON_W } from '@core/gl/ui/category-icons';
+import { EDIT_BODY_BOTTOM, EDIT_BODY_Y, EDIT_RIGHT, EDIT_X, LEFT, RIGHT, TIER_FILL, WHITE, WrapCache, arrow, categoryBadge, keyPill, menuCard, shortcutButton, typePills, typeRgba } from './tb-draw';
+import { CATEGORY_ICON_H, CATEGORY_ICON_W } from '@core/gl/ui/category-icons';
 
 export const RIVAL_ID = 'calc-rival';
 const EDIT_ID = 'calc-rival-edit';
 const MOVE_PREFIX = 'calc-move-';
-/** The rival's card, the move rows under it, and the detail box at the bottom. */
-const CARD_H = 140;
-const ROW_H = 54;
-const ROW_GAP = 6;
-const ROWS_Y = EDIT_BODY_Y + CARD_H + 12;
-const DETAIL_Y = ROWS_Y + 4 * ROW_H + 3 * ROW_GAP + 12;
-/** A move row: the move's pill (its category inside), and the room the damage's numbers take after the bar. */
-const NAME_W = 250;
-const PERCENT_W = 156;
-/** The rival card's Edit button (R3). */
-const EDIT_W = 100;
-/** Your card's stage chips, in the order they're drawn (three over two). */
+/** The two Pokémon's panels with who attacks between them, the moves' card under them, and the detail box. */
+const PANEL_W = 516;
+const PANEL_H = 216;
+const PAD = 4;
+const ROW_H = 49;
+const ROWS = { x: EDIT_X, y: EDIT_BODY_Y + PANEL_H + 12, w: EDIT_RIGHT - EDIT_X, h: 4 * ROW_H + PAD * 2 };
+const DETAIL_Y = ROWS.y + ROWS.h + 10;
+/** A panel's text, beside its sprite. */
+const TEXT_X = 128;
+/** A move row: the move's pill (its category inside), what's flagged beside it, and the damage's numbers after the bar. */
+const NAME_W = 330;
+const TAG_W = 92;
+const PERCENT_W = 180;
+const KO_W = 132;
+/** The rival's Edit button. */
+const EDIT_W = 92;
+/** The stage chips, in the order they're drawn (the Speed after everything ends the row). */
 const STAGE_CHIPS: readonly (readonly [keyof CalcBoosts, string])[] = [
   ['atk', 'Atk'],
-  ['spa', 'SpA'],
-  ['spe', 'Spe'],
   ['def', 'Def'],
+  ['spa', 'SpA'],
   ['spd', 'SpD'],
+  ['spe', 'Spe'],
 ];
+const SIDE_EFFECTS: readonly (readonly [keyof CalcSide, string])[] = [
+  ['tailwind', 'Tailwind'],
+  ['helpingHand', 'Helping Hand'],
+  ['reflect', 'Reflect'],
+  ['lightScreen', 'Light Screen'],
+  ['auroraVeil', 'Aurora Veil'],
+  ['friendGuard', 'Friend Guard'],
+];
+/** Where a rival's set comes from. */
+const SOURCES: Readonly<Record<RivalSet['source'], string>> = { common: 'common set', team: 'your team', custom: 'your edit', preset: 'generic spread' };
 /** The species the tab starts on: the format's most used Pokémon. */
 const FIRST_RIVAL = 'Incineroar';
 const HP_GREEN: Rgba = rgba('#4cd07d');
@@ -54,12 +69,14 @@ export interface CalcsModel {
 }
 
 /**
- * The Calcs tab (beside the compact card): what your Pokémon's moves do to a rival, or with ZR what
- * the rival's moves do to yours, worked out by @smogon/calc. The rival's card is on top (A picks
- * another Pokémon from a list; left/right go through its sets: the format's common ones, your teams'
- * and generic spreads), a row per move under it (the damage as a bar of the target's HP, its range,
- * how many hits it takes), and the focused move's full calc at the bottom. ZL opens the field; R3
- * edits the rival's set (RivalEditor), which then takes the tab's place.
+ * The Calcs tab, the whole page wide: your Pokémon and the rival face to face, each as it battles on
+ * this field (its HP, stages, Speed and what's up on its side), and between them who attacks (a tap or
+ * ROLE_KEYS.calcsSwap swaps them). Under them, a row per move of the one attacking, worked out by
+ * @smogon/calc (the damage as a bar of the target's HP, its range, how many hits it takes), and the
+ * focused move's full calc at the bottom. A on the rival picks another from a list; left/right go
+ * through its sets: the format's common ones, your teams' and generic spreads.
+ * ROLE_KEYS.calcsField opens the field; ROLE_KEYS.editRival edits the rival's set (RivalEditor), which
+ * then takes the tab's place.
  */
 export class CalcsView {
   private readonly dex = inject(ChampionsDex);
@@ -219,6 +236,8 @@ export class CalcsView {
     const rival = this.rival();
     const mode = this.state.mode();
     const outcome = rival ? this.outcome(model.set, rival, mode, field, ctx.now) : null;
+    this.drawYours(ctx, model.set, mode, field, outcome);
+    this.drawCentre(ctx, mode, outcome);
     this.drawRival(ctx, rival, mode, field, outcome);
     this.drawMoves(ctx, rival, mode, outcome);
     this.drawDetail(ctx, rival, mode, outcome);
@@ -243,7 +262,7 @@ export class CalcsView {
   }
 
   /**
-   * The outcome, its next pending move worked out once a frame (`now`: both cards ask for it): a frame
+   * The outcome, its next pending move worked out once a frame: a frame
    * for all four took up to 77 ms on the console.
    */
   private outcome(set: PokemonSet, rival: RivalSet, mode: CalcMode, field: CalcField, now: number): CalcOutcome {
@@ -267,81 +286,116 @@ export class CalcsView {
     return memo.run.outcome;
   }
 
-  // ---------------------------------------------------------------- the rival's card
+  // ---------------------------------------------------------------- face to face
 
+  /** A panel's card, its inner edge marked when its Pokémon is the one attacking, and the sprite on it. */
+  private drawPanel(ctx: UiContext, box: Box, form: DexSpecies | DexMega | undefined, attacks: Rgba | null, focused: boolean): void {
+    const p = ctx.palette;
+    menuCard(ctx, box);
+    if (focused) ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.select, radius: 18 });
+    else ctx.renderer.rect(box.x + 1, box.y + 1, box.w - 2, box.h - 2, { fill: withAlpha(p.hero, 0.7), fillEnd: withAlpha(p.hero, 0), radius: 17 });
+    if (attacks) ctx.renderer.rect(box.x === EDIT_X ? box.x + box.w - 10 : box.x + 5, box.y + 20, 5, box.h - 40, { fill: attacks, radius: 2.5 });
+    const sprite = form ? ctx.images.sprite(form.sprite, false, ImagePriority.Screen) : null;
+    if (sprite) ctx.renderer.rect(box.x + 16, box.y + 8, 104, 104, { fill: WHITE, texture: sprite });
+  }
+
+  /** Its name, and its types ending the line. */
+  private drawName(ctx: UiContext, box: Box, name: string, types: readonly string[]): void {
+    const left = box.x + TEXT_X;
+    const typesX = box.x + box.w - 18 - (types.length * 82 - 6);
+    label(ctx, name, left, box.y + 26, { size: 25, bold: true }, ctx.palette.ink, { maxWidth: typesX - 12 - left });
+    typePills(ctx, types, typesX, box.y + 14, 76, 82, 24, 15);
+  }
+
+  /** "[icon] Sitrus Berry · Careful · Intimidate" */
+  private drawCarried(ctx: UiContext, set: PokemonSet, x: number, cy: number, maxWidth: number, color: Rgba): void {
+    const item = set.item ? this.dex.item(set.item) : undefined;
+    if (item) ctx.images.drawItem(item.id, x, cy - 12, 24);
+    const ability = this.dex.mega(set.species, set.item)?.ability ?? set.ability;
+    const inset = item ? 30 : 0;
+    label(ctx, [set.item || 'No item', set.nature, ability].filter(Boolean).join(' · '), x + inset, cy, { size: 17 }, color, { maxWidth: maxWidth - inset });
+  }
+
+  /** Your Pokémon, on the left. */
+  private drawYours(ctx: UiContext, set: PokemonSet, mode: CalcMode, field: CalcField, outcome: CalcOutcome | null): void {
+    const p = ctx.palette;
+    const box = { x: EDIT_X, y: EDIT_BODY_Y, w: PANEL_W, h: PANEL_H };
+    const form = this.form(set);
+    this.drawPanel(ctx, box, form, mode === 'attack' ? p.accent : null, false);
+    this.drawName(ctx, box, set.name || form?.name || set.species, form?.types ?? []);
+    const left = box.x + TEXT_X;
+    const width = box.x + box.w - 18 - left;
+    this.drawCarried(ctx, set, left, box.y + 66, width, p.ink);
+    label(ctx, spreadText(set), left, box.y + 98, { size: 17 }, p.muted, { maxWidth: width });
+    drawBattleState(ctx, box, field.yours, battleState(field, outcome, mode, 'yours'));
+  }
+
+  /** Who attacks, which way, who moves first, and the swap. */
+  private drawCentre(ctx: UiContext, mode: CalcMode, outcome: CalcOutcome | null): void {
+    const p = ctx.palette;
+    const cx = (EDIT_X + EDIT_RIGHT) / 2;
+    const y = EDIT_BODY_Y;
+    const attack = mode === 'attack';
+    const color = attack ? p.accentText : p.danger;
+    arrow(ctx, attack ? RIGHT : LEFT, cx - 12, y + 12, 6, color);
+    label(ctx, attack ? 'You attack' : 'They attack', cx, y + 76, { size: 20, bold: true }, p.ink, { align: 'center', maxWidth: 170 });
+    if (outcome) this.drawVerdict(ctx, outcome, mode, cx, y + 113);
+    // A tap leaves the focus where it was: the same move row, of the other one now.
+    const box = { x: cx - 64, y: y + 148, w: 128, h: 46 };
+    const focused = ctx.focus.control({ id: 'calcs-swap', ...box, skip: true, keepFocus: true, accept: () => this.swap() });
+    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.panel, stroke: p.rim, border: 1, radius: 23 });
+    const keyW = keyPill(ctx, ROLE_KEYS.calcsSwap.label, box.x + 14, box.y + 23);
+    label(ctx, 'Swap', box.x + 24 + keyW, box.y + 23, { size: 18, bold: true }, p.ink, { maxWidth: box.w - keyW - 34 });
+  }
+
+  /** The rival, on the right: A picks another, left/right its sets. */
   private drawRival(ctx: UiContext, rival: RivalSet | null, mode: CalcMode, field: CalcField, outcome: CalcOutcome | null): void {
     const p = ctx.palette;
-    const box = { x: BESIDE_COMPACT_X, y: EDIT_BODY_Y, w: EDIT_RIGHT - BESIDE_COMPACT_X, h: CARD_H };
+    const box = { x: EDIT_RIGHT - PANEL_W, y: EDIT_BODY_Y, w: PANEL_W, h: PANEL_H };
     const focused = ctx.focus.control({
       id: RIVAL_ID,
       ...box,
       accept: () => this.openPicker(),
       move: (direction) => (direction === 'left' || direction === 'right' ? (this.stepSet(direction === 'left' ? -1 : 1), true) : false),
     });
-    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.panel, stroke: p.outline, radius: 10, border: 2 });
+    const form = rival ? this.form(rival.set) : undefined;
+    this.drawPanel(ctx, box, form, mode === 'defend' ? p.danger : null, focused);
+    if (focused) menuFocus(ctx, box, 18);
     if (!rival) {
       label(ctx, 'A: choose a rival', box.x + 24, box.y + box.h / 2, { size: 24, bold: true }, p.muted);
-      if (focused) menuFocus(ctx, box, 10);
       return;
     }
-    const form = this.form(rival.set);
-    const stageBox = { x: box.x + 10, y: box.y + 10, w: 120, h: 120 };
-    ctx.renderer.rect(stageBox.x, stageBox.y, stageBox.w, stageBox.h, { fill: p.bg, radius: 8 });
-    const sprite = form ? ctx.images.sprite(form.sprite, false, ImagePriority.Screen) : null;
-    if (sprite) ctx.renderer.rect(stageBox.x + 12, stageBox.y + 12, 96, 96, { fill: WHITE, texture: sprite });
+    this.drawName(ctx, box, form?.name ?? rival.species, form?.types ?? []);
 
-    // Its name and types, its set (left/right), and what the set is.
-    const left = box.x + 148;
-    const role = mode === 'attack' ? 'RIVAL' : 'ATTACKER';
-    const roleW = label(ctx, role, left, box.y + 30, { size: 14, bold: true }, mode === 'attack' ? p.muted : p.danger);
-    // Who moves first ends the line (on the right, before the HP); the name gives way to it.
-    const stateX = box.x + box.w - 256;
-    const verdictX = outcome ? this.drawVerdict(ctx, outcome, mode, stateX - 24, box.y + 30) : stateX - 24;
-    const types = form?.types ?? [];
-    const nameRoom = Math.min(260, verdictX - 16 - (types.length * 78 - 6) - 12 - (left + roleW + 12));
-    const nameW = label(ctx, form?.name ?? rival.species, left + roleW + 12, box.y + 30, { size: 26, bold: true }, p.ink, { maxWidth: nameRoom });
-    typePills(ctx, types, left + roleW + nameW + 24, box.y + 18, 72, 78, 24, 14);
-
+    // Its set's title (left/right), which one it is, and Edit (ROLE_KEYS.editRival) ending the line.
+    const left = box.x + TEXT_X;
+    const setY = box.y + 61;
     const sets = this.sets.setsFor(rival.species);
     const index = sets.findIndex((set) => set.id === rival.id);
-    const setY = box.y + 68;
-    // The set's title (left/right), where it comes from, and Edit (ROLE_KEYS.editRival) ending the line.
-    const editBox = { x: box.x + box.w - 280 - EDIT_W, y: setY - 15, w: EDIT_W, h: 30 };
-    shortcutButton(ctx, EDIT_ID, editBox, ROLE_KEYS.editRival.label, 'Edit', { size: 16, accept: () => this.edit() });
-    const where = rival.source === 'common' ? 'common set' : rival.source === 'team' ? 'your team' : rival.source === 'custom' ? 'your edit' : 'generic spread';
-    const whereText = `${where} · ${index + 1} / ${sets.length}`;
-    const whereW = ctx.text.measure(whereText, { size: 15 });
+    const editBox = { x: box.x + box.w - 18 - EDIT_W, y: setY - 18, w: EDIT_W, h: 36 };
+    shortcutButton(ctx, EDIT_ID, editBox, ROLE_KEYS.editRival.label, 'Edit', { size: 17, accept: () => this.edit() });
     arrow(ctx, LEFT, left, setY - 7, 2, p.accentText);
-    const titleW = label(ctx, rival.title, left + 20, setY, { size: 20, bold: true }, p.ink, { maxWidth: Math.min(340, editBox.x - 12 - whereW - 30 - (left + 20)) });
+    const titleW = label(ctx, rival.title, left + 20, setY, { size: 19, bold: true }, p.ink, { maxWidth: editBox.x - 28 - (left + 20) });
     arrow(ctx, RIGHT, left + 28 + titleW, setY - 7, 2, p.accentText);
     // For a finger: each arrow, the set before or after (the d-pad's left and right on the card).
     if (sets.length > 1) {
-      ctx.focus.control({ id: `${RIVAL_ID}-less`, x: left - 14, y: setY - 22, w: 36, h: 44, skip: true, keepFocus: true, accept: () => this.stepSet(-1) });
-      ctx.focus.control({ id: `${RIVAL_ID}-more`, x: left + 18 + titleW, y: setY - 22, w: 36, h: 44, skip: true, keepFocus: true, accept: () => this.stepSet(1) });
+      ctx.focus.control({ id: `${RIVAL_ID}-less`, x: left - 18, y: setY - 22, w: 44, h: 44, skip: true, keepFocus: true, accept: () => this.stepSet(-1) });
+      ctx.focus.control({ id: `${RIVAL_ID}-more`, x: left + 14 + titleW, y: setY - 22, w: 44, h: 44, skip: true, keepFocus: true, accept: () => this.stepSet(1) });
     }
-    label(ctx, whereText, left + 50 + titleW, setY, { size: 15 }, p.muted, { fast: true });
 
-    const set = rival.set;
-    const ability = this.dex.mega(set.species, set.item)?.ability ?? set.ability;
-    // "Careful · [icon] Sitrus Berry · Intimidate · HP 32 / Def 14 / SpD 20"
-    const lineRight = box.x + box.w - 280;
-    const natureW = set.nature ? label(ctx, `${set.nature} · `, left, box.y + 106, { size: 17 }, p.muted) : 0;
-    const item = set.item ? this.dex.item(set.item) : undefined;
-    if (item) ctx.images.drawItem(item.id, left + natureW, box.y + 96, 20);
-    const restX = left + natureW + (item ? 24 : 0);
-    const rest = [set.item || 'No item', ability, spreadText(set)].filter(Boolean).join(' · ');
-    label(ctx, rest, restX, box.y + 106, { size: 17 }, p.muted, { maxWidth: lineRight - restX });
-
-    // On the right, the rival as it battles here, like your card: HP, stages, its Speed.
-    drawBattleState(ctx, stateX, box.y + 22, 236, battleState(field, outcome, mode, 'rival'));
-    if (focused) menuFocus(ctx, box, 10);
+    // What it carries; under it its points, and which of its sets it is.
+    const right = box.x + box.w - 18;
+    this.drawCarried(ctx, rival.set, left, box.y + 91, right - left, p.ink);
+    const whichW = label(ctx, `Set ${index + 1} of ${sets.length}`, right, box.y + 117, { size: 16 }, p.muted, { align: 'right', fast: true });
+    label(ctx, spreadText(rival.set), left, box.y + 117, { size: 16 }, p.muted, { maxWidth: right - whichW - 12 - left });
+    drawBattleState(ctx, box, field.rival, battleState(field, outcome, mode, 'rival'));
   }
 
   /**
-   * "You first" as a pill ending at `right`: the faster one on this field (Choice Scarf, Swift
-   * Swim in rain, Tailwind…), the slower one under Trick Room. Returns where the pill starts.
+   * "You first" as a pill: the faster one on this field (Choice Scarf, Swift Swim in rain,
+   * Tailwind…), the slower one under Trick Room.
    */
-  private drawVerdict(ctx: UiContext, outcome: CalcOutcome, mode: CalcMode, right: number, cy: number): number {
+  private drawVerdict(ctx: UiContext, outcome: CalcOutcome, mode: CalcMode, cx: number, cy: number): void {
     const p = ctx.palette;
     const yours = mode === 'attack' ? outcome.speed.attacker : outcome.speed.target;
     const its = mode === 'attack' ? outcome.speed.target : outcome.speed.attacker;
@@ -349,11 +403,10 @@ export class CalcsView {
     const youFirst = room ? yours < its : yours > its;
     const verdict = (yours === its ? 'Speed tie' : youFirst ? 'You first' : 'It first') + (room ? ' · TR' : '');
     const color = yours === its ? p.muted : youFirst ? p.accentText : p.danger;
-    const style = { size: 15, bold: true };
-    const w = ctx.text.measure(verdict, style) + 20;
-    ctx.renderer.rect(right - w, cy - 13, w, 26, { fill: p.bg, stroke: color, radius: 13, border: 2 });
-    label(ctx, verdict, right - w / 2, cy, style, color, { align: 'center' });
-    return right - w;
+    const style = { size: 16, bold: true };
+    const w = ctx.text.measure(verdict, style) + 28;
+    ctx.renderer.rect(cx - w / 2, cy - 15, w, 30, { fill: p.panel, stroke: color, radius: 15, border: 2 });
+    label(ctx, verdict, cx, cy, style, color, { align: 'center' });
   }
 
   /** Left/right on the rival's card: its previous or next set. */
@@ -366,64 +419,23 @@ export class CalcsView {
     if (next) this.state.rival.set(next);
   }
 
-  // ---------------------------------------------------------------- your Pokémon's card
-
-  /**
-   * Under the compact card's types, your Pokémon as it battles here (the moves are on the rows
-   * already): its HP left, its stat stages (a Terrain Seed's included), what its side has up, and
-   * its item. All of it but the item comes from the field (ZL).
-   */
-  drawYours(ctx: UiContext, box: Box, model: CalcsModel): void {
-    const p = ctx.palette;
-    const field = this.state.fieldFor(model.format);
-    const yours = field.yours;
-    const rival = this.rival();
-    const mode = this.state.mode();
-    const outcome = rival ? this.outcome(model.set, rival, mode, field, ctx.now) : null;
-    const x = box.x + 20;
-    const w = box.w - 40;
-    label(ctx, 'In battle', x, box.y + 312, { size: 16 }, p.muted);
-    label(ctx, `${ROLE_KEYS.calcsField.label} Field`, x + w, box.y + 312, { size: 14 }, p.muted, { align: 'right' });
-
-    drawBattleState(ctx, x, box.y + 338, w, battleState(field, outcome, mode, 'yours'));
-
-    // What its side has up (the ones that count depend on who attacks, but all of them are shown).
-    const up = [
-      [yours.tailwind, 'Tailwind'],
-      [yours.helpingHand, 'Helping Hand'],
-      [yours.reflect, 'Reflect'],
-      [yours.lightScreen, 'Light Screen'],
-      [yours.auroraVeil, 'Aurora Veil'],
-      [yours.friendGuard, 'Friend Guard'],
-    ] as const;
-    const effects = up.filter(([on]) => on).map(([, name]) => name);
-    label(ctx, effects.length ? effects.join(' · ') : 'Nothing up on its side', x, box.y + 452, { size: 15 }, effects.length ? p.accentText : p.muted, { maxWidth: w });
-
-    const item = model.set.item ? this.dex.item(model.set.item) : undefined;
-    label(ctx, 'Item', x, box.y + 482, { size: 16 }, p.muted);
-    if (item) ctx.images.drawItem(item.id, x + 44, box.y + 470, 24);
-    label(ctx, model.set.item || 'None', x + (item ? 74 : 44), box.y + 482, { size: 18 }, model.set.item ? p.ink : p.muted, { maxWidth: w - 74 });
-  }
-
   // ---------------------------------------------------------------- the moves
 
   private drawMoves(ctx: UiContext, rival: RivalSet | null, mode: CalcMode, outcome: CalcOutcome | null): void {
     const p = ctx.palette;
     const moves = outcome?.moves ?? [];
-    const x = BESIDE_COMPACT_X;
-    const w = EDIT_RIGHT - x;
+    menuCard(ctx, ROWS);
     if (rival && moves.length === 0) {
-      const box = { x, y: ROWS_Y, w, h: 4 * ROW_H + 3 * ROW_GAP };
-      ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.input, stroke: p.rim, radius: 10, border: 2 });
       const text =
         mode === 'attack'
           ? 'Your Pokémon has no moves yet: give it some on the Details tab.'
           : `This ${rival.source === 'preset' ? 'generic spread' : 'set'} has no moves. ${ROLE_KEYS.editRival.label} edits it and gives it some; left/right on the rival's card: a common set or one of your teams' has them.`;
-      this.wraps.draw(ctx, text, box.x + 24, box.y + 24, box.w - 48, 30, { size: 20 }, p.muted, 4);
+      this.wraps.draw(ctx, text, ROWS.x + 24, ROWS.y + 20, ROWS.w - 48, 30, { size: 20 }, p.muted, 4);
       return;
     }
     moves.forEach((move, i) => {
-      const box = { x, y: ROWS_Y + i * (ROW_H + ROW_GAP), w, h: ROW_H };
+      const box = { x: ROWS.x + PAD, y: ROWS.y + PAD + i * ROW_H, w: ROWS.w - PAD * 2, h: ROW_H };
+      if (i) ctx.renderer.rect(box.x + 16, box.y, box.w - 32, 1, { fill: p.rim });
       const focused = ctx.focus.control({ id: `${MOVE_PREFIX}${i}`, ...box, accept: () => undefined });
       this.drawMove(ctx, box, move, focused);
     });
@@ -432,86 +444,84 @@ export class CalcsView {
   private drawMove(ctx: UiContext, box: Box, move: MoveCalc, focused: boolean): void {
     const p = ctx.palette;
     const { renderer } = ctx;
-    renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.panel, stroke: focused ? p.outline : p.rim, radius: 8, border: 2 });
-    const cy = box.y + box.h / 2;
-    // The move on its type's colour, its category inside on the right (a long name gets an ellipsis).
-    const iconX = box.x + 2 + NAME_W - 8 - CATEGORY_ICON_W;
-    renderer.rect(box.x + 2, box.y + 2, NAME_W, box.h - 4, { fill: typeRgba(move.type) ?? p.rim, radius: 6 });
-    label(ctx, move.move, box.x + 14, cy, { size: 20 }, WHITE, { maxWidth: iconX - 8 - (box.x + 14) });
-    categoryBadge(ctx, move.category, iconX, cy);
-    let x = box.x + 2 + NAME_W + 14;
-
-    const tag = moveTag(move);
-    if (tag) {
-      const tagW = ctx.text.measure(tag, { size: 13, bold: true }) + 14;
-      renderer.rect(x, cy - 11, tagW, 22, { fill: [0, 0, 0, 0], stroke: p.teal, radius: 4, border: 1 });
-      label(ctx, tag, x + tagW / 2, cy, { size: 13, bold: true }, p.teal, { align: 'center' });
+    if (focused) {
+      renderer.rect(box.x, box.y, box.w, box.h, { fill: p.select, radius: 14 });
+      menuFocus(ctx, box, 14);
     }
-    x += 80;
+    const cy = box.y + box.h / 2;
+    // The move on its type's colour, its category inside on the right, edged in white to stand out (a long name gets an ellipsis).
+    const pill = { x: box.x + 8, y: box.y + 5, w: NAME_W, h: box.h - 10 };
+    const iconX = pill.x + pill.w - 10 - CATEGORY_ICON_W;
+    renderer.rect(pill.x, pill.y, pill.w, pill.h, { fill: typeRgba(move.type) ?? p.rim, radius: 12 });
+    label(ctx, move.move, pill.x + 16, cy, { size: 20 }, WHITE, { maxWidth: iconX - 10 - (pill.x + 16) });
+    renderer.rect(iconX - 2, cy - CATEGORY_ICON_H / 2 - 2, CATEGORY_ICON_W + 4, CATEGORY_ICON_H + 4, { fill: WHITE, radius: 6 });
+    categoryBadge(ctx, move.category, iconX, cy);
+    let x = pill.x + pill.w + 14;
+    label(ctx, moveTag(move), x, cy, { size: 16 }, p.muted, { maxWidth: TAG_W - 8 });
+    x += TAG_W;
 
-    const right = box.x + box.w - 12;
-    const koW = 118;
-    const koX = right - koW;
+    const koX = box.x + box.w - 10 - KO_W;
     const textRight = koX - 14;
     if (move.kind !== 'damage') {
       const text =
         move.kind === 'pending' ? '…' : move.kind === 'status' ? 'No damage' : move.kind === 'immune' ? "It doesn't affect the target" : 'Not in the calc';
       label(ctx, text, x, cy, { size: 18 }, p.muted);
-      if (focused) menuFocus(ctx, box, 8);
       return;
     }
 
     // The damage as a bar of the target's HP: up to the lowest roll solid, to the highest lighter.
     const barW = textRight - PERCENT_W - x;
-    const bar = { x, y: cy - 13, w: barW, h: 26 };
+    const bar = { x, y: cy - 10, w: barW, h: 20 };
     const fill = koFill(ctx, move);
-    renderer.rect(bar.x, bar.y, bar.w, bar.h, { fill: p.input, stroke: p.rim, radius: 4, border: 2 });
-    const inner = bar.w - 6;
-    const minW = (inner * Math.min(100, move.minPercent)) / 100;
-    const maxW = (inner * Math.min(100, move.maxPercent)) / 100;
-    if (maxW > minW) renderer.rect(bar.x + 3 + minW, bar.y + 3, maxW - minW, bar.h - 6, { fill: withAlpha(fill, 0.45), radius: 2 });
-    if (minW > 0) renderer.rect(bar.x + 3, bar.y + 3, minW, bar.h - 6, { fill, radius: 2 });
-    renderer.rect(bar.x + 3 + inner / 2 - 1, bar.y - 3, 2, bar.h + 6, { fill: p.outline });
+    renderer.rect(bar.x, bar.y, bar.w, bar.h, { fill: p.rim, radius: 10 });
+    const minW = (bar.w * Math.min(100, move.minPercent)) / 100;
+    const maxW = (bar.w * Math.min(100, move.maxPercent)) / 100;
+    if (maxW > minW) renderer.rect(bar.x, bar.y, Math.max(maxW, 4), bar.h, { fill: withAlpha(fill, 0.45), radius: Math.min(10, maxW / 2) });
+    if (minW > 0) renderer.rect(bar.x, bar.y, minW, bar.h, { fill, radius: Math.min(10, minW / 2) });
+    renderer.rect(bar.x + bar.w / 2 - 1, bar.y, 2, bar.h, { fill: p.ink });
 
-    label(ctx, `${percent(move.minPercent)} – ${percent(move.maxPercent)}%`, textRight, cy - 9, { size: 20, bold: true }, p.ink, { align: 'right', fast: true });
-    label(ctx, `${move.min}–${move.max} HP`, textRight, cy + 14, { size: 14 }, p.muted, { align: 'right', fast: true });
+    label(ctx, `${percent(move.minPercent)} – ${percent(move.maxPercent)}%`, textRight, cy - 10, { size: 20, bold: true }, p.ink, { align: 'right', fast: true });
+    label(ctx, `${move.min}–${move.max} HP`, textRight, cy + 13, { size: 15 }, p.muted, { align: 'right', fast: true });
 
     const ko = koBadge(move);
-    const koBox = { x: koX, y: cy - 20, w: koW, h: 40 };
-    renderer.rect(koBox.x, koBox.y, koBox.w, koBox.h, { fill: ko.tier === 3 ? p.rim : fill, radius: 6 });
-    const ink = ko.tier === 3 ? p.muted : ko.tier === 1 ? p.contrast : KO_DARK_INK;
-    label(ctx, ko.title, koBox.x + koW / 2, cy - 7, { size: 18, bold: true }, ink, { align: 'center' });
-    label(ctx, ko.detail, koBox.x + koW / 2, cy + 11, { size: 12 }, ink, { align: 'center', maxWidth: koW - 8 });
-    if (focused) menuFocus(ctx, box, 8);
+    renderer.rect(koX, cy - 20, KO_W, 40, { fill: ko.tier === 3 ? p.rim : fill, radius: 20 });
+    const ink = ko.tier === 3 ? p.ink : ko.tier === 1 ? p.contrast : KO_DARK_INK;
+    label(ctx, ko.title, koX + KO_W / 2, cy - 8, { size: 18, bold: true }, ink, { align: 'center' });
+    label(ctx, ko.detail, koX + KO_W / 2, cy + 11, { size: 14 }, ink, { align: 'center', maxWidth: KO_W - 20 });
   }
 
   // ---------------------------------------------------------------- the detail box
 
   private drawDetail(ctx: UiContext, rival: RivalSet | null, mode: CalcMode, outcome: CalcOutcome | null): void {
     const p = ctx.palette;
-    const box = { x: BESIDE_COMPACT_X, y: DETAIL_Y, w: EDIT_RIGHT - BESIDE_COMPACT_X, h: EDIT_BODY_BOTTOM - DETAIL_Y };
-    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.panel, stroke: p.outline, radius: 10, border: 2 });
+    const box = { x: EDIT_X, y: DETAIL_Y, w: EDIT_RIGHT - EDIT_X, h: EDIT_BODY_BOTTOM - DETAIL_Y };
+    menuCard(ctx, box);
     const id = this.focus.focused ?? '';
     const move = id.startsWith(MOVE_PREFIX) ? outcome?.moves[Number(id.slice(MOVE_PREFIX.length))] : undefined;
-    const x = box.x + 18;
-    const width = box.w - 36;
+    const x = box.x + 20;
+    const width = box.w - 40;
+    const top = box.y + 6;
+    const style = { size: 17 };
     if (move?.kind === 'damage') {
       const { desc, notes } = move.detail();
-      this.wraps.draw(ctx, desc.replace(' -- ', ' — '), x, box.y + 10, width, 24, { size: 17 }, p.ink, 2);
-      if (notes.length) this.wraps.draw(ctx, notes.join(' · '), x, box.y + 60, width, 22, { size: 15 }, p.muted, 2);
+      const text = desc.replace(' -- ', ' — ');
+      this.wraps.draw(ctx, text, x, top, width, 20, style, p.ink, 2);
+      // The notes take the lines the calc leaves.
+      const used = Math.max(1, this.wraps.get(ctx, text, style, width, 2).length);
+      if (notes.length) this.wraps.draw(ctx, notes.join(' · '), x, top + used * 20, width, 20, { size: 16 }, p.muted, 3 - used);
       return;
     }
     if (move?.kind === 'pending') return;
     if (move) {
-      this.wraps.draw(ctx, move.kind === 'immune' ? `${move.move} has no effect on the target (its type or ability).` : `${move.move} doesn't deal damage.`, x, box.y + 10, width, 24, { size: 17 }, p.muted, 2);
+      this.wraps.draw(ctx, move.kind === 'immune' ? `${move.move} has no effect on the target (its type or ability).` : `${move.move} doesn't deal damage.`, x, top, width, 20, style, p.muted, 2);
       return;
     }
     if (!rival) return;
     // On the rival's card: its set's moves, and how to change it.
     const moves = rival.set.moves.length ? rival.set.moves.join(' · ') : 'No moves (a generic spread: it only takes hits)';
-    this.wraps.draw(ctx, `${rival.title}: ${moves}`, x, box.y + 10, width, 24, { size: 17 }, p.ink, 2);
+    this.wraps.draw(ctx, `${rival.title} (${SOURCES[rival.source]}): ${moves}`, x, top, width, 20, style, p.ink, 2);
     const source = rival.source === 'common' ? ` · Common sets from the ${this.sets.source}` : '';
-    label(ctx, `A: another Pokémon · ◀▶: its other sets · ${ROLE_KEYS.editRival.label}: edit this one${source}`, x, box.y + 72, { size: 15 }, p.muted, { maxWidth: width });
+    label(ctx, `A: another Pokémon · ◀▶: its other sets · ${ROLE_KEYS.editRival.label}: edit this one${source}`, x, box.y + box.h - 18, { size: 16 }, p.muted, { maxWidth: width });
   }
 
   // ---------------------------------------------------------------- the rival picker
@@ -560,30 +570,37 @@ function battleState(field: CalcField, outcome: CalcOutcome | null, mode: CalcMo
 }
 
 /**
- * A Pokémon's state in `w` from the HP line at `cy`: its HP over a bar, then its stages as chips
- * (Atk, SpA, Spe over Def, SpD, lit when raised or lowered) and its Speed after everything in the
- * sixth place.
+ * A Pokémon's state at the bottom of its panel: its HP over a bar, with what's up on its side (what
+ * counts depends on who attacks, but all of it is shown), then its stages as chips (lit when raised or
+ * lowered) and its Speed after everything.
  */
-function drawBattleState(ctx: UiContext, x: number, cy: number, w: number, state: BattleState): void {
+function drawBattleState(ctx: UiContext, box: Box, side: CalcSide, state: BattleState): void {
   const p = ctx.palette;
+  const x = box.x + 20;
+  const w = box.w - 40;
+  const cy = box.y + 143;
   const hpText = state.maxHp ? `HP ${Math.max(1, Math.floor((state.maxHp * state.hp) / 100))} / ${state.maxHp}` : 'HP';
-  label(ctx, hpText, x, cy, { size: 16 }, p.muted);
-  label(ctx, `${state.hp}%`, x + w, cy, { size: 18, bold: true }, p.ink, { align: 'right', fast: true });
-  ctx.renderer.rect(x, cy + 12, w, 14, { fill: p.input, stroke: p.rim, radius: 4, border: 2 });
-  ctx.renderer.rect(x + 3, cy + 15, ((w - 6) * state.hp) / 100, 8, { fill: state.hp > 50 ? HP_GREEN : state.hp > 20 ? HP_YELLOW : HP_RED, radius: 2 });
+  const effectsX = x + label(ctx, hpText, x, cy, { size: 17 }, p.muted, { fast: true }) + 16;
+  const percentX = x + w - label(ctx, `${state.hp}%`, x + w, cy, { size: 18, bold: true }, p.ink, { align: 'right', fast: true }) - 12;
+  const effects = SIDE_EFFECTS.filter(([key]) => side[key]).map(([, name]) => name);
+  label(ctx, effects.join(' · '), effectsX, cy, { size: 16 }, p.accentText, { maxWidth: percentX - effectsX });
+  ctx.renderer.rect(x, cy + 13, w, 12, { fill: p.rim, radius: 6 });
+  ctx.renderer.rect(x, cy + 13, Math.max(8, (w * state.hp) / 100), 12, { fill: state.hp > 50 ? HP_GREEN : state.hp > 20 ? HP_YELLOW : HP_RED, radius: state.hp < 3 ? 4 : 6 });
 
-  const chipW = (w - 12) / 3;
-  const chipAt = (i: number): Box => ({ x: x + (i % 3) * (chipW + 6), y: cy + 38 + Math.floor(i / 3) * 32, w: chipW, h: 26 });
+  const chipW = (w - 5 * 6) / 6;
+  const chip = (i: number, text: string, ink: Rgba, lit: boolean): void => {
+    const at = { x: x + i * (chipW + 6), y: cy + 33, w: chipW, h: 30 };
+    ctx.renderer.rect(at.x, at.y, at.w, at.h, { fill: lit ? p.panel : p.rim, stroke: lit ? ink : p.rim, radius: 15, border: lit ? 2 : 1 });
+    label(ctx, text, at.x + at.w / 2, at.y + at.h / 2, { size: 15, bold: lit }, ink, { align: 'center', maxWidth: at.w - 8, fast: true });
+  };
   STAGE_CHIPS.forEach(([stat, name], i) => {
-    const chip = chipAt(i);
     const value = state.boosts[stat];
-    const ink = value > 0 ? p.accentText : value < 0 ? p.danger : p.muted;
-    ctx.renderer.rect(chip.x, chip.y, chip.w, chip.h, { fill: value ? p.select : p.bg, stroke: value ? ink : p.rim, radius: 5, border: value ? 2 : 1 });
-    label(ctx, `${name} ${stage(value)}`, chip.x + chip.w / 2, chip.y + chip.h / 2, { size: 15, bold: value !== 0 }, ink, { align: 'center', maxWidth: chip.w - 6, fast: true });
+    chip(i, `${name} ${stage(value)}`, value > 0 ? p.accentText : value < 0 ? p.danger : p.ink, value !== 0);
   });
-  const speed = chipAt(STAGE_CHIPS.length);
-  ctx.renderer.rect(speed.x, speed.y, speed.w, speed.h, { fill: p.input, stroke: p.outline, radius: 5, border: 2 });
-  label(ctx, `Spe ${state.speed || '—'}`, speed.x + speed.w / 2, speed.y + speed.h / 2, { size: 15, bold: true }, p.ink, { align: 'center', maxWidth: speed.w - 6, fast: true });
+  // The Speed itself, apart from the stages.
+  const at = { x: x + 5 * (chipW + 6), y: cy + 33, w: chipW, h: 30 };
+  ctx.renderer.rect(at.x, at.y, at.w, at.h, { fill: p.button, stroke: p.outline, radius: 15, border: 2 });
+  label(ctx, `Spe ${state.speed || '—'}`, at.x + at.w / 2, at.y + at.h / 2, { size: 15, bold: true }, p.ink, { align: 'center', maxWidth: at.w - 8, fast: true });
 }
 
 /** "+1", "±0", "−2" */
@@ -593,9 +610,9 @@ function stage(value: number): string {
 
 /** What to flag beside a move: its priority, or that it hits both foes. */
 function moveTag(move: MoveCalc): string {
-  if (move.priority > 0) return `+${move.priority} PRIO`;
-  if (move.alwaysCrit) return 'CRIT';
-  return move.spread ? 'SPREAD' : '';
+  if (move.priority > 0) return `+${move.priority} prio`;
+  if (move.alwaysCrit) return 'Crits';
+  return move.spread ? 'Spread' : '';
 }
 
 /**

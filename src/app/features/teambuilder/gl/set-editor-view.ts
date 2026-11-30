@@ -238,16 +238,15 @@ export class SetEditorView {
         gender: () => undefined,
         nickname: () => undefined,
       });
-    } else if (spec?.rows === 'species') {
-      // The species' list takes the card's place.
+    } else if (calcs || spec?.rows === 'species') {
+      // The species' list and the Calcs take the card's place.
       this.hero.hide();
     } else this.hero.draw(ctx, {
       set: pokemon,
       species: this.species(),
       mega: this.mega(),
-      compact: !!spec || stats || calcs,
+      compact: !!spec || stats,
       replacingMove: field ? MOVE_FIELDS.indexOf(field) : -1,
-      under: calcs && pokemon ? (ctx, box) => this.calcs.drawYours(ctx, box, { set: pokemon, format: this.team()?.format ?? '' }) : undefined,
       openSpecies: () => this.openChooser('species'),
       gender: (gender: Gender) => this.update({ gender }),
       nickname: (name) => this.update({ name }),
@@ -398,44 +397,23 @@ export class SetEditorView {
   }
 
   /**
-   * On Calcs, the header's right: who attacks (the swap's key) as two segments, and the field (its
-   * key) summed up. `tabsEnd` is where the tab strip ends: the summary only takes the room left.
+   * On Calcs, the header's right: the field (its key) summed up, as a button. `tabsEnd` is where the
+   * tab strip ends: the summary only takes the room left.
    */
   private drawCalcsHeader(ctx: UiContext, tabsEnd: number): void {
     const p = ctx.palette;
-    const cy = HEADER_CY;
-    const attack = this.calcState.mode() === 'attack';
-    const style = { size: 16, bold: true };
-    const segments = ['You attack', 'They attack'];
-    const widths = segments.map((text) => ctx.text.measure(text, style) + 24);
-    // Everything left of the summary: "Field", its key, the segments and the swap's key, with their gaps.
-    const fieldKeyW = keyPillWidth(ctx, ROLE_KEYS.calcsField.label);
-    const swapKeyW = keyPillWidth(ctx, ROLE_KEYS.calcsSwap.label);
-    const fixedW = 8 + ctx.text.measure('Field', style) + 8 + fieldKeyW + 24 + widths[0] + widths[1] + 10 + swapKeyW;
-    // From the right: the field's summary, "Field", its key; then the two segments and the swap's key.
+    const key = ROLE_KEYS.calcsField.label;
+    const style = { size: 18, bold: true };
+    const fixedW = 12 + keyPillWidth(ctx, key) + 10 + ctx.text.measure('Field', style) + 12 + 20;
     const summary = this.calcs.fieldSummary(this.team()?.format ?? '');
-    const room = EDIT_RIGHT - tabsEnd - 16 - fixedW;
-    const summaryW = Math.max(0, Math.min(300, room, ctx.text.measure(summary, { size: 16 })));
-    let x = EDIT_RIGHT - summaryW;
-    label(ctx, summary, x, cy, { size: 16 }, p.muted, { maxWidth: summaryW });
-    x -= 8 + label(ctx, 'Field', x - 8, cy, style, p.ink, { align: 'right' });
-    x -= 8 + keyPillWidth(ctx, ROLE_KEYS.calcsField.label);
-    keyPill(ctx, ROLE_KEYS.calcsField.label, x, cy);
-    // The field and its summary open the field's box with a tap too.
-    ctx.focus.control({ id: 'calcs-field', x: x - 4, y: cy - 22, w: EDIT_RIGHT - x + 4, h: 44, skip: true, keepFocus: true, accept: () => this.pressFieldOpen() });
-    x -= 24;
-    const left = x - widths[0] - widths[1];
-    ctx.renderer.rect(left - 2, cy - 16, widths[0] + widths[1] + 4, 32, { fill: p.bg, stroke: p.outline, radius: 6, border: 2 });
-    let sx = left;
-    segments.forEach((text, i) => {
-      const on = (i === 0) === attack;
-      if (on) ctx.renderer.rect(sx, cy - 14, widths[i], 28, { fill: i === 0 ? p.accent : p.danger, radius: 4 });
-      label(ctx, text, sx + widths[i] / 2, cy, style, on ? (i === 0 ? WHITE : p.contrast) : p.muted, { align: 'center' });
-      // The other side, tapped: they swap (as the swap's button).
-      ctx.focus.control({ id: `calcs-side-${i}`, x: sx, y: cy - 22, w: widths[i], h: 44, skip: true, keepFocus: true, accept: () => !on && this.calcs.swap() });
-      sx += widths[i];
-    });
-    keyPillButton(ctx, 'calcs-swap', ROLE_KEYS.calcsSwap.label, left - 10 - keyPillWidth(ctx, ROLE_KEYS.calcsSwap.label), cy);
+    const summaryW = Math.max(0, Math.min(ctx.text.measure(summary, { size: 17 }), EDIT_RIGHT - tabsEnd - 24 - fixedW));
+    const box = { x: EDIT_RIGHT - fixedW - summaryW, y: HEADER_CY - 22, w: fixedW + summaryW, h: 44 };
+    const focused = ctx.focus.control({ id: 'calcs-field', ...box, skip: true, keepFocus: true, accept: () => this.pressFieldOpen() });
+    ctx.renderer.rect(box.x, box.y + 1, box.w, box.h - 2, { fill: focused ? p.select : p.panel, stroke: p.rim, radius: 21, border: 1 });
+    let x = box.x + 12;
+    x += keyPill(ctx, key, x, HEADER_CY) + 10;
+    x += label(ctx, 'Field', x, HEADER_CY, style, p.ink) + 12;
+    label(ctx, summary, x, HEADER_CY, { size: 17 }, p.muted, { maxWidth: summaryW });
   }
 
   /**
@@ -476,10 +454,7 @@ export class SetEditorView {
     const entries: LegendEntry[] = [];
     if (this.calcs.onRival) entries.push({ keys: ['A'], text: 'Change rival' }, { keys: ['◀▶'], text: 'Its sets' });
     entries.push({ keys: [ROLE_KEYS.editRival.label], text: 'Edit rival' });
-    entries.push(
-      { keys: [ROLE_KEYS.calcsSwap.label], text: this.calcState.mode() === 'attack' ? 'They attack' : 'You attack' },
-      { keys: [ROLE_KEYS.calcsField.label], text: 'Field' },
-    );
+    entries.push({ keys: [ROLE_KEYS.calcsField.label], text: 'Field' });
     if ((this.team()?.sets.length ?? 0) > 1) entries.push({ keys: ['ZL', 'ZR'], text: 'Pokémon' });
     entries.push({ keys: ['L', 'R'], text: 'Tabs' }, { keys: ['B'], text: 'Back to team' });
     return entries;

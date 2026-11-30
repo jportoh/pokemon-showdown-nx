@@ -26,7 +26,7 @@ always goes back one step (editor → team → grid → home menu):
 | `gl/chooser-view.ts` | The list to pick a species (in the card's place), item, ability or move: search (keyboard), filters (L/R), detail panel. Picking walks on to the next field, like Showdown's teambuilder |
 | `gl/info-panel.ts` | What a move, item, ability or species is, for the info box and the detail panel |
 | `gl/stats-view.ts` | Stats: points per stat (0–32, 66 in all) and the nature grid |
-| `gl/calcs-view.ts` | Calcs: what your moves do to a rival, or the rival's to you (`ROLE_KEYS.calcsSwap`) |
+| `gl/calcs-view.ts` | Calcs, across the page: your Pokémon and the rival face to face as they battle on this field, and what the attacking one's moves do to the other (`ROLE_KEYS.calcsSwap` swaps them) |
 | `gl/rival-picker.ts`, `gl/field-modal.ts` | The rival and field modals of the Calcs tab |
 | `gl/rival-editor.ts` | Calcs: the rival's set edited (R3): item, ability and moves as in Details, points and nature as the Stats; the first change makes it a Custom set |
 | `gl/set-choosers.ts` | The lists' options, filters and picks for a set (the editor's and the edited rival's) |
