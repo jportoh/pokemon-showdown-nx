@@ -14,7 +14,7 @@ import { PokemonSet } from '@features/teambuilder/models/team';
 import { FieldModal } from './field-modal';
 import { RivalEditor } from './rival-editor';
 import { RivalPicker } from './rival-picker';
-import { BAR_FULL, BESIDE_COMPACT_X, EDIT_BODY_BOTTOM, EDIT_BODY_Y, EDIT_RIGHT, LEFT, RIGHT, WHITE, WrapCache, arrow, categoryBadge, shortcutButton, typePills, typeRgba } from './tb-draw';
+import { TIER_FILL, BESIDE_COMPACT_X, EDIT_BODY_BOTTOM, EDIT_BODY_Y, EDIT_RIGHT, LEFT, RIGHT, WHITE, WrapCache, arrow, categoryBadge, shortcutButton, typePills, typeRgba } from './tb-draw';
 import { CATEGORY_ICON_W } from '@core/gl/ui/category-icons';
 
 export const RIVAL_ID = 'calc-rival';
@@ -614,5 +614,5 @@ function koBadge(move: MoveCalc): { title: string; detail: string; tier: 1 | 2 |
 
 function koFill(ctx: UiContext, move: MoveCalc): Rgba {
   const tier = koBadge(move).tier;
-  return tier === 1 ? ctx.palette.danger : tier === 2 ? BAR_FULL : ctx.palette.muted;
+  return tier === 1 ? ctx.palette.danger : tier === 2 ? TIER_FILL : ctx.palette.muted;
 }

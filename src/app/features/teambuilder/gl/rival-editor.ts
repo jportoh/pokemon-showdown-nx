@@ -149,7 +149,7 @@ export class RivalEditor {
         },
       );
     } else if (spec) {
-      this.chooser.draw(ctx, spec, (id) => this.pick(id));
+      this.chooser.draw(ctx, spec, (id) => this.pick(id), () => this.back());
     } else {
       this.rows.draw(ctx, {
         set,

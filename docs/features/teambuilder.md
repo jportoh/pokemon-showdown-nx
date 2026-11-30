@@ -22,13 +22,13 @@ always goes back one step (editor → team → grid → home menu):
 | --- | --- |
 | `gl/hero-view.ts` | The Pokémon's card: name, sprite, types, nickname, gender; compact when a list or the Stats open |
 | `gl/sprite-stage.ts` | The little stage the sprite stands on, shared by the team page and the editor so opening a Pokémon is seamless |
-| `gl/set-rows-view.ts` | Details: item, ability, four moves, and the info box |
-| `gl/chooser-view.ts` | The list to pick a species, item, ability or move: search (keyboard), filters (L/R), detail panel. Picking walks on to the next field, like Showdown's teambuilder |
+| `gl/set-rows-view.ts` | Details: item and ability side by side, the four moves two by two in their types' colours, and the info box |
+| `gl/chooser-view.ts` | The list to pick a species (in the card's place), item, ability or move: search (keyboard), filters (L/R), detail panel. Picking walks on to the next field, like Showdown's teambuilder |
 | `gl/info-panel.ts` | What a move, item, ability or species is, for the info box and the detail panel |
 | `gl/stats-view.ts` | Stats: points per stat (0–32, 66 in all) and the nature grid |
 | `gl/calcs-view.ts` | Calcs: what your moves do to a rival, or the rival's to you (`ROLE_KEYS.calcsSwap`) |
 | `gl/rival-picker.ts`, `gl/field-modal.ts` | The rival and field modals of the Calcs tab |
-| `gl/rival-editor.ts` | Calcs: the rival's set edited (R3): item, ability and moves as the Details rows, points and nature as the Stats; the first change makes it a Custom set |
+| `gl/rival-editor.ts` | Calcs: the rival's set edited (R3): item, ability and moves as in Details, points and nature as the Stats; the first change makes it a Custom set |
 | `gl/set-choosers.ts` | The lists' options, filters and picks for a set (the editor's and the edited rival's) |
 | `gl/validation-view.ts` | The server's verdict on a team |
 | `gl/tb-draw.ts` | Drawing helpers shared by the views |

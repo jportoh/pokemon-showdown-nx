@@ -6,7 +6,7 @@ import { menuFocus } from '@core/gl/ui/menu-kit';
 import { STAT_IDS } from '@features/teambuilder/data/game-rules';
 import { MAX_MOVES, PokemonSet } from '@features/teambuilder/models/team';
 import { SpriteStage } from './sprite-stage';
-import { CardTop, EDIT_BODY_BOTTOM, EDIT_BODY_Y, EDIT_X, HERO_COMPACT_W, HERO_W, TEAM_BODY_Y, menuCard, typePills } from './tb-draw';
+import { CardTop, EDIT_BODY_BOTTOM, EDIT_BODY_Y, EDIT_X, HERO_COMPACT_W, HERO_W, TEAM_BODY_Y, WHITE, menuCard, typePills, typeRgba } from './tb-draw';
 
 export type Gender = '' | 'M' | 'F';
 
@@ -29,8 +29,6 @@ export interface HeroModel {
   mega: DexMega | undefined;
   /** A list or the Stats are beside it: the card makes room for them (no controls then). */
   compact: boolean;
-  /** The species list is open. */
-  choosingSpecies: boolean;
   /** The move a move list would replace, lit in the compact card's moves; -1 for none. */
   replacingMove: number;
   /** Draws what the compact card shows under its types instead of its moves and item (the Calcs tab's battle state). */
@@ -58,6 +56,8 @@ export class HeroView {
   /** The card comes down from where the team's page had it. */
   private readonly top = new CardTop();
 
+  private hidden = false;
+
   constructor(private readonly stage: SpriteStage) {}
 
   /** A slot opened from the team: the card starts at its size, sliding down from the team's card. */
@@ -67,8 +67,19 @@ export class HeroView {
     this.top.slideFrom(TEAM_BODY_Y);
   }
 
+  /** Not drawn this frame (the species' list has its place): the next one shows it settled, with no animation. */
+  hide(): void {
+    this.hidden = true;
+  }
+
   draw(ctx: UiContext, model: HeroModel): void {
     const { now } = ctx;
+    if (this.hidden) {
+      this.hidden = false;
+      this.compact = model.compact;
+      this.resizedAt = -Infinity;
+      this.top.settle();
+    }
     if (model.compact !== this.compact) {
       this.resizeFrom = this.width(now);
       this.resizedAt = now;
@@ -79,7 +90,7 @@ export class HeroView {
     const top = this.top.at(now, EDIT_BODY_Y);
     const box = { x: EDIT_X, y: top, w: width, h: EDIT_BODY_BOTTOM - top };
     const p = ctx.palette;
-    menuCard(ctx, box, model.choosingSpecies);
+    menuCard(ctx, box);
 
     // Resizing: only the card and its sprite, moving between where each layout has it.
     const k = (HERO_W - width) / (HERO_W - HERO_COMPACT_W);
@@ -128,7 +139,7 @@ export class HeroView {
       move: (direction) => direction === 'right' && ctx.focus.has(ITEM_ID) && (ctx.focus.focus(ITEM_ID), true),
     });
     drawHeroName(ctx, box, form, set?.species || 'New Pokémon');
-    if (focused) menuFocus(ctx, speciesBox, 10);
+    if (focused) menuFocus(ctx, speciesBox, 14);
     drawHeroTypes(ctx, box, form);
 
     const fieldW = (box.w - 48 - 12) / 2;
@@ -157,7 +168,7 @@ export class HeroView {
     field(ctx, box, focused, !set);
     label(ctx, 'Nickname', box.x + 14, box.y + 18, { size: 16 }, p.muted);
     label(ctx, set?.name || 'None', box.x + 14, box.y + 44, { size: 22 }, set?.name ? p.ink : p.muted, { maxWidth: box.w - 28 });
-    if (focused) menuFocus(ctx, box, 8);
+    if (focused) menuFocus(ctx, box, 14);
   }
 
   private drawGender(ctx: UiContext, box: Box, model: HeroModel): void {
@@ -173,7 +184,7 @@ export class HeroView {
     field(ctx, box, focused, !canChange);
     label(ctx, 'Gender', box.x + 14, box.y + 18, { size: 16 }, p.muted);
     label(ctx, genderName(model), box.x + 14, box.y + 44, { size: 22 }, p.ink, { maxWidth: box.w - 28 });
-    if (focused) menuFocus(ctx, box, 8);
+    if (focused) menuFocus(ctx, box, 14);
   }
 
   private drawCompact(ctx: UiContext, box: Box, model: HeroModel): void {
@@ -191,16 +202,32 @@ export class HeroView {
       return;
     }
 
+    if (model.replacingMove >= 0) {
+      this.drawMovePills(ctx, box, set, model.replacingMove);
+      return;
+    }
     label(ctx, 'Moves', box.x + 20, box.y + 320, { size: 16 }, p.muted);
     for (let i = 0; i < MAX_MOVES; i++) {
       const move = set.moves[i] ?? '';
-      const lit = i === model.replacingMove;
-      label(ctx, `${lit ? '▶ ' : ''}${move || '—'}`, box.x + 20, box.y + 350 + i * 30, { size: 18 }, lit ? p.accentText : move ? p.ink : p.muted, { maxWidth: box.w - 40 });
+      label(ctx, move || '—', box.x + 20, box.y + 350 + i * 30, { size: 18 }, move ? p.ink : p.muted, { maxWidth: box.w - 40 });
     }
     label(ctx, 'Item', box.x + 20, box.y + 482, { size: 16 }, p.muted);
     const item = set.item ? this.dex.item(set.item) : undefined;
     if (item) ctx.images.drawItem(item.id, box.x + 64, box.y + 470, 24);
     label(ctx, set.item || 'None', box.x + (item ? 94 : 64), box.y + 482, { size: 18 }, set.item ? p.ink : p.muted, { maxWidth: box.w - 114 });
+  }
+
+  /** The moves in their types' colours, the one a list would replace ringed. */
+  private drawMovePills(ctx: UiContext, box: Box, set: PokemonSet, replacing: number): void {
+    const p = ctx.palette;
+    for (let i = 0; i < MAX_MOVES; i++) {
+      const name = set.moves[i] ?? '';
+      const pill = { x: box.x + 18, y: box.y + 318 + i * 47, w: box.w - 36, h: 37 };
+      const color = name ? typeRgba(this.dex.move(name)?.type ?? '') : null;
+      ctx.renderer.rect(pill.x, pill.y, pill.w, pill.h, { fill: color ?? p.button, radius: pill.h / 2 });
+      label(ctx, name || '—', pill.x + 16, pill.y + pill.h / 2, { size: 18 }, color ? WHITE : p.ink, { maxWidth: pill.w - 32 });
+      if (i === replacing) menuFocus(ctx, { x: pill.x - 5, y: pill.y - 5, w: pill.w + 10, h: pill.h + 10 }, pill.h / 2 + 5);
+    }
   }
 }
 
@@ -235,10 +262,10 @@ export function drawHeroTypes(ctx: UiContext, box: Box, form: DexSpecies | DexMe
   typePills(ctx, form?.types ?? [], box.x + 24, box.y + top, 112, 120, 32, 18);
 }
 
-/** A field of the card (nickname, gender): lit while focused, dimmed when it can't change. */
+/** A field of the card (nickname, gender), as a text input; only outlined when it can't change. */
 function field(ctx: UiContext, box: Box, focused: boolean, disabled: boolean): void {
   const p = ctx.palette;
-  ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.bg, stroke: disabled ? p.bg : p.rim, radius: 8, border: 2 });
+  ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: disabled ? [0, 0, 0, 0] : focused ? p.select : p.input, stroke: p.rim, radius: 14, border: disabled ? 1 : 2 });
 }
 
 function lerp(a: number, b: number, t: number): number {

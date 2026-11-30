@@ -17,7 +17,7 @@ import { DetailsField, SetRowsView, cardId } from './set-rows-view';
 import { SpriteStage } from './sprite-stage';
 import { StatsView } from './stats-view';
 import { CalcsView } from './calcs-view';
-import { BESIDE_COMPACT_X, EDIT_BODY_BOTTOM, EDIT_BODY_Y, EDIT_RIGHT, LegendEntry, TOP, WHITE, controlsLegend, keyPill, keyPillButton, keyPillWidth, shortcutButton, tabStrip, tag, typeRgba } from './tb-draw';
+import { BESIDE_COMPACT_X, EDIT_BODY_BOTTOM, EDIT_BODY_Y, EDIT_RIGHT, LegendEntry, TOP, WHITE, controlsLegend, keyPill, keyPillButton, keyPillWidth, shortcutButton, tabStrip } from './tb-draw';
 
 type Tab = 'details' | 'stats' | 'calcs';
 /** The tabs in the order L/R go through them. */
@@ -233,18 +233,19 @@ export class SetEditorView {
         species: rival.species(),
         mega: rival.mega(),
         compact: true,
-        choosingSpecies: false,
         replacingMove: rival.replacingMove,
         openSpecies: () => undefined,
         gender: () => undefined,
         nickname: () => undefined,
       });
+    } else if (spec?.rows === 'species') {
+      // The species' list takes the card's place.
+      this.hero.hide();
     } else this.hero.draw(ctx, {
       set: pokemon,
       species: this.species(),
       mega: this.mega(),
       compact: !!spec || stats || calcs,
-      choosingSpecies: field === 'species',
       replacingMove: field ? MOVE_FIELDS.indexOf(field) : -1,
       under: calcs && pokemon ? (ctx, box) => this.calcs.drawYours(ctx, box, { set: pokemon, format: this.team()?.format ?? '' }) : undefined,
       openSpecies: () => this.openChooser('species'),
@@ -263,7 +264,7 @@ export class SetEditorView {
     } else if (calcs) {
       this.calcs.draw(ctx, { set: pokemon, format: this.team()?.format ?? '' });
     } else if (spec) {
-      this.chooser.draw(ctx, spec, (id) => this.pick(id));
+      this.chooser.draw(ctx, spec, (id) => this.pick(id), () => this.back());
     } else {
       this.rows.draw(ctx, { set: pokemon, species: this.species(), mega: this.mega(), open: (f) => this.openChooser(f) });
     }
@@ -325,7 +326,7 @@ export class SetEditorView {
 
   /**
    * The header: the tabs as folder tabs (L/R), and on the right Remove (ZR), or, while a list is
-   * open, what picking from it replaces (L/R are the list's filters then).
+   * open, its tools (L/R are its filters then).
    */
   private drawHeader(ctx: UiContext, spec: ChooserSpec | null): void {
     const p = ctx.palette;
@@ -349,18 +350,8 @@ export class SetEditorView {
       return;
     }
 
-    if (spec) {
-      const current = this.currentValue();
-      if (!current) return;
-      const fill = this.field()?.startsWith('move') ? this.dex.move(current) : undefined;
-      const style = { size: 18 };
-      const width = ctx.text.measure(current, style) + 28;
-      const right = EDIT_RIGHT - width;
-      if (fill) tag(ctx, current, right, HEADER_CY - 15, typeRgba(fill.type) ?? p.rim);
-      else label(ctx, current, EDIT_RIGHT, HEADER_CY, { size: 20 }, p.ink, { align: 'right' });
-      label(ctx, 'Replacing', right - 10, HEADER_CY, { size: 18 }, p.muted, { align: 'right' });
-      return;
-    }
+    // A list open has its own tools there (ChooserView).
+    if (spec) return;
     if (pokemon) {
       const removeW = 150;
       shortcutButton(ctx, 'editor-remove', { x: EDIT_RIGHT - removeW, y: TOP + 7, w: removeW, h: 38 }, ROLE_KEYS.removePokemon.label, 'Remove', {
@@ -464,7 +455,8 @@ export class SetEditorView {
       !editor.spec(),
     );
     const rival = this.calcState.rival();
-    if (!rival) return;
+    // A list open has its own tools there (ChooserView).
+    if (!rival || editor.spec()) return;
     const style = { size: 18, bold: true };
     const titleW = Math.min(360, ctx.text.measure(rival.title, style));
     label(ctx, rival.title, EDIT_RIGHT, HEADER_CY, style, p.ink, { align: 'right', maxWidth: titleW });

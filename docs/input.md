@@ -116,7 +116,7 @@ The whole app works with the touchscreen alone:
 - **Holds.** `PointerInput.pressing` tells a finger is down (from its press to its lift), so a
   hold-to-confirm pressed by a tap fills while the finger stays on it (`HoldAction`), and Last turn's
   peek lasts while it's held. `KeyboardNavigation.fromTap()` tells a tap from the controller.
-- **Lists and values.** Lists page with tappable ▲ ▼ (`ListView`, `listPager`, the pickers, the grids'
+- **Lists and values.** Lists page with tappable ▲ ▼ (`ListView`, `arrowButton`, the pickers, the grids'
   arrows or scroll bar), values step with tappable ◀ ▶, volumes set with a tap on a bar.
 - **The update gate** (`native/loader/gate-screen.ts`) takes a tap on its A/B buttons too, on the
   finger's lift.

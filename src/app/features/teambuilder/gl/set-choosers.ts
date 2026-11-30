@@ -50,8 +50,8 @@ export class SetChoosers {
   private speciesList: readonly ChooserOption[] | null = null;
   private get speciesOptions(): readonly ChooserOption[] {
     return (this.speciesList ??= [
-      ...this.dex.allSpecies.map((species) => speciesOption(species.id, species.name, species.types, () => speciesKeywords(species.abilities, species.moves))),
-      ...this.dex.allMegas.map((mega) => speciesOption(mega.id, mega.name, mega.types, () => speciesKeywords([mega.ability], this.dex.species(mega.base)?.moves ?? []))),
+      ...this.dex.allSpecies.map((species) => speciesOption(species.id, species.name, species.sprite, species.types, () => speciesKeywords(species.abilities, species.moves))),
+      ...this.dex.allMegas.map((mega) => speciesOption(mega.id, mega.name, mega.sprite, mega.types, () => speciesKeywords([mega.ability], this.dex.species(mega.base)?.moves ?? []))),
     ].sort((a, b) => a.name.localeCompare(b.name)));
   }
   private itemList: readonly ChooserOption[] | null = null;
@@ -123,6 +123,7 @@ export class SetChoosers {
         type: move.type,
         category: move.category,
         value: move.basePower ? String(move.basePower) : '—',
+        accuracy: move.accuracy ? `${move.accuracy}%` : '—',
       }));
   });
 
@@ -235,11 +236,12 @@ export class SetChoosers {
 }
 
 /** A species in the list, its search keywords made when first asked for. */
-function speciesOption(id: string, name: string, types: readonly string[], keywords: () => readonly string[]): ChooserOption {
+function speciesOption(id: string, name: string, sprite: string, types: readonly string[], keywords: () => readonly string[]): ChooserOption {
   let made: readonly string[] | undefined;
   return {
     id,
     name,
+    sprite,
     types,
     get keywords() {
       return (made ??= keywords());

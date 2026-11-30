@@ -44,6 +44,11 @@ export class CardTop {
     this.since = null;
   }
 
+  /** It's where it belongs from now on. */
+  settle(): void {
+    this.from = null;
+  }
+
   /** Where the card's top is now, on its way to `target`. */
   at(now: number, target: number): number {
     if (this.from === null) return target;
@@ -60,11 +65,10 @@ export const BESIDE_HERO_X = EDIT_X + HERO_W + 24;
 export const BESIDE_COMPACT_X = EDIT_X + HERO_COMPACT_W + 20;
 
 export const WHITE: Rgba = [1, 1, 1, 1];
-/** The nature's lowered stat's badge (its text is the palette's lowered). */
-export const LOWERED_FILL: Rgba = rgba('#2f5f9e');
-/** The stat bars' fill: yellow, orange once all the points are placed (a free segment is the palette's segmentFree). */
-export const BAR_FILL: Rgba = rgba('#e8c547');
-export const BAR_FULL: Rgba = rgba('#f0883e');
+/** The favourite team's star. */
+export const STAR_FILL: Rgba = rgba('#e8c547');
+/** The Calcs' second best damage tier. */
+export const TIER_FILL: Rgba = rgba('#f0883e');
 
 /** The Battle page's pixel triangles: 4x7 pointing left/right, 7x4 pointing up/down. */
 export const LEFT = ['...x', '..xx', '.xxx', 'xxxx', '.xxx', '..xx', '...x'];
@@ -228,18 +232,6 @@ export function tabStrip(ctx: UiContext, tabs: readonly TabSpec[], keys: boolean
 export function keyPillWidth(ctx: UiContext, key: string): number {
   if (key === 'R3') return 28;
   return Math.max(34, ctx.text.measure(key, { size: 16, bold: true }) + 14);
-}
-
-/** How a card looks: the field whose list is open, or a plain one (lit while focused), or disabled. */
-export function card(ctx: UiContext, box: Box, state: { active?: boolean; focused?: boolean; disabled?: boolean }, fill?: Rgba): void {
-  const p = ctx.palette;
-  const stroke = state.active ? p.accentText : state.disabled ? p.rim : p.outline;
-  const background = fill ?? (state.active || state.focused ? p.select : state.disabled ? p.bg : p.panel);
-  ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: background, stroke, radius: 8, border: 2 });
-}
-
-export function ring(ctx: UiContext, box: Box, focused: boolean): void {
-  if (focused) menuFocus(ctx, box, 8);
 }
 
 /**

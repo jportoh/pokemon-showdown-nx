@@ -1,10 +1,11 @@
 import { inject } from '@angular/core';
 import { ChampionsDex, DexItem, DexMega, DexMove, DexSpecies } from '@core/dex/champions-dex';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
+import { withAlpha } from '@core/gl/gl-renderer';
 import { Box, UiContext, label } from '@core/gl/ui/retro-kit';
 import { STAT_IDS, STAT_NAMES } from '@features/teambuilder/data/game-rules';
 import { baseStatTotal } from './hero-view';
-import { CATEGORY_FILL, WHITE, WrapCache, tag, typeRgba } from './tb-draw';
+import { CATEGORY_FILL, WHITE, WrapCache, tag, typePills, typeRgba } from './tb-draw';
 
 /** Showdown's move targets, as the info says them. */
 const TARGETS: Readonly<Record<string, string>> = {
@@ -25,6 +26,8 @@ const TARGETS: Readonly<Record<string, string>> = {
 };
 
 const BODY = { size: 20 } as const;
+/** The base stat that fills a species' bar (the few over it fill it too). */
+const FULL_BAR = 180;
 
 /**
  * What something is, for the editor's info box (wide and short, beside the card) and the lists'
@@ -73,10 +76,10 @@ export class InfoPanel {
       this.wraps.draw(ctx, item.desc, box.x + 18, box.y + 48, box.w - 36, 26, BODY, p.ink, 3);
       return;
     }
-    ctx.renderer.rect(box.x + 24, box.y + 24, 80, 80, { fill: p.bg, radius: 10 });
-    ctx.images.drawItem(item.id, box.x + 32, box.y + 32, 64);
-    this.wraps.draw(ctx, item.name, box.x + 120, box.y + 36, box.w - 144, 32, { size: 26, bold: true }, p.ink, 2);
-    this.wraps.draw(ctx, item.desc, box.x + 24, box.y + 124, box.w - 48, 28, BODY, p.ink, 12);
+    ctx.renderer.rect(box.x + 20, box.y + 20, box.w - 40, 170, { fill: p.hero, fillEnd: p.select, radius: 14 });
+    ctx.images.drawItem(item.id, box.x + box.w / 2 - 60, box.y + 45, 120);
+    label(ctx, item.name, box.x + 24, box.y + 226, { size: 28, bold: true }, p.ink, { maxWidth: box.w - 48 });
+    this.wraps.draw(ctx, item.desc, box.x + 24, box.y + 250, box.w - 48, 28, BODY, p.ink, 8);
   }
 
   /** An ability, or a line of help: a title and some text. */
@@ -105,30 +108,32 @@ export class InfoPanel {
       this.wraps.draw(ctx, abilities, x, box.y + 74, box.w - 36, 26, BODY, p.muted, 2);
       return;
     }
-    const cx = box.x + box.w / 2;
-    ctx.renderer.rect(box.x + 24, box.y + 20, box.w - 48, 150, { fill: p.bg, radius: 10 });
+    const { renderer } = ctx;
+    renderer.rect(box.x + 1, box.y + 1, box.w - 2, 180, { fill: p.hero, fillEnd: withAlpha(p.hero, 0), radius: 17 });
     const sprite = ctx.images.sprite(form.sprite, false, ImagePriority.Screen);
-    if (sprite) ctx.renderer.rect(cx - 70, box.y + 22, 140, 140, { fill: WHITE, texture: sprite });
-    label(ctx, form.name, cx, box.y + 196, { size: 28, bold: true }, p.ink, { align: 'center', maxWidth: box.w - 48 });
-    const tagsW = form.types.reduce((sum, type) => sum + ctx.text.measure(type, { size: 18 }) + 28, 0) + (form.types.length - 1) * 8;
-    let x = cx - tagsW / 2;
-    for (const type of form.types) x += tag(ctx, type, x, box.y + 218, typeRgba(type) ?? p.rim) + 8;
-    const left = box.x + 24;
-    const colW = (box.w - 48 - 16) / 2;
+    if (sprite) renderer.rect(box.x + 18, box.y + 10, 168, 168, { fill: WHITE, texture: sprite });
+    const nameX = box.x + 200;
+    label(ctx, form.name, nameX, box.y + 54, { size: 28, bold: true }, p.ink, { maxWidth: box.x + box.w - 20 - nameX });
+    typePills(ctx, form.types, nameX, box.y + 80, 100, 108, 28, 17);
+    label(ctx, `BST ${baseStatTotal(form)}`, nameX, box.y + 136, BODY, p.muted);
+    const left = box.x + 26;
+    const barX = left + 108;
+    const barW = box.x + box.w - 26 - barX;
     STAT_IDS.forEach((stat, i) => {
-      const sx = left + (i % 2) * (colW + 16);
-      const cy = box.y + 280 + Math.floor(i / 2) * 32;
-      label(ctx, STAT_NAMES[stat], sx, cy, BODY, p.muted);
-      label(ctx, String(form.baseStats[stat]), sx + colW, cy, { size: 22 }, p.ink, { align: 'right' });
+      const cy = box.y + 212 + i * 34;
+      const value = form.baseStats[stat];
+      label(ctx, STAT_NAMES[stat], left, cy, BODY, p.muted);
+      label(ctx, String(value), barX - 16, cy, { size: 22 }, p.ink, { align: 'right', fast: true });
+      renderer.rect(barX, cy - 6, barW, 12, { fill: p.rim, radius: 6 });
+      renderer.rect(barX, cy - 6, Math.max(12, barW * Math.min(1, value / FULL_BAR)), 12, { fill: p.accent, radius: 6 });
     });
-    label(ctx, `BST ${baseStatTotal(form)}`, left, box.y + 380, BODY, p.muted);
-    this.wraps.draw(ctx, abilities, left, box.y + 398, box.w - 48, 28, BODY, p.ink, 4);
+    this.wraps.draw(ctx, abilities, left, box.y + 418, box.w - 52, 28, BODY, p.ink, 3);
   }
 
   /** A number in a box with its name over it (a move's power, its accuracy). */
   private stat(ctx: UiContext, box: Box, name: string, value: string): void {
     const p = ctx.palette;
-    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.bg, radius: 8 });
+    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.select, radius: 14 });
     label(ctx, name, box.x + 16, box.y + 20, { size: 16 }, p.muted);
     label(ctx, value, box.x + 16, box.y + 50, { size: 32 }, p.ink, { maxWidth: box.w - 32 });
   }
