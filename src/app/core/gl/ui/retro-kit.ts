@@ -311,17 +311,6 @@ export function arrowButton(ctx: UiContext, id: string, box: Box, arrow: string,
 }
 
 /**
- * For a list a finger can't scroll: ▲ and ▼ buttons (a page each, the focus on its first row) at the
- * ends of `box`, and the list's range between them ("9–16 of 120").
- */
-export function listPager(ctx: UiContext, id: string, box: Box, list: ListView, count: number): void {
-  const w = Math.min(96, box.w / 3);
-  arrowButton(ctx, `${id}-up`, { x: box.x, y: box.y, w, h: box.h }, '▲', list.canPage(-1, count), () => list.page(-1, count, ctx.focus));
-  arrowButton(ctx, `${id}-down`, { x: box.x + box.w - w, y: box.y, w, h: box.h }, '▼', list.canPage(1, count), () => list.page(1, count, ctx.focus));
-  label(ctx, list.range(count), box.x + box.w / 2, box.y + box.h / 2, { size: 16, bold: true }, ctx.palette.muted, { align: 'center', maxWidth: box.w - 2 * w - 16 });
-}
-
-/**
  * Text wrapped into lines `lineHeight` apart from `top` (the first line's top), at most `maxLines`
  * (the last one cut with an ellipsis when there's more).
  */

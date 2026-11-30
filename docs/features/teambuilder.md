@@ -23,7 +23,7 @@ always goes back one step (editor → team → grid → home menu):
 | `gl/hero-view.ts` | The Pokémon's card: name, sprite, types, nickname, gender; compact when a list or the Stats open |
 | `gl/sprite-stage.ts` | The little stage the sprite stands on, shared by the team page and the editor so opening a Pokémon is seamless |
 | `gl/set-rows-view.ts` | Details: item, ability, four moves, and the info box |
-| `gl/chooser-view.ts` | The list to pick a species, item, ability or move: search (keyboard), filters (L/R), detail panel. Picking walks on to the next field, like Showdown's teambuilder |
+| `gl/chooser-view.ts` | The list to pick a species (in the card's place), item, ability or move: search (keyboard), filters (L/R), detail panel. Picking walks on to the next field, like Showdown's teambuilder |
 | `gl/info-panel.ts` | What a move, item, ability or species is, for the info box and the detail panel |
 | `gl/stats-view.ts` | Stats: points per stat (0–32, 66 in all) and the nature grid |
 | `gl/calcs-view.ts` | Calcs: what your moves do to a rival, or the rival's to you (`ROLE_KEYS.calcsSwap`) |

@@ -44,6 +44,11 @@ export class CardTop {
     this.since = null;
   }
 
+  /** It's where it belongs from now on. */
+  settle(): void {
+    this.from = null;
+  }
+
   /** Where the card's top is now, on its way to `target`. */
   at(now: number, target: number): number {
     if (this.from === null) return target;

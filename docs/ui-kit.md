@@ -82,7 +82,6 @@ const ctx: UiContext = { ...frame, focus: this.focus, palette: this.theme.palett
 | `pill(ctx, 'ZR', x, cy)` | A controller button's name in a pill (shortcuts; legends use `keysLegend`) |
 | `keysLegend(ctx, keys, right, cy)` | A right-aligned legend (`[['A', 'Open'], ['B', 'Back']]`), each entry tappable: a tap presses its button |
 | `arrowButton(ctx, id, box, '▲', enabled, accept)` | A small click-only arrow button, for what a finger can't scroll or step |
-| `listPager(ctx, id, box, list, count)` | ▲ ▼ and the range, paging a `ListView` (for lists that show no arrows) |
 | `stepper(ctx, id, box, name, value, step)` | A setting with a few values; left/right or A change it |
 | `tabs(ctx, id, box, names, active, select)` | A row of tabs |
 | `textField(ctx, id, box, value, { edit, placeholder?, masked? })` | A text field; `edit` opens the keyboard |
@@ -149,7 +148,7 @@ this.list.draw(ctx, x, y, width, teams.length,
 Rows are controls `${id}-${index}`. The d-pad walks them and scrolls a row past the edges; call
 `list.page(±1, count, focus)` from L/R to move a page, and `list.range(count)` gives
 "11–18 of 120". Its ▲ ▼ (with `arrows`, the default) are tappable, a page each; a list without them
-needs a `listPager` somewhere a finger can reach.
+needs ▲ ▼ (`arrowButton`, calling its `page`) somewhere a finger can reach.
 
 ## Typing text: `CanvasKeyboard`
 
@@ -270,7 +269,7 @@ and views. `features/play/gl` and `features/teambuilder/gl` are good examples.
   presses that button (`StageResources.press` → `KeyboardNavigation.press`), so a touch player can do
   whatever the legend promises. "◀▶" and "ZL ZR" split into halves.
 - **Everything by touch.** Every screen must be usable with the touchscreen alone: a way back from
-  everywhere (a Back button or a legend's B), lists a finger can page (`listPager`, tappable ▲ ▼),
+  everywhere (a Back button or a legend's B), lists a finger can page (`arrowButton`, tappable ▲ ▼),
   values a finger can step (tappable ◀ ▶), and nothing only a held or a shoulder button reaches.
 - **Hold to confirm.** Irreversible actions (delete a team, forfeit, disconnect) use `HoldAction`
   instead of a confirmation dialog: call `press()` from the button handler and `step(now)` every
