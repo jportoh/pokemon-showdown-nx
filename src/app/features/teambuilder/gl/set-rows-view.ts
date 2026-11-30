@@ -67,19 +67,19 @@ export class SetRowsView {
     if (field === 'item') {
       const item = set?.item ? this.dex.item(set.item) : undefined;
       if (item) ctx.images.drawItem(item.id, left, box.y + 12, 32);
-      label(ctx, set?.item || 'No item', left + (item ? 42 : 0), cy, { size: 24, bold: !!set?.item }, set?.item ? p.ink : p.muted, { maxWidth: box.w - 170 });
+      label(ctx, set?.item || 'No item', left + (item ? 42 : 0), cy, { size: 24 }, set?.item ? p.ink : p.muted, { maxWidth: box.w - 170 });
     } else if (field === 'ability') {
-      label(ctx, set?.ability || 'No ability', left, cy, { size: 24, bold: !!set?.ability }, set?.ability ? p.ink : p.muted, { maxWidth: box.w - 130 });
+      label(ctx, set?.ability || 'No ability', left, cy, { size: 24 }, set?.ability ? p.ink : p.muted, { maxWidth: box.w - 130 });
     } else {
-      label(ctx, moveName || 'No move', left, cy, { size: 24, bold: !!moveName }, moveName ? p.ink : p.muted, { maxWidth: box.w - 380 });
+      label(ctx, moveName || 'No move', left, cy, { size: 24 }, moveName ? p.ink : p.muted, { maxWidth: box.w - 380 });
       if (move) {
         const right = box.x + box.w - 16;
-        label(ctx, move.basePower ? String(move.basePower) : '—', right, cy, { size: 24, bold: true }, p.ink, { align: 'right', fast: true });
+        label(ctx, move.basePower ? String(move.basePower) : '—', right, cy, { size: 24 }, p.ink, { align: 'right', fast: true });
         const categoryX = right - 52 - CATEGORY_ICON_W;
         categoryBadge(ctx, move.category, categoryX, cy);
         const type = { x: categoryX - 8 - 96, y: cy - 13, w: 96, h: 26 };
         renderer.rect(type.x, type.y, type.w, type.h, { fill: typeRgba(move.type) ?? p.rim, radius: 4 });
-        label(ctx, move.type, type.x + type.w / 2, cy, { size: 16, bold: true }, WHITE, { align: 'center' });
+        label(ctx, move.type, type.x + type.w / 2, cy, { size: 16 }, WHITE, { align: 'center' });
       }
     }
     if (focused) menuFocus(ctx, box, 8);

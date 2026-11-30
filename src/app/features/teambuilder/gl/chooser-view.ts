@@ -185,14 +185,14 @@ export class ChooserView {
       case 'move': {
         renderer.rect(box.x, box.y, 10, box.h, { fill: (option.type && typeRgba(option.type)) || p.rim, radius: 4 });
         left = box.x + 24;
-        label(ctx, option.value ?? '', right, cy, { size: 22, bold: true }, p.ink, { align: 'right', fast: true });
+        label(ctx, option.value ?? '', right, cy, { size: 22 }, p.ink, { align: 'right', fast: true });
         const category = option.category ?? '';
         end = right - 50 - CATEGORY_ICON_W;
         categoryBadge(ctx, category, end, cy);
         if (option.type) {
           end -= 8 + 90;
           renderer.rect(end, cy - 13, 90, 26, { fill: typeRgba(option.type) ?? p.rim, radius: 4 });
-          label(ctx, option.type, end + 45, cy, { size: 16, bold: true }, WHITE, { align: 'center', maxWidth: 84 });
+          label(ctx, option.type, end + 45, cy, { size: 16 }, WHITE, { align: 'center', maxWidth: 84 });
         }
         break;
       }
@@ -201,7 +201,7 @@ export class ChooserView {
         types.forEach((type, i) => {
           const tx = right - (types.length - i) * 92 + 8;
           renderer.rect(tx, cy - 13, 84, 26, { fill: typeRgba(type) ?? p.rim, radius: 4 });
-          label(ctx, type, tx + 42, cy, { size: 16, bold: true }, WHITE, { align: 'center', maxWidth: 78 });
+          label(ctx, type, tx + 42, cy, { size: 16 }, WHITE, { align: 'center', maxWidth: 78 });
         });
         end = right - types.length * 92;
         if (option.value) end -= 12 + label(ctx, option.value, end - 4, cy, { size: 16 }, p.muted, { align: 'right' });
@@ -215,7 +215,7 @@ export class ChooserView {
       default:
         break;
     }
-    label(ctx, option.name, left, cy, { size: 22, bold: true }, p.ink, { maxWidth: end - left - 12 });
+    label(ctx, option.name, left, cy, { size: 22 }, p.ink, { maxWidth: end - left - 12 });
     // The current choice: a bar at the row's end.
     if (chosen) renderer.rect(box.x + box.w - 5, box.y + 8, 4, box.h - 16, { fill: p.accentText, radius: 2 });
     if (focused) menuFocus(ctx, box, 8);
@@ -299,7 +299,7 @@ export class ChooserView {
 export function filterChips(ctx: UiContext, box: Box, names: readonly string[], on: number): void {
   const p = ctx.palette;
   const cy = box.y + box.h / 2;
-  const style = { size: 18, bold: true };
+  const style = { size: 18 };
   const widths = names.map((name) => ctx.text.measure(name, style) + 28);
   const keyW = 34;
   const room = box.w - 2 * (keyW + 8);

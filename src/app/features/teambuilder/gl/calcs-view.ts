@@ -393,7 +393,7 @@ export class CalcsView {
       [yours.friendGuard, 'Friend Guard'],
     ] as const;
     const effects = up.filter(([on]) => on).map(([, name]) => name);
-    label(ctx, effects.length ? effects.join(' · ') : 'Nothing up on its side', x, box.y + 452, { size: 15, bold: effects.length > 0 }, effects.length ? p.accentText : p.muted, { maxWidth: w });
+    label(ctx, effects.length ? effects.join(' · ') : 'Nothing up on its side', x, box.y + 452, { size: 15 }, effects.length ? p.accentText : p.muted, { maxWidth: w });
 
     const item = model.set.item ? this.dex.item(model.set.item) : undefined;
     label(ctx, 'Item', x, box.y + 482, { size: 16 }, p.muted);
@@ -433,7 +433,7 @@ export class CalcsView {
     // The move on its type's colour, its category inside on the right (a long name gets an ellipsis).
     const iconX = box.x + 2 + NAME_W - 8 - CATEGORY_ICON_W;
     renderer.rect(box.x + 2, box.y + 2, NAME_W, box.h - 4, { fill: typeRgba(move.type) ?? p.rim, radius: 6 });
-    label(ctx, move.move, box.x + 14, cy, { size: 20, bold: true }, WHITE, { maxWidth: iconX - 8 - (box.x + 14) });
+    label(ctx, move.move, box.x + 14, cy, { size: 20 }, WHITE, { maxWidth: iconX - 8 - (box.x + 14) });
     categoryBadge(ctx, move.category, iconX, cy);
     let x = box.x + 2 + NAME_W + 14;
 
@@ -477,7 +477,7 @@ export class CalcsView {
     renderer.rect(koBox.x, koBox.y, koBox.w, koBox.h, { fill: ko.tier === 3 ? p.rim : fill, radius: 6 });
     const ink = ko.tier === 3 ? p.muted : ko.tier === 1 ? p.contrast : KO_DARK_INK;
     label(ctx, ko.title, koBox.x + koW / 2, cy - 7, { size: 18, bold: true }, ink, { align: 'center' });
-    label(ctx, ko.detail, koBox.x + koW / 2, cy + 11, { size: 12, bold: true }, ink, { align: 'center', maxWidth: koW - 8 });
+    label(ctx, ko.detail, koBox.x + koW / 2, cy + 11, { size: 12 }, ink, { align: 'center', maxWidth: koW - 8 });
     if (focused) menuFocus(ctx, box, 8);
   }
 

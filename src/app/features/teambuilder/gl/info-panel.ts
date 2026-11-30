@@ -110,7 +110,7 @@ export class InfoPanel {
     const sprite = ctx.images.sprite(form.sprite, false, ImagePriority.Screen);
     if (sprite) ctx.renderer.rect(cx - 70, box.y + 22, 140, 140, { fill: WHITE, texture: sprite });
     label(ctx, form.name, cx, box.y + 196, { size: 28, bold: true }, p.ink, { align: 'center', maxWidth: box.w - 48 });
-    const tagsW = form.types.reduce((sum, type) => sum + ctx.text.measure(type, { size: 18, bold: true }) + 28, 0) + (form.types.length - 1) * 8;
+    const tagsW = form.types.reduce((sum, type) => sum + ctx.text.measure(type, { size: 18 }) + 28, 0) + (form.types.length - 1) * 8;
     let x = cx - tagsW / 2;
     for (const type of form.types) x += tag(ctx, type, x, box.y + 218, typeRgba(type) ?? p.rim) + 8;
     const left = box.x + 24;
@@ -119,7 +119,7 @@ export class InfoPanel {
       const sx = left + (i % 2) * (colW + 16);
       const cy = box.y + 280 + Math.floor(i / 2) * 32;
       label(ctx, STAT_NAMES[stat], sx, cy, BODY, p.muted);
-      label(ctx, String(form.baseStats[stat]), sx + colW, cy, { size: 22, bold: true }, p.ink, { align: 'right' });
+      label(ctx, String(form.baseStats[stat]), sx + colW, cy, { size: 22 }, p.ink, { align: 'right' });
     });
     label(ctx, `BST ${baseStatTotal(form)}`, left, box.y + 380, BODY, p.muted);
     this.wraps.draw(ctx, abilities, left, box.y + 398, box.w - 48, 28, BODY, p.ink, 4);
@@ -130,6 +130,6 @@ export class InfoPanel {
     const p = ctx.palette;
     ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.bg, radius: 8 });
     label(ctx, name, box.x + 16, box.y + 20, { size: 16 }, p.muted);
-    label(ctx, value, box.x + 16, box.y + 50, { size: 32, bold: true }, p.ink, { maxWidth: box.w - 32 });
+    label(ctx, value, box.x + 16, box.y + 50, { size: 32 }, p.ink, { maxWidth: box.w - 32 });
   }
 }

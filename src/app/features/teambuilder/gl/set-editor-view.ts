@@ -353,11 +353,11 @@ export class SetEditorView {
       const current = this.currentValue();
       if (!current) return;
       const fill = this.field()?.startsWith('move') ? this.dex.move(current) : undefined;
-      const style = { size: 18, bold: true };
+      const style = { size: 18 };
       const width = ctx.text.measure(current, style) + 28;
       const right = EDIT_RIGHT - width;
       if (fill) tag(ctx, current, right, HEADER_CY - 15, typeRgba(fill.type) ?? p.rim);
-      else label(ctx, current, EDIT_RIGHT, HEADER_CY, { size: 20, bold: true }, p.ink, { align: 'right' });
+      else label(ctx, current, EDIT_RIGHT, HEADER_CY, { size: 20 }, p.ink, { align: 'right' });
       label(ctx, 'Replacing', right - 10, HEADER_CY, { size: 18 }, p.muted, { align: 'right' });
       return;
     }

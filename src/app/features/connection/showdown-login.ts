@@ -59,6 +59,8 @@ const AVATAR_STORAGE_KEY = 'psb.avatars.v2';
 /** The avatar each of the player's own names last had (by ID), for the entry screen to show before connecting. */
 const LAST_AVATAR_STORAGE_KEY = 'psb.last-avatars.v1';
 const GUEST_AVATAR = '';
+/** The avatars the server gives a new connection, at random (its users.ts, DEFAULT_TRAINER_SPRITES). */
+const DEFAULT_AVATARS: ReadonlySet<string> = new Set(['lucas', 'dawn', 'ethan', 'lyra', 'hilbert', 'hilda', 'rosa', 'nate']);
 
 /** Names tried in a row before giving up: registered ones, or ones someone is already using. */
 const MAX_NAME_TRIES = 3;
@@ -131,6 +133,11 @@ export class ShowdownLogin {
   /** Whose chosen avatar was last asked for on this connection (a registered name's ID, or GUEST_AVATAR). */
   private avatarAppliedFor: string | null = null;
   /**
+   * The avatar asked for on this connection, null if the server's own was kept. It's the one shown:
+   * the server doesn't answer `/avatar` with an `updateuser`, and those on their way still carry the old one.
+   */
+  private wantedAvatar: string | null = null;
+  /**
    * This guest's avatar: a random one each time the player connects as a guest (Showdown would give
    * the same default one), or the one they picked meanwhile. Kept across reconnections, not saved.
    */
@@ -158,6 +165,7 @@ export class ShowdownLogin {
     this.connection.opened.subscribe(() => {
       // A new connection has a new random avatar.
       this.avatarAppliedFor = null;
+      this.wantedAvatar = null;
       const state = this.stateSignal();
       if (!state.mode) return;
       // Back after a drop: the name we had is claimed again (a drop while reclaiming keeps trying the same one).
@@ -299,13 +307,15 @@ export class ShowdownLogin {
     if (state.status !== 'named') return;
     const owner = avatarOwner(state.name, state.registered);
     this.avatarAppliedFor = owner;
+    this.wantedAvatar = avatar;
     if (owner === GUEST_AVATAR) this.guestAvatar = avatar;
     else {
       this.chosenAvatars[owner] = avatar;
       writeJson(AVATAR_STORAGE_KEY, this.chosenAvatars);
     }
+    if (state.ownName) this.rememberAvatar(state.name, avatar);
     this.connection.send('', `/avatar ${avatar}`);
-    // Shown at once: the server's own update may come later, or not at all.
+    // Shown at once: the server doesn't confirm it.
     this.setState({ avatar });
   }
 
@@ -404,6 +414,7 @@ export class ShowdownLogin {
 
   private reset(): void {
     this.avatarAppliedFor = null;
+    this.wantedAvatar = null;
     this.guestAvatar = null;
     this.held = null;
     this.clearReclaimTimer();
@@ -505,26 +516,25 @@ export class ShowdownLogin {
 
   /**
    * `|updateuser| Player1234|1|lucas|…`: the name (with a leading rank character), whether it's a
-   * chosen one, and the avatar.
+   * chosen one, and the avatar (a new connection's is one of DEFAULT_AVATARS at random, so it isn't
+   * shown until the name is ours: see resolveAvatar).
    */
-  private onUpdateUser(rawName: string, named: boolean, avatar: string): void {
+  private onUpdateUser(rawName: string, named: boolean, serverAvatar: string): void {
     if (!this.stateSignal().mode) return;
     const name = rawName.replace(/^[^A-Za-z0-9]/, '').replace(/@!?$/, '');
     if (!named) {
-      this.setState({ name, avatar });
+      const known = this.credentials ? this.knownAvatar(this.credentials.name) : this.guestAvatar;
+      this.setState({ name, avatar: this.stateSignal().avatar || known || '' });
       return;
     }
     const ownName = this.credentials !== null && toId(name) === toId(this.credentials.name);
     // Only a registered name needs its password, so one given means it's registered.
     const registered = ownName && this.credentials?.password !== '';
-    this.applyChosenAvatar(avatar, avatarOwner(name, registered));
+    const avatar = this.resolveAvatar(serverAvatar, name, avatarOwner(name, registered));
     // Just logged in (or registered): kept as Settings say.
     const previous = this.stateSignal();
     if (ownName && this.credentials && (previous.loggingIn || previous.registering)) this.saved.loggedIn(name, this.credentials.password);
-    if (ownName && this.lastAvatars[toId(name)] !== avatar) {
-      this.lastAvatars[toId(name)] = avatar;
-      writeJson(LAST_AVATAR_STORAGE_KEY, this.lastAvatars);
-    }
+    if (ownName) this.rememberAvatar(name, avatar);
     this.setState({
       status: 'named',
       name,
@@ -544,20 +554,42 @@ export class ShowdownLogin {
   }
 
   /**
-   * Once per connection and name, as soon as it has one: asks for the avatar the player chose for it
-   * (a registered name's, or the guests'), silently (`,1`, as the client does), when the server gave
-   * another one. A name without one gets a random one again, not the last name's.
+   * The avatar to show for a name of ours. Once per connection and name, the one it should have is
+   * asked for, silently (`,1`, as the client does), when the server gave another one.
    */
-  private applyChosenAvatar(current: string, owner: string): void {
-    if (this.avatarAppliedFor === owner) return;
-    const previous = this.avatarAppliedFor;
-    this.avatarAppliedFor = owner;
-    // A guest (or an unregistered name): this session's random trainer, or the one picked meanwhile.
-    const chosen =
-      owner === GUEST_AVATAR
-        ? (this.guestAvatar ??= randomAvatar())
-        : (this.chosenAvatars[owner] ?? (previous !== null && current === this.chosenAvatars[previous] ? randomAvatar() : null));
-    if (chosen && current !== chosen) this.connection.send('', `/avatar ${chosen},1`);
+  private resolveAvatar(current: string, name: string, owner: string): string {
+    if (this.avatarAppliedFor !== owner) {
+      // Another name on the same connection: the server still gives it the previous name's avatar.
+      const inherited = this.wantedAvatar !== null && spriteName(current) === spriteName(this.wantedAvatar);
+      this.avatarAppliedFor = owner;
+      this.wantedAvatar = this.avatarFor(current, name, owner, inherited);
+      if (this.wantedAvatar && spriteName(current) !== spriteName(this.wantedAvatar)) this.connection.send('', `/avatar ${this.wantedAvatar},1`);
+    }
+    return this.wantedAvatar ?? current;
+  }
+
+  /**
+   * The avatar a name should have, or null for the server's: a guest's (or an unregistered name's) is
+   * this session's; a registered name's is the one chosen for it, or else the one the server keeps
+   * for it (a custom one), or else the last it had, so it doesn't change with every connection.
+   */
+  private avatarFor(current: string, name: string, owner: string, inherited: boolean): string | null {
+    if (owner === GUEST_AVATAR) return (this.guestAvatar ??= randomAvatar());
+    const chosen = this.chosenAvatars[owner];
+    if (chosen) return chosen;
+    if (!inherited && !DEFAULT_AVATARS.has(spriteName(current))) return null;
+    const last = spriteName(this.lastAvatars[toId(name)] ?? '');
+    // Only what anyone can use: the server may refuse a custom avatar, and never says so.
+    if (AVATAR_CHOICES.includes(last)) return last;
+    return inherited ? randomAvatar() : null;
+  }
+
+  /** Keeps the avatar one of the player's own names has, for the entry screen and its next connection. */
+  private rememberAvatar(name: string, avatar: string): void {
+    const id = toId(name);
+    if (this.lastAvatars[id] === avatar) return;
+    this.lastAvatars[id] = avatar;
+    writeJson(LAST_AVATAR_STORAGE_KEY, this.lastAvatars);
   }
 
   private fail(error: string): void {
@@ -709,6 +741,11 @@ function readAvatars(key = AVATAR_STORAGE_KEY): Record<string, string> {
   const stored = readJson<unknown>(key, {});
   if (typeof stored !== 'object' || stored === null || Array.isArray(stored)) return {};
   return Object.fromEntries(Object.entries(stored).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+}
+
+/** An avatar's sprite name: the server also calls them by their numbers or old names. */
+function spriteName(avatar: string): string {
+  return AVATAR_ALIASES[avatar] ?? avatar;
 }
 
 /** Any of the avatars the client offers, as a new connection would get. */
