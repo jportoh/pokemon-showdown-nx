@@ -139,7 +139,7 @@ export class HeroView {
       move: (direction) => direction === 'right' && ctx.focus.has(ITEM_ID) && (ctx.focus.focus(ITEM_ID), true),
     });
     drawHeroName(ctx, box, form, set?.species || 'New Pokémon');
-    if (focused) menuFocus(ctx, speciesBox, 10);
+    if (focused) menuFocus(ctx, speciesBox, 14);
     drawHeroTypes(ctx, box, form);
 
     const fieldW = (box.w - 48 - 12) / 2;
@@ -168,7 +168,7 @@ export class HeroView {
     field(ctx, box, focused, !set);
     label(ctx, 'Nickname', box.x + 14, box.y + 18, { size: 16 }, p.muted);
     label(ctx, set?.name || 'None', box.x + 14, box.y + 44, { size: 22 }, set?.name ? p.ink : p.muted, { maxWidth: box.w - 28 });
-    if (focused) menuFocus(ctx, box, 8);
+    if (focused) menuFocus(ctx, box, 14);
   }
 
   private drawGender(ctx: UiContext, box: Box, model: HeroModel): void {
@@ -184,7 +184,7 @@ export class HeroView {
     field(ctx, box, focused, !canChange);
     label(ctx, 'Gender', box.x + 14, box.y + 18, { size: 16 }, p.muted);
     label(ctx, genderName(model), box.x + 14, box.y + 44, { size: 22 }, p.ink, { maxWidth: box.w - 28 });
-    if (focused) menuFocus(ctx, box, 8);
+    if (focused) menuFocus(ctx, box, 14);
   }
 
   private drawCompact(ctx: UiContext, box: Box, model: HeroModel): void {
@@ -262,10 +262,10 @@ export function drawHeroTypes(ctx: UiContext, box: Box, form: DexSpecies | DexMe
   typePills(ctx, form?.types ?? [], box.x + 24, box.y + top, 112, 120, 32, 18);
 }
 
-/** A field of the card (nickname, gender): lit while focused, dimmed when it can't change. */
+/** A field of the card (nickname, gender), as a text input; only outlined when it can't change. */
 function field(ctx: UiContext, box: Box, focused: boolean, disabled: boolean): void {
   const p = ctx.palette;
-  ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.bg, stroke: disabled ? p.bg : p.rim, radius: 8, border: 2 });
+  ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: disabled ? [0, 0, 0, 0] : focused ? p.select : p.input, stroke: p.rim, radius: 14, border: disabled ? 1 : 2 });
 }
 
 function lerp(a: number, b: number, t: number): number {
