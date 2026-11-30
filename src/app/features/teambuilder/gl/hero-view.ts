@@ -31,8 +31,6 @@ export interface HeroModel {
   compact: boolean;
   /** The move a move list would replace, lit in the compact card's moves; -1 for none. */
   replacingMove: number;
-  /** Draws what the compact card shows under its types instead of its moves and item (the Calcs tab's battle state). */
-  under?: (ctx: UiContext, box: Box) => void;
   openSpecies: () => void;
   gender: (gender: Gender) => void;
   nickname: (name: string) => void;
@@ -197,11 +195,6 @@ export class HeroView {
     const pillsW = types.length * 100 + Math.max(0, types.length - 1) * 8;
     typePills(ctx, types, cx - pillsW / 2, box.y + 264, 100, 108, 28, 16);
     if (!set) return;
-    if (model.under) {
-      model.under(ctx, box);
-      return;
-    }
-
     if (model.replacingMove >= 0) {
       this.drawMovePills(ctx, box, set, model.replacingMove);
       return;
