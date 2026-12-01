@@ -3,6 +3,7 @@ import { Field, Generations, Move, Pokemon, Result, Side, calculate, toID } from
 import { getFinalSpeed } from '@smogon/calc/dist/mechanics/util';
 import { ChampionsDex } from '@core/dex/champions-dex';
 import { PokemonSet } from '@features/teambuilder/models/team';
+import { KoChance, berryKoChance } from './berry-ko';
 import { toId } from '@shared/utils/to-id';
 
 /** @smogon/calc's Champions mechanics (its "generation 0"): stat points instead of EVs, level 50. */
@@ -137,7 +138,8 @@ const SPREAD_TARGETS = new Set(['allAdjacentFoes', 'allAdjacent']);
  * (with the Mega's ability), Aegislash attacks in its Blade Forme and takes hits in its Shield Forme,
  * names the library doesn't know are left out instead of failing, a move that can't affect the target
  * is "immune" (the library would throw for its KO chance), and the weather and terrain the abilities
- * set up are on the field unless chosen by hand (the slower setter's, which comes out last).
+ * set up are on the field unless chosen by hand (the slower setter's, which comes out last). A KO
+ * chance counts the target's Sitrus Berry (berry-ko.ts); Leftovers the library counts by itself.
  */
 @Service()
 export class DamageCalc {
@@ -273,7 +275,7 @@ export class DamageCalc {
     const [min, max] = result.range();
     if (max <= 0) return { ...base, type: move.type, kind: 'immune' };
     const hp = target.maxHP();
-    const ko = safeKoChance(result);
+    const ko = koChance(result, attacker, target, move, field);
     return {
       ...base,
       type: move.type,
@@ -285,7 +287,7 @@ export class DamageCalc {
       hits: ko.n,
       chance: ko.chance ?? 0,
       koText: ko.text,
-      detail: once(() => ({ desc: safeDesc(result), notes: this.notes(move, attacker, target, field, crit) })),
+      detail: once(() => ({ desc: describe(result, ko.text), notes: this.notes(move, attacker, target, field, crit) })),
     };
   }
 
@@ -300,10 +302,11 @@ export class DamageCalc {
     if (move.category === 'Physical' && toId(target.ability ?? '') === 'intimidate' && attacker.boosts.atk === 0 && !UNINTIMIDATED.has(toId(attacker.ability ?? ''))) {
       const lowered = attacker.clone();
       lowered.boosts.atk = -1;
-      const result = calculate(GEN, lowered, target, new Move(GEN, move.name, { isCrit: crit }), field);
+      const again = new Move(GEN, move.name, { isCrit: crit });
+      const result = calculate(GEN, lowered, target, again, field);
       const [min, max] = result.range();
       const hp = target.maxHP();
-      notes.push(`After Intimidate (−1 Atk): ${percent((min * 100) / hp)} – ${percent((max * 100) / hp)}%, ${safeKoChance(result).text || 'no KO'}`);
+      notes.push(`After Intimidate (−1 Atk): ${percent((min * 100) / hp)} – ${percent((max * 100) / hp)}%, ${koChance(result, lowered, target, again, field).text || 'no KO'}`);
     }
     return notes;
   }
@@ -333,10 +336,10 @@ function sideOf(side: CalcSide, attacking: boolean) {
   };
 }
 
-/** The KO chance, never failing (the library throws on some damage it can't reason about). */
-function safeKoChance(result: Result): { n: number; chance: number | undefined; text: string } {
+/** The KO chance, the target's healing berry counted, never failing (the library throws on some damage it can't reason about). */
+function koChance(result: Result, attacker: Pokemon, target: Pokemon, move: Move, field: Field): KoChance {
   try {
-    return result.kochance(false);
+    return berryKoChance(result, attacker, target, move, field) ?? result.kochance(false);
   } catch {
     return { n: 0, chance: 0, text: '' };
   }
@@ -348,9 +351,11 @@ function once<T>(make: () => T): () => T {
   return () => (value ??= make());
 }
 
-function safeDesc(result: Result): string {
+/** Showdown's line, ending with `ko` (the library's own KO chance has no berry). */
+function describe(result: Result, ko: string): string {
   try {
-    return result.fullDesc('%', false);
+    const damage = result.fullDesc('%', false).split(' -- ')[0];
+    return ko ? `${damage} -- ${ko}` : damage;
   } catch {
     return '';
   }
