@@ -6,6 +6,8 @@ import { DEFAULT_TEAM_FORMAT, TEAM_FORMATS } from '@shared/data/formats';
 
 /** Versioned so a future change of shape can migrate instead of misreading old data. */
 const STORAGE_KEY = 'psb.teams.v1';
+/** A Pokémon's changes are saved once they stop for this long. */
+const SAVE_DELAY_MS = 400;
 
 /**
  * The user's teams, kept on the device (on the console, in a file on the SD card). They're stored in
@@ -15,6 +17,7 @@ const STORAGE_KEY = 'psb.teams.v1';
 export class TeamStore {
   private readonly teamsSignal = signal<Team[]>(loadTeams());
   private readonly saveFailedSignal = signal(false);
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly teams = this.teamsSignal.asReadonly();
   /** True when the last change couldn't be saved (storage unavailable or full). */
@@ -33,7 +36,8 @@ export class TeamStore {
 
   /**
    * Sets the Pokémon in slot `index`. An index at the end of the team adds it; slots stay contiguous
-   * (a team never has gaps).
+   * (a team never has gaps). It's saved a moment later, so the d-pad held on Stats doesn't write the
+   * SD card at every point.
    */
   setPokemon(id: string, index: number, pokemon: PokemonSet): void {
     this.update((teams) =>
@@ -43,7 +47,13 @@ export class TeamStore {
         sets[index] = pokemon;
         return { ...team, sets };
       }),
+      true,
     );
+  }
+
+  /** Saves now what's waiting to be saved (on leaving the teambuilder). */
+  flush(): void {
+    if (this.saveTimer !== null) this.save();
   }
 
   removePokemon(id: string, index: number): void {
@@ -100,10 +110,20 @@ export class TeamStore {
     this.update((teams) => teams.filter((team) => team.id !== id));
   }
 
-  private update(change: (teams: Team[]) => Team[]): void {
-    const teams = change(this.teamsSignal());
-    this.teamsSignal.set(teams);
-    this.saveFailedSignal.set(!writeJson(STORAGE_KEY, teams));
+  private update(change: (teams: Team[]) => Team[], later = false): void {
+    this.teamsSignal.set(change(this.teamsSignal()));
+    if (!later) {
+      this.save();
+      return;
+    }
+    if (this.saveTimer !== null) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => this.save(), SAVE_DELAY_MS);
+  }
+
+  private save(): void {
+    if (this.saveTimer !== null) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    this.saveFailedSignal.set(!writeJson(STORAGE_KEY, this.teamsSignal()));
   }
 }
 

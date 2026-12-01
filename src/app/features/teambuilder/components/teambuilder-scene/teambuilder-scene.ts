@@ -128,6 +128,7 @@ export class TeambuilderScene {
     inject(DestroyRef).onDestroy(() => {
       hide();
       release.forEach((fn) => fn());
+      this.store.flush();
     });
   }
 
