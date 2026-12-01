@@ -146,29 +146,29 @@ export class HomeScene {
   /** The name plate: who we are, and how we're doing. */
   private readonly plate = computed((): NamePlate & { chips: Chip[] } => {
     const login = this.login.state();
-    if (this.offlineMode) return { name: 'Trainer', status: 'Offline mode', chips: [{ text: 'Open the app again to go online', tone: 'muted' }] };
-    if (login.mode === null) return { name: 'Trainer', status: 'Offline', chips: [{ text: 'ZR to log in', tone: 'muted' }] };
+    if (this.offlineMode) return { name: 'Trainer', status: 'Offline mode', dot: 'offline', chips: [{ text: 'Open the app again to go online', tone: 'muted' }] };
+    if (login.mode === null) return { name: 'Trainer', status: 'Offline', dot: 'offline', chips: [{ text: 'ZR to log in', tone: 'muted' }] };
     // No name to be had (Showdown's login server out of reach, say): why, in red.
-    if (login.status === 'unavailable') return { name: login.name || 'Trainer', status: 'No name', chips: [{ text: login.error ?? "Couldn't get a name", tone: 'error' }] };
+    if (login.status === 'unavailable') return { name: login.name || 'Trainer', status: 'No name', dot: 'error', chips: [{ text: login.error ?? "Couldn't get a name", tone: 'error' }] };
     if (login.status !== 'named') {
       // Connected, the name is being claimed from the login server (it can be slow to answer).
       const naming = this.connection.state().status === 'connected' && (login.status === 'naming' || login.loggingIn || login.reclaiming);
-      return { name: login.name || 'Trainer', status: naming ? 'Getting a name…' : 'Connecting…', chips: [] };
+      return { name: login.name || 'Trainer', status: naming ? 'Getting a name…' : 'Connecting…', dot: 'pending', chips: [] };
     }
     if (!login.registered) {
       const chips: Chip[] = [{ text: login.ownName ? 'Unregistered name' : 'Guest', tone: 'muted' }];
       if (login.ownName) chips.push({ text: 'L to register', tone: 'muted' });
-      return { name: login.name, status: 'Online', chips };
+      return { name: login.name, status: 'Online', dot: 'online', chips };
     }
     const state = this.ratings();
-    if (!state || (state.status === 'loading' && state.ratings.length === 0)) return { name: login.name, status: 'Online', chips: [{ text: 'Loading ratings…', tone: 'muted' }] };
-    if (state.ratings.length === 0) return { name: login.name, status: 'Online', chips: [{ text: state.status === 'error' ? 'Ratings unavailable' : 'No ladder battles yet', tone: 'muted' }] };
+    if (!state || (state.status === 'loading' && state.ratings.length === 0)) return { name: login.name, status: 'Online', dot: 'online', chips: [{ text: 'Loading ratings…', tone: 'muted' }] };
+    if (state.ratings.length === 0) return { name: login.name, status: 'Online', dot: 'online', chips: [{ text: state.status === 'error' ? 'Ratings unavailable' : 'No ladder battles yet', tone: 'muted' }] };
     const wins = state.ratings.reduce((total, r) => total + r.wins, 0);
     const losses = state.ratings.reduce((total, r) => total + r.losses, 0);
     const chips: Chip[] = [{ text: `★ ${state.ratings[0].elo}`, tone: 'muted' }];
     if (wins + losses > 0) chips.push({ text: `${Math.round((wins / (wins + losses)) * 100)}% wins`, tone: 'muted' });
     chips.push({ text: `${groupDigits(wins + losses)} battles`, tone: 'muted' });
-    return { name: login.name, status: 'Online', chips };
+    return { name: login.name, status: 'Online', dot: 'online', chips };
   });
 
   /** Each button's chips: its live fact, or why it's faded. */

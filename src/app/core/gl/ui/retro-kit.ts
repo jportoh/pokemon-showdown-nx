@@ -299,6 +299,13 @@ export class ListView {
   }
 }
 
+/** `style`, smaller by steps (never under `minSize`) until `value` fits `maxWidth`: a long name shrinks before it's cut. */
+export function fitStyle(text: Pick<TextTextures, 'measure'>, value: string, style: TextStyle, maxWidth: number, minSize: number): TextStyle {
+  let size = style.size;
+  while (size > minSize && text.measure(value, { ...style, size }) > maxWidth) size = Math.max(minSize, size - 2);
+  return size === style.size ? style : { ...style, size };
+}
+
 /**
  * A small square button with an arrow (▲ ▼ ◀ ▶) for what a finger can't scroll or step with the d-pad:
  * click only (the controller has its own way), faded and inert when there's nothing that way.

@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { ChampionsDex, DexMega, DexSpecies } from '@core/dex/champions-dex';
 import { CanvasKeyboard } from '@core/gl/ui/canvas-keyboard';
-import { Box, UiContext, label } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, fitStyle, label } from '@core/gl/ui/retro-kit';
 import { menuFocus } from '@core/gl/ui/menu-kit';
 import { STAT_IDS } from '@features/teambuilder/data/game-rules';
 import { MAX_MOVES, PokemonSet } from '@features/teambuilder/models/team';
@@ -107,8 +107,8 @@ export class HeroView {
       // Coming down from the team's card: its name and types come along (the rest waits).
       if (!this.compact) {
         const form = model.mega ?? model.species;
-        drawHeroName(ctx, box, form, model.set?.species || 'New Pokémon');
-        drawHeroTypes(ctx, box, form, heroTypesTop(top));
+        drawHeroName(ctx, box, form, model.set);
+        drawHeroTypes(ctx, box, form, model.set, heroTypesTop(top));
       }
       return;
     }
@@ -136,9 +136,9 @@ export class HeroView {
       accept: model.openSpecies,
       move: (direction) => direction === 'right' && ctx.focus.has(ITEM_ID) && (ctx.focus.focus(ITEM_ID), true),
     });
-    drawHeroName(ctx, box, form, set?.species || 'New Pokémon');
+    drawHeroName(ctx, box, form, set);
     if (focused) menuFocus(ctx, speciesBox, 14);
-    drawHeroTypes(ctx, box, form);
+    drawHeroTypes(ctx, box, form, set);
 
     const fieldW = (box.w - 48 - 12) / 2;
     const fieldY = box.y + box.h - 16 - 64;
@@ -190,7 +190,8 @@ export class HeroView {
     const form = model.mega ?? model.species;
     const set = model.set;
     const cx = box.x + box.w / 2;
-    label(ctx, set?.name || form?.name || 'New Pokémon', cx, box.y + 242, { size: 26, bold: true }, p.ink, { align: 'center', maxWidth: box.w - 24 });
+    const name = set?.name || form?.name || 'New Pokémon';
+    label(ctx, name, cx, box.y + 242, fitStyle(ctx.text, name, { size: 26, bold: true }, box.w - 24, 18), p.ink, { align: 'center', maxWidth: box.w - 24 });
     const types = form?.types ?? [];
     const pillsW = types.length * 100 + Math.max(0, types.length - 1) * 8;
     typePills(ctx, types, cx - pillsW / 2, box.y + 264, 100, 108, 28, 16);
@@ -229,10 +230,14 @@ export function heroStage(box: Box, compact: boolean): Box & { size: number } {
   return compact ? { x: box.x + 16, y: box.y + 16, w: box.w - 32, h: 200, size: 160 } : { x: box.x + 20, y: box.y + 60, w: box.w - 40, h: 300, size: 240 };
 }
 
-/** The full card's name over the stage, and its level and base stat total. */
-export function drawHeroName(ctx: UiContext, box: Box, form: DexSpecies | DexMega | undefined, fallback: string): void {
+/** The room for the full card's name, beside the level and the base stat total. */
+const HERO_NAME_W = 290;
+
+/** The full card's name over the stage (its nickname, if it has one), and its level and base stat total. */
+export function drawHeroName(ctx: UiContext, box: Box, form: DexSpecies | DexMega | undefined, set: PokemonSet | undefined): void {
   const p = ctx.palette;
-  label(ctx, form?.name ?? fallback, box.x + 24, box.y + 34, { size: 32, bold: true }, p.ink, { maxWidth: 290 });
+  const name = set?.name || form?.name || set?.species || 'New Pokémon';
+  label(ctx, name, box.x + 24, box.y + 34, fitStyle(ctx.text, name, { size: 32, bold: true }, HERO_NAME_W, 20), p.ink, { maxWidth: HERO_NAME_W });
   if (form) label(ctx, `Lv. 50 · BST ${baseStatTotal(form)}`, box.x + box.w - 24, box.y + 36, { size: 18 }, p.muted, { align: 'right' });
 }
 
@@ -250,9 +255,17 @@ export function heroTypesTop(top: number): number {
   return TEAM_TYPES_Y + (EDITOR_TYPES_Y - TEAM_TYPES_Y) * k;
 }
 
-/** The full card's types under the stage (the teambuilder's formats have no Tera Types to show), `top` from the card's top. */
-export function drawHeroTypes(ctx: UiContext, box: Box, form: DexSpecies | DexMega | undefined, top = EDITOR_TYPES_Y): void {
-  typePills(ctx, form?.types ?? [], box.x + 24, box.y + top, 112, 120, 32, 18);
+/**
+ * The full card's types under the stage (the teambuilder's formats have no Tera Types to show), `top`
+ * from the card's top; at the end of their line, a nicknamed Pokémon's species.
+ */
+export function drawHeroTypes(ctx: UiContext, box: Box, form: DexSpecies | DexMega | undefined, set: PokemonSet | undefined, top = EDITOR_TYPES_Y): void {
+  const types = form?.types ?? [];
+  typePills(ctx, types, box.x + 24, box.y + top, 112, 120, 32, 18);
+  if (!form || !set?.name || set.name === form.name) return;
+  const right = box.x + box.w - 24;
+  const width = right - (box.x + 24 + types.length * 120 + 8);
+  label(ctx, form.name, right, box.y + top + 16, fitStyle(ctx.text, form.name, { size: 18 }, width, 14), ctx.palette.muted, { align: 'right', maxWidth: width });
 }
 
 /** A field of the card (nickname, gender), as a text input; only outlined when it can't change. */

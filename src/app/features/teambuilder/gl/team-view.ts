@@ -5,7 +5,7 @@ import { withAlpha } from '@core/gl/gl-renderer';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
 import { CanvasKeyboard } from '@core/gl/ui/canvas-keyboard';
 import { HOLD_FILL, HoldAction } from '@core/gl/ui/hold-action';
-import { Box, UiContext, label } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, fitStyle, label } from '@core/gl/ui/retro-kit';
 import { menuFocus } from '@core/gl/ui/menu-kit';
 import { KeyboardNavigation } from '@core/input/keyboard-navigation';
 import { MAX_MOVES, MAX_TEAM_SIZE, PokemonSet, Team } from '@features/teambuilder/models/team';
@@ -169,11 +169,13 @@ export class TeamView {
   private drawChips(ctx: UiContext, team: Team, actions: TeamActions): void {
     const p = ctx.palette;
     const y = TEAM_BODY_Y;
-    const buttonW = 116;
-    const deleteX = EDIT_RIGHT - buttonW;
-    const validateX = deleteX - 10 - buttonW;
-    const formatBox = { x: validateX - 12 - 220, y, w: 220, h: CHIP_H };
-    const nameBox = { x: BESIDE_HERO_X, y, w: formatBox.x - 12 - BESIDE_HERO_X, h: CHIP_H };
+    const deleteW = 116;
+    const validateW = 136;
+    const formatW = 244;
+    const deleteX = EDIT_RIGHT - deleteW;
+    const validateX = deleteX - 8 - validateW;
+    const formatBox = { x: validateX - 8 - formatW, y, w: formatW, h: CHIP_H };
+    const nameBox = { x: BESIDE_HERO_X, y, w: formatBox.x - 8 - BESIDE_HERO_X, h: CHIP_H };
     this.chip(ctx, TEAM_RENAME_ID, nameBox, 'Name', team.name, actions.rename);
 
     // A chip that moves to the next format (a list of two isn't worth a picker).
@@ -184,8 +186,8 @@ export class TeamView {
     this.chip(ctx, TEAM_FORMAT_ID, formatBox, '', shortFormat(team.format), next, true);
 
     const buttonY = y + 4;
-    shortcutButton(ctx, 'team-validate', { x: validateX, y: buttonY, w: buttonW, h: CHIP_H - 8 }, 'ZL', 'Validate', { size: 17, accept: actions.validate });
-    shortcutButton(ctx, 'team-delete', { x: deleteX, y: buttonY, w: buttonW, h: CHIP_H - 8 }, 'ZR', 'Delete', {
+    shortcutButton(ctx, 'team-validate', { x: validateX, y: buttonY, w: validateW, h: CHIP_H - 8 }, 'ZL', 'Validate', { size: 17, accept: actions.validate });
+    shortcutButton(ctx, 'team-delete', { x: deleteX, y: buttonY, w: deleteW, h: CHIP_H - 8 }, 'ZR', 'Delete', {
       size: 17,
       accept: actions.delete,
       held: { progress: this.deleteHold.progress, color: HOLD_FILL },
@@ -200,7 +202,7 @@ export class TeamView {
     const cy = box.y + box.h / 2;
     const valueX = box.x + 14 + (name ? label(ctx, name, box.x + 14, cy, { size: 17 }, p.muted) + 10 : 0);
     const right = box.x + box.w - (steps ? 30 : 14);
-    label(ctx, value, valueX, cy, { size: 18 }, p.ink, { maxWidth: right - valueX });
+    label(ctx, value, valueX, cy, fitStyle(ctx.text, value, { size: 18 }, right - valueX, 14), p.ink, { maxWidth: right - valueX });
     if (steps) arrow(ctx, RIGHT, box.x + box.w - 20, cy - 7, 2, p.muted);
     if (focused) menuFocus(ctx, box, 14);
   }
@@ -220,8 +222,8 @@ export class TeamView {
       label(ctx, 'Add a Pokémon', box.x + 24, box.y + 34, { size: 32, bold: true }, p.muted);
       return;
     }
-    drawHeroName(ctx, box, form, set.species);
-    drawHeroTypes(ctx, box, form, heroTypesTop(top));
+    drawHeroName(ctx, box, form, set);
+    drawHeroTypes(ctx, box, form, set, heroTypesTop(top));
 
     // The item and ability over the moves' two columns. Sliding back up from the editor's shorter
     // card, there's no room for them yet.
@@ -286,7 +288,8 @@ export class TeamView {
 
     const left = box.x + 128;
     const width = barsX - 20 - left;
-    label(ctx, set.name || form?.name || set.species, left, box.y + 27, { size: 24, bold: true }, p.ink, { maxWidth: width });
+    const name = set.name || form?.name || set.species;
+    label(ctx, name, left, box.y + 27, fitStyle(ctx.text, name, { size: 24, bold: true }, width, 18), p.ink, { maxWidth: width });
     const item = set.item ? this.dex.item(set.item) : undefined;
     if (item) ctx.images.drawItem(item.id, left, box.y + 44, 24);
     const textX = item ? left + 30 : left;

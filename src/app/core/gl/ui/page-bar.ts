@@ -3,10 +3,10 @@ import { ShowdownChallenges } from '@features/connection/showdown-challenges';
 import { ShowdownConnection } from '@features/connection/showdown-connection';
 import { ShowdownLogin } from '@features/connection/showdown-login';
 import { PixelIconName } from '@core/gl/ui/pixel-icons';
-import { Texture, rgba } from '../gl-renderer';
+import { Texture } from '../gl-renderer';
 import { STAGE_W } from '../gl-stage';
 import { iconTexture } from '../gl-textures';
-import { drawKeyButton } from './menu-kit';
+import { STATUS_DOTS, drawKeyButton } from './menu-kit';
 import { UiContext, focusRing, label, pill } from './retro-kit';
 
 /** The bar over every page, 76px high. */
@@ -15,17 +15,17 @@ export const PAGE_BAR_H = 76;
 type StatusKey = 'offline' | 'connecting' | 'reconnecting' | 'noNetwork' | 'unreachable' | 'showdownDown' | 'serverBusy' | 'loggingIn' | 'online' | 'noName';
 
 /** The connection as the bars say it: its words and dot. */
-const STATUS: Record<StatusKey, { text: string; dot: string }> = {
-  offline: { text: 'Offline', dot: '#9ca3af' },
-  connecting: { text: 'Connecting…', dot: '#fcd34d' },
-  reconnecting: { text: 'Reconnecting…', dot: '#fcd34d' },
-  noNetwork: { text: 'No network', dot: '#f87171' },
-  unreachable: { text: "Can't reach Showdown", dot: '#f87171' },
-  showdownDown: { text: 'Showdown not answering', dot: '#f87171' },
-  serverBusy: { text: 'Battle server busy', dot: '#f87171' },
-  loggingIn: { text: 'Logging in…', dot: '#fcd34d' },
-  online: { text: 'Online', dot: '#34d399' },
-  noName: { text: 'Online', dot: '#f87171' },
+const STATUS: Record<StatusKey, { text: string; dot: keyof typeof STATUS_DOTS }> = {
+  offline: { text: 'Offline', dot: 'offline' },
+  connecting: { text: 'Connecting…', dot: 'pending' },
+  reconnecting: { text: 'Reconnecting…', dot: 'pending' },
+  noNetwork: { text: 'No network', dot: 'error' },
+  unreachable: { text: "Can't reach Showdown", dot: 'error' },
+  showdownDown: { text: 'Showdown not answering', dot: 'error' },
+  serverBusy: { text: 'Battle server busy', dot: 'error' },
+  loggingIn: { text: 'Logging in…', dot: 'pending' },
+  online: { text: 'Online', dot: 'online' },
+  noName: { text: 'Online', dot: 'error' },
 };
 
 /** What a canvas page shows in its bar. */
@@ -181,7 +181,7 @@ export class PageBar {
     const state = STATUS[key];
     const textWidth = label(ctx, state.text, right, cy, { size: 20 }, ctx.palette.ink, { align: 'right' });
     const dotX = right - textWidth - 18;
-    ctx.renderer.rect(dotX, cy - 6, 12, 12, { fill: rgba(state.dot), radius: 6 });
+    ctx.renderer.rect(dotX, cy - 6, 12, 12, { fill: STATUS_DOTS[state.dot], radius: 6 });
     if (key !== 'online' && key !== 'noName') return dotX;
     const name = key === 'online' ? this.login.state().name : 'No name';
     return dotX - 8 - label(ctx, name, dotX - 8, cy, { size: 20, bold: true }, ctx.palette.ink, { align: 'right', maxWidth: 360 });
