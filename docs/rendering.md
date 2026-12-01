@@ -58,13 +58,18 @@ picks between them.
 Each distinct string and style is rendered **once** with a hidden 2D canvas (white, and tinted when
 drawn, so one texture serves every colour) and packed into shared **atlas pages**: six 2048×1024
 pages, about 1,800 texts. Texts from the same page batch into one draw call. When the pages are full,
-the page drawn from longest ago is cleared.
+the page drawn from longest ago is reused. The loading screen makes all the pages (`reserve`): one made
+later stalls its screen (45 ms). Each text is uploaded with a clear edge, so a reused page isn't wiped.
 
 Text is rendered at the canvas's density (`setScale`), so it stays sharp at 1080p.
 
 **The budget.** Making new text costs time, so each frame may spend at most `TEXT_BUDGET_MS` (4 ms)
 on it. A text that doesn't fit shows a **skeleton** (a pulsing bar its size) and fades in a frame or
 two later. A screen full of new text therefore appears over a few frames instead of stalling one.
+
+**Scrolling lists.** A list held down makes several new texts a step, most of them gone before their
+texture pays off. `ScrollWatch` (`retro-kit.ts`) sets `TextTextures.scrolling` while the list moves:
+new texts are then drawn from the glyph atlas, and get their texture once it rests.
 
 `measure`, `fit` (cut with an ellipsis) and `wrap` (lines for a width) are cached too.
 

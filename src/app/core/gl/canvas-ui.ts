@@ -24,8 +24,12 @@ export function drawText(
   if (!value) return 0;
   const align = options.align ?? 'left';
   const glyphs = text.glyphs;
-  // Text that changes all the time: glyph by glyph from the atlas, no texture of its own (new glyphs while the frame's budget lasts).
-  if (options.fast && glyphs?.covers(value)) {
+  // Text that changes all the time, or new in a list being scrolled: glyph by glyph from the atlas, no
+  // texture of its own (new glyphs while the frame's budget lasts).
+  const scrolled = !options.fast && text.scrolling && !text.made(value, style);
+  if ((options.fast || scrolled) && glyphs?.covers(value)) {
+    // Shown in full already: no fade-in when its texture comes.
+    if (scrolled) text.arrived(value, style);
     if (text.withinBudget || glyphs.has(value, style)) return drawGlyphs(glyphs, value, x, cy, style, color, align, options.maxWidth);
     text.deferred++;
     return held(renderer, text, value, x, cy, style, color, align, options.maxWidth);

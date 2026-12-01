@@ -2,7 +2,7 @@ import { inject } from '@angular/core';
 import { ROLE_KEYS } from '@core/input/console-keys';
 import { CanvasFocus } from '@core/gl/canvas-ui';
 import { CanvasKeyboard } from '@core/gl/ui/canvas-keyboard';
-import { Box, ListView, UiContext, arrowButton, label } from '@core/gl/ui/retro-kit';
+import { Box, ListView, ScrollWatch, UiContext, arrowButton, label } from '@core/gl/ui/retro-kit';
 import { drawKeyButton, menuFocus } from '@core/gl/ui/menu-kit';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
 import { toId } from '@shared/utils/to-id';
@@ -85,6 +85,7 @@ const SEARCH_ID = 'chooser-search';
 export class ChooserView {
   private readonly keyboard = inject(CanvasKeyboard);
   private readonly wraps = new WrapCache();
+  private readonly scroll = new ScrollWatch();
   private readonly searchable = new ListView('choose-s', ROW_H, VISIBLE_SEARCHABLE, 0, false);
   private readonly species = new ListView('choose-n', SPECIES_ROW_H, VISIBLE_SPECIES, 0, false);
   private readonly plain = new ListView('choose-p', ROW_H, VISIBLE_PLAIN, 0, false);
@@ -139,6 +140,7 @@ export class ChooserView {
     const p = ctx.palette;
     const { renderer } = ctx;
     const wide = spec.rows === 'species';
+    this.scroll.update(ctx, `${spec.title}|${this.focus.focused}`);
     const x = wide ? EDIT_X : BESIDE_COMPACT_X;
     const width = wide ? SPECIES_LIST_W : LIST_W;
     const results = this.results(spec);

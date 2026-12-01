@@ -4,7 +4,7 @@ import { withAlpha } from '@core/gl/gl-renderer';
 import { CanvasFocus } from '@core/gl/canvas-ui';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
 import { CanvasKeyboard } from '@core/gl/ui/canvas-keyboard';
-import { Box, ListView, UiContext, arrowButton, label } from '@core/gl/ui/retro-kit';
+import { Box, ListView, ScrollWatch, UiContext, arrowButton, label } from '@core/gl/ui/retro-kit';
 import { drawKeyButton, menuFocus, menuModal } from '@core/gl/ui/menu-kit';
 import { RivalSet, RivalSets, spreadText } from '@features/teambuilder/calc/rival-sets';
 import { toId } from '@shared/utils/to-id';
@@ -79,6 +79,8 @@ export class RivalPicker {
       .sort((a, b) => a.name.localeCompare(b.name)));
   }
 
+  private readonly scroll = new ScrollWatch();
+
   constructor(private readonly focus: CanvasFocus) {}
 
   get isOpen(): boolean {
@@ -123,6 +125,7 @@ export class RivalPicker {
 
   draw(ctx: UiContext, current: RivalSet | null, picked: (set: RivalSet) => void, close: () => void): void {
     const p = ctx.palette;
+    this.scroll.update(ctx, this.focus.focused ?? '');
     menuModal(ctx, BOX, undefined, 0.72);
     // What it's for, the filters, and B's button (the way out for a finger).
     const headY = BOX.y + 36;
