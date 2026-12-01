@@ -117,6 +117,8 @@ export interface SlantedButton {
   chips?: readonly Chip[];
   /** Faded (can't be used now): greyed title, faint art. */
   faded?: boolean;
+  /** Being pressed: how lit up it is (0 to 1). */
+  flash?: number;
   /** The accent fill and white title: the screen's main action. */
   primary?: boolean;
   /** The Pokémon drawn at its right, cut off by the button: given the box, their alpha and how much they've grown. */
@@ -136,10 +138,12 @@ export function drawSlantedButton(ctx: UiContext, b: SlantedButton): void {
   if (f > 0.01 || p.appearance === 'light') {
     renderer.rect(x, y + 12, w, h, { fill: [0, 0, 0, (0.12 + 0.2 * f) * alpha], radius: 14, softness: 22, skew: SLANT });
   }
+  const flash = b.flash ?? 0;
+  const lit = (color: Rgba): Rgba => (flash > 0 ? mixRgba(color, p.accentText, 0.35 * flash) : color);
   const body = b.primary ? mixRgba(p.accent, p.accentHover, f) : mixRgba(p.panel, p.select, f);
   renderer.rect(x, y, w, h, {
-    fill: withAlpha(body, alpha),
-    fillEnd: withAlpha(b.primary ? body : b.plate, alpha),
+    fill: withAlpha(lit(body), alpha),
+    fillEnd: withAlpha(lit(b.primary ? body : b.plate), alpha),
     stroke: withAlpha(b.primary ? mixRgba(p.accent, p.accentText, f) : mixRgba(p.rim, p.accentText, f), alpha),
     border: 1 + 3 * f,
     radius: 14,
