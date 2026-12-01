@@ -82,10 +82,11 @@ export const HOME_MENU_ITEMS: readonly HomeMenuItem[] = [
   },
 ];
 
-/** The item the home menu last opened, so coming back puts the cursor on it again. */
+/** The home menu's state that outlives its screen. */
 @Service()
 export class HomeMenu {
-  readonly lastItem = signal<PixelIconName>('battle');
+  /** The control that had the focus when the menu opened a page: it has it again when coming back. */
+  readonly lastFocus = signal('tile-battle');
   /** Coming back from a page the Trainer Card opened (the battle history): the menu opens the card again. */
   readonly openCard = signal(false);
   /**

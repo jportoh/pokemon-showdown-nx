@@ -17,7 +17,7 @@ import { ShowdownLogin } from '@features/connection/showdown-login';
 import { ShowdownSearch } from '@features/connection/showdown-search';
 import { BALL } from '@features/home/gl/logo-ball';
 import { HOME_LOGO, logoMark } from '@features/home/gl/logo-layout';
-import { Chip, NamePlate, TRAINER, drawGround, drawNamePlate, drawPlatformTrainer, drawSlantedButton, drawSprite } from '@core/gl/ui/menu-kit';
+import { Chip, NamePlate, SlantedButton, TRAINER, drawGround, drawNamePlate, drawPlatformTrainer, drawSlantedButton, drawSprite } from '@core/gl/ui/menu-kit';
 import { RegisterView } from '@features/home/gl/login-view';
 import { HOME_MENU_ITEMS, HomeMenu, HomeMenuItem } from '@features/home/state/home-menu';
 import { HomeSummary } from '@features/home/state/home-summary';
@@ -32,9 +32,16 @@ import { toId } from '@shared/utils/to-id';
 /** The buttons slide in one after another on arrival; everything fades out on leaving. */
 const INTRO_MS = 450;
 const LEAVE_MS = 260;
+/** A pressed option sinks, opens once it's down, and comes back up while the screen fades out. */
+const PRESS_MS = 100;
+const PRESS_RELEASE_MS = 140;
+/** A pressed option, all the way down: how small it gets and how far it sinks. */
+const PRESS_SCALE = 0.95;
+const PRESS_SINK = 5;
 /** Battle's Pokémon while there's no team yet. */
 const NO_TEAM = ['garchomp', 'incineroar'];
 const TRAINER_ID = 'trainer';
+const TRAINER_BOX = { x: TRAINER.x, y: TRAINER.y, w: TRAINER.size, h: TRAINER.size };
 const SETTINGS_ID = 'tile-settings';
 /** Settings, top right, with X's chip. */
 const SETTINGS = { x: 1046, y: 24, w: 186, h: 48 };
@@ -78,7 +85,8 @@ const ART: Partial<Record<PixelIconName, readonly { sprite: string; size: number
  * Settings is a small button at the top, by Showdown's counts. The trainer is a button too: the
  * Trainer Card (or registering the player's name). Under the menu, what the focused button is for and
  * the controller's buttons. ZR held logs out (or disconnects) and goes back to the entry screen; offline,
- * ZR goes there to log in. L opens the Trainer Card too; B closes it. X opens Settings.
+ * ZR goes there to log in. L opens the Trainer Card too; B closes it. X opens Settings
+ * (the focus stays where it was). An option pressed sinks like a button before it opens.
  */
 @Component({
   selector: 'app-home-scene',
@@ -216,6 +224,8 @@ export class HomeScene {
   /** Each button's focus (0-1, eased), the trainer's last. */
   private readonly anims = [...BUTTONS, null, null].map(() => ({ focus: 0 }));
   private leaving: { at: number; then: () => void } | null = null;
+  /** The option just pressed, and what it does once it's down (null: done, it's coming back up). */
+  private pressed: { id: string; at: number; then: (() => void) | null } | null = null;
   /** Arrived from the entry screen, whose trainer and lit side are already where the menu's are: they don't come in again. */
   private readonly fromEntry = this.menu.fromEntry();
 
@@ -223,8 +233,10 @@ export class HomeScene {
     const hide = this.stage.show({
       draw: (frame) => this.draw(frame),
       input: (action) => this.onAction(action),
-      click: (x, y) => this.focus.click(x, y),
-      hover: (x, y) => this.focus.hover(x, y),
+      click: (x, y) => !this.busy() && this.focus.click(x, y),
+      hover: (x, y) => {
+        if (!this.busy()) this.focus.hover(x, y);
+      },
     });
     this.stage.whenReady(({ renderer }) => {
       for (const item of HOME_MENU_ITEMS) {
@@ -233,8 +245,8 @@ export class HomeScene {
       }
       this.ball = pixelTexture(renderer, BALL);
     });
-    // Back from a page: the focus on the button that opened it, or the Trainer Card open again on the button that left it.
-    this.focus.focus(`tile-${this.menu.lastItem()}`);
+    // Back from a page: the focus where it was, or the Trainer Card open again on the button that left it.
+    this.focus.focus(this.menu.lastFocus());
     this.menu.fromEntry.set(false);
     if (this.menu.openCard()) {
       this.menu.openCard.set(false);
@@ -267,8 +279,13 @@ export class HomeScene {
 
   // ---------------------------------------------------------------- controls
 
+  /** An option is on its way to open: nothing else can be pressed meanwhile. */
+  private busy(): boolean {
+    return this.leaving !== null || (this.pressed !== null && this.pressed.then !== null);
+  }
+
   private onAction(action: CanvasAction): boolean {
-    if (this.leaving) return true;
+    if (this.busy()) return true;
     if (action === 'back') {
       if (this.box() === 'card' && this.cardView.picking()) this.cardView.stopPicking();
       else if (this.box()) this.boxOpen.set(false);
@@ -278,15 +295,56 @@ export class HomeScene {
   }
 
   private open(item: HomeMenuItem): void {
-    if (this.leaving) return;
-    this.menu.lastItem.set(item.id);
+    if (this.busy()) return;
+    if (this.focus.focused) this.menu.lastFocus.set(this.focus.focused);
+    const id = `tile-${item.id}`;
     // Random Battle is only for playing online: offline, the entry screen to connect first.
     if (item.id === 'random' && this.login.state().mode === null) {
-      this.toEntry();
+      this.press(id, () => this.toEntry());
       return;
     }
     const path = item.path;
-    this.leave(() => void this.router.navigateByUrl(path));
+    this.press(id, () => this.leave(() => void this.router.navigateByUrl(path)));
+  }
+
+  /** Presses an option: it sinks, then does its job. */
+  private press(id: string, then: () => void): void {
+    this.pressed = { id, at: performance.now(), then };
+  }
+
+  /** Every frame: the pressed option does its job once it's down (unless the screen is being left already). */
+  private stepPress(now: number): void {
+    const pressed = this.pressed;
+    if (!pressed) return;
+    const age = now - pressed.at;
+    if (age >= PRESS_MS && pressed.then) {
+      const then = pressed.then;
+      pressed.then = null;
+      if (!this.leaving) then();
+    }
+    if (age >= PRESS_MS + PRESS_RELEASE_MS) this.pressed = null;
+  }
+
+  /** How far down an option is, 0 to 1: quickly down, then back up. */
+  private pressAmount(id: string, now: number): number {
+    if (this.pressed?.id !== id) return 0;
+    const age = now - this.pressed.at;
+    if (age < PRESS_MS) return 1 - Math.pow(1 - clamp01(age / PRESS_MS), 2);
+    return 1 - clamp01((age - PRESS_MS) / PRESS_RELEASE_MS);
+  }
+
+  /** Draws an option pressed by `amount`: a little smaller, around its centre, and lower. */
+  private drawPressed(ctx: UiContext, box: { x: number; y: number; w: number; h: number }, amount: number, draw: () => void): void {
+    if (amount <= 0) {
+      draw();
+      return;
+    }
+    const scale = 1 - (1 - PRESS_SCALE) * amount;
+    const cx = box.x + box.w / 2;
+    const cy = box.y + box.h / 2;
+    ctx.renderer.setView(scale, cx * (1 - scale), cy * (1 - scale) + PRESS_SINK * amount);
+    draw();
+    ctx.renderer.setView(1, 0, 0);
   }
 
   private leave(then: () => void): void {
@@ -301,8 +359,9 @@ export class HomeScene {
   /** The trainer: the Trainer Card, registering our name, or logging in while offline. */
   private pressTrainer(): void {
     if (this.offlineMode) return;
-    if (this.login.state().mode === null) this.toEntry();
-    else this.toggleBox();
+    if (this.login.state().mode === null) {
+      if (!this.busy()) this.press(TRAINER_ID, () => this.toEntry());
+    } else this.toggleBox();
   }
 
   private pressZR(): boolean {
@@ -311,7 +370,7 @@ export class HomeScene {
       this.toEntry();
       return true;
     }
-    if (this.leaving) return true;
+    if (this.busy()) return true;
     this.disconnectHold.press();
     return true;
   }
@@ -323,12 +382,13 @@ export class HomeScene {
   }
 
   private toggleBox(): boolean {
+    if (this.busy()) return true;
     if (this.box()) {
       this.boxOpen.set(false);
       return true;
     }
     if (!this.canShowCard() && !this.canRegister()) return false;
-    this.boxOpen.set(true);
+    this.press(TRAINER_ID, () => this.boxOpen.set(true));
     return true;
   }
 
@@ -351,7 +411,7 @@ export class HomeScene {
 
   /** Every frame: the Log out hold; logs out on the frame it fills up, and back to the entry screen. */
   private stepDisconnect(now: number): void {
-    const can = this.login.state().mode !== null && !this.box() && !this.leaving;
+    const can = this.login.state().mode !== null && !this.box() && !this.busy();
     if (!this.disconnectHold.step(now, can)) return;
     this.login.disconnect();
     this.toEntry();
@@ -368,6 +428,7 @@ export class HomeScene {
     const login = this.login.state();
     const nameless = login.mode === null ? !this.menu.offlineChosen() : login.mode === 'login' && login.status === 'ready' && !login.loggingIn;
     if (nameless && !this.leaving) this.toEntry();
+    this.stepPress(now);
     this.followBox();
     renderer.begin(now / 1000, p.bg, p.rim);
     this.focus.begin();
@@ -410,8 +471,8 @@ export class HomeScene {
     drawGround(ctx, this.fromEntry ? 1 : intro(0));
     // The logo stays put: the title's lands exactly here.
     this.drawLogo(ctx, 1);
-    this.drawTopRight(ctx, ease, intro(0));
-    this.drawTrainer(ctx, ease, this.fromEntry ? 1 : intro(60), time);
+    this.drawTopRight(ctx, ease, intro(0), this.pressAmount(SETTINGS_ID, now));
+    this.drawTrainer(ctx, ease, this.fromEntry ? 1 : intro(60), time, this.pressAmount(TRAINER_ID, now));
 
     const offline = this.offline();
     BUTTONS.forEach((button, i) => {
@@ -419,7 +480,7 @@ export class HomeScene {
       anim.focus += ((focused === `tile-${button.item.id}` ? 1 : 0) - anim.focus) * ease;
       const arrive = intro(80 + i * 55);
       this.focus.control({ id: `tile-${button.item.id}`, x: button.x, y: button.y, w: button.w, h: button.h, accept: () => this.open(button.item) });
-      this.drawButton(ctx, button, anim.focus, (1 - arrive) * 60, arrive, offline && button.item.needsConnection);
+      this.drawButton(ctx, button, anim.focus, (1 - arrive) * 60, arrive, offline && button.item.needsConnection, this.pressAmount(`tile-${button.item.id}`, now));
     });
     this.drawFooter(ctx, intro(300));
   }
@@ -435,18 +496,25 @@ export class HomeScene {
   }
 
   /** Showdown's counts, and the Settings button. */
-  private drawTopRight(ctx: UiContext, ease: number, alpha: number): void {
+  private drawTopRight(ctx: UiContext, ease: number, alpha: number, press: number): void {
     const p = ctx.palette;
-    const { renderer } = ctx;
     const counts = this.counts();
     if (counts) label(ctx, counts, SETTINGS.x - 18, 48, { size: 17 }, withAlpha(p.muted, alpha), { align: 'right', fast: true });
     const anim = this.anims[BUTTONS.length + 1];
     anim.focus += ((this.focus.focused === SETTINGS_ID ? 1 : 0) - anim.focus) * ease;
-    const f = anim.focus;
-    this.focus.control({ id: SETTINGS_ID, ...SETTINGS, accept: () => this.open(SETTINGS_ITEM) });
+    // A tap is X: the focus stays where it was, too.
+    this.focus.control({ id: SETTINGS_ID, ...SETTINGS, keepFocus: true, accept: () => this.open(SETTINGS_ITEM) });
+    this.drawPressed(ctx, SETTINGS, press, () => this.drawSettings(ctx, anim.focus, alpha, press));
+  }
+
+  /** The Settings button: lit while it's pressed too (X presses it without the focus). */
+  private drawSettings(ctx: UiContext, focus: number, alpha: number, press: number): void {
+    const p = ctx.palette;
+    const { renderer } = ctx;
+    const f = Math.max(focus, press);
     const { x, y, w, h } = SETTINGS;
     renderer.rect(x, y, w, h, {
-      fill: withAlpha(mixRgba(p.panel, p.select, f), alpha),
+      fill: withAlpha(mixRgba(mixRgba(p.panel, p.select, f), p.accentText, 0.35 * press), alpha),
       stroke: withAlpha(mixRgba(p.rim, p.accentText, f), alpha),
       border: 1 + 2 * f,
       radius: h / 2,
@@ -460,21 +528,22 @@ export class HomeScene {
   }
 
   /** The trainer on their platform (a button: the Trainer Card), and the name plate. */
-  private drawTrainer(ctx: UiContext, ease: number, arrive: number, time: number): void {
+  private drawTrainer(ctx: UiContext, ease: number, arrive: number, time: number, press: number): void {
     const anim = this.anims[BUTTONS.length];
     anim.focus += ((this.focus.focused === TRAINER_ID ? 1 : 0) - anim.focus) * ease;
     const { x, y, size } = TRAINER;
     this.focus.control({ id: TRAINER_ID, x: x + 40, y: y + 20, w: size - 80, h: size - 20, accept: () => this.pressTrainer() });
     const login = this.login.state();
     const avatar = ctx.images.pixelArt(avatarUrl(login.mode === null ? '' : login.avatar));
-    drawPlatformTrainer(ctx, { avatar, ball: this.ball, f: anim.focus, arrive, time });
+    const f = Math.max(anim.focus, press);
+    this.drawPressed(ctx, TRAINER_BOX, press, () => drawPlatformTrainer(ctx, { avatar, ball: this.ball, f, arrive, time }));
     drawNamePlate(ctx, this.plate(), arrive);
   }
 
   /** A slanted button: its colour, its Pokémon (Battle's: the player's team), its icon and name, and its chips. */
-  private drawButton(ctx: UiContext, button: ButtonBox, f: number, slide: number, alpha: number, faded: boolean): void {
+  private drawButton(ctx: UiContext, button: ButtonBox, f: number, slide: number, alpha: number, faded: boolean, press: number): void {
     const { item, big } = button;
-    drawSlantedButton(ctx, {
+    const slanted: SlantedButton = {
       x: button.x + slide,
       y: button.y,
       w: button.w,
@@ -489,8 +558,10 @@ export class HomeScene {
       plate: faded ? ctx.palette.rim : rgba(item.plate[ctx.palette.appearance]),
       chips: this.chips()[item.id] ?? [],
       faded,
+      flash: press,
       art: (box, artAlpha, grow) => this.drawArt(ctx, item.id, box, artAlpha, grow),
-    });
+    };
+    this.drawPressed(ctx, button, press, () => drawSlantedButton(ctx, slanted));
   }
 
   private drawArt(ctx: UiContext, id: PixelIconName, box: { x: number; y: number; w: number; h: number }, alpha: number, grow: number): void {
