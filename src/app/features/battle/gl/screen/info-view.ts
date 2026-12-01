@@ -17,7 +17,7 @@ import { CARD_H, CARD_W, TeamCard, drawTeamCard, ownCard, seenCard } from './tea
 
 const TOP = 44;
 const TAB_Y = TOP + 10;
-const TAB_W = 230;
+const TAB_W = 212;
 const TAB_H = 40;
 const CONTENT_Y = 104;
 const GRID_X = 16;

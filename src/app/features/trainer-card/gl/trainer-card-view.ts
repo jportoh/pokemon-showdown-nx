@@ -180,7 +180,7 @@ export class TrainerCardView {
     drawPlatformTrainer(ctx, { avatar, ball, f: focused ? 1 : 0, arrive: 1, time: ctx.now / 1000 });
     if (focused) label(ctx, 'A · CHANGE AVATAR', 240, 104, { size: 14, bold: true }, p.accentText, { align: 'center' });
     const best = this.ratings()[0];
-    drawNamePlate(ctx, { name: this.name(), status: '● Online', chips: [...(best ? [{ text: `★ ${best.elo}`, tone: 'muted' as const }] : []), { text: 'Registered', tone: 'muted' }] }, 1);
+    drawNamePlate(ctx, { name: this.name(), status: 'Online', dot: 'online', chips: [...(best ? [{ text: `★ ${best.elo}`, tone: 'muted' as const }] : []), { text: 'Registered', tone: 'muted' }] }, 1);
     drawKeyButton(ctx, CARD_RANDOM_ID, { x: 48, y: 650, w: 236, h: 44 }, ROLE_KEYS.randomAvatar.label, 'Random avatar', () => this.randomize(), false);
 
     drawKeyButton(ctx, CARD_CLOSE_ID, { x: 1104, y: 26, w: 128, h: 44 }, 'B', 'Close', close, false);

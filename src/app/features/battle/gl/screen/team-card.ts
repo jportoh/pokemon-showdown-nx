@@ -141,6 +141,8 @@ export function drawTeamCard(
   const sprite = ctx.images.sprite(card.sprite, false, ImagePriority.Screen, card.spriteSet);
   if (sprite) renderer.rect(x + 14, y + 34, SPRITE_BOX - 4, SPRITE_BOX - 4, { fill: [1, 1, 1, card.fainted ? 0.35 : fade], texture: sprite });
 
+  // Focused, the body is nearly the rim's colour: what's drawn in it (the HP bar, the empty moves) is darker.
+  const edge = look.focused ? mixRgba(p.rim, p.muted, 0.45) : p.rim;
   const white: Rgba = [1, 1, 1, fade];
   const ink = withAlpha(p.ink, fade);
   const muted = withAlpha(p.muted, fade);
@@ -164,7 +166,7 @@ export function drawTeamCard(
     // The bar gives way to the HP text, which ends where the moves start.
     const style = { size: 20, bold: true };
     const bar = Math.min(HP_BAR, TEXT_W - 10 - ctx.text.measure(card.hp.text, style));
-    renderer.rect(x + TEXT_X, y + 84, bar, 12, { fill: p.rim, radius: 6 });
+    renderer.rect(x + TEXT_X, y + 84, bar, 12, { fill: edge, radius: 6 });
     const width = Math.round(bar * Math.max(0, Math.min(1, card.hp.fraction)));
     if (width > 0) renderer.rect(x + TEXT_X, y + 84, width, 12, { fill: withAlpha(rgba(barColor(card.hp.fraction)), fade), radius: 6 });
     write(ctx, card.hp.text, x + TEXT_X + bar + 10, y + 90, style, ink);
@@ -186,7 +188,7 @@ export function drawTeamCard(
   card.moves.forEach((move, i) => {
     const top = y + 14 + i * (MOVE_H + MOVE_GAP);
     if (move.known) renderer.rect(x + MOVES_X, top, MOVE_W, MOVE_H, { fill: withAlpha(rgba(move.color), fade), radius: 10 });
-    else renderer.rect(x + MOVES_X, top, MOVE_W, MOVE_H, { fill: [0, 0, 0, 0], stroke: p.rim, radius: 10, border: 2 });
+    else renderer.rect(x + MOVES_X, top, MOVE_W, MOVE_H, { fill: [0, 0, 0, 0], stroke: edge, radius: 10, border: 2 });
     // Long names ("Hidden Power Flying") a size smaller rather than cut.
     const room = MOVE_W - 20;
     const style = { size: 18, bold: move.known };

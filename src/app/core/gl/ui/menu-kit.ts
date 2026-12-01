@@ -1,7 +1,7 @@
-import { Rgba, Texture, mixRgba, withAlpha } from '@core/gl/gl-renderer';
+import { Rgba, Texture, mixRgba, rgba, withAlpha } from '@core/gl/gl-renderer';
 import { TextStyle } from '@core/gl/gl-textures';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
-import { UiContext, label } from '@core/gl/ui/retro-kit';
+import { UiContext, fitStyle, label } from '@core/gl/ui/retro-kit';
 
 /**
  * The pieces the home menu and the entry screen share, so both read as one place: the lit trainer
@@ -22,9 +22,14 @@ export interface Chip {
   tone: ChipTone;
 }
 
+/** The connection's dot by what it means, the same on the name plate and in the pages' headers. */
+export const STATUS_DOTS = { online: rgba('#34d399'), pending: rgba('#fcd34d'), error: rgba('#f87171'), offline: rgba('#9ca3af') };
+
 export interface NamePlate {
   name: string;
   status: string;
+  /** The connection's dot before the status; none when the status isn't the connection's. */
+  dot?: keyof typeof STATUS_DOTS;
   chips: readonly Chip[];
 }
 
@@ -68,8 +73,15 @@ export function drawNamePlate(ctx: UiContext, plate: NamePlate, arrive: number):
   const { x, y, w, h } = PLATE;
   renderer.rect(x + slide, y + 10, w, h, { fill: [0, 0, 0, 0.22 * arrive], radius: 16, softness: 18 });
   renderer.rect(x + slide, y, w, h, { fill: withAlpha(p.panel, arrive), stroke: withAlpha(p.rim, arrive), border: 1, radius: 16 });
-  const width = label(ctx, plate.name, x + 20 + slide, y + 28, { size: 28, bold: true }, withAlpha(p.ink, arrive), { maxWidth: 250 });
-  if (plate.status) label(ctx, plate.status, x + 32 + width + slide, y + 30, { size: 15 }, withAlpha(p.muted, arrive), { maxWidth: w - 52 - width });
+  // The name gets all the room the status leaves.
+  const statusStyle = { size: 15 };
+  const dotW = plate.dot ? 18 : 0;
+  const statusW = plate.status ? 14 + dotW + ctx.text.measure(plate.status, statusStyle) : 0;
+  const nameW = w - 36 - statusW;
+  const width = label(ctx, plate.name, x + 20 + slide, y + 28, fitStyle(ctx.text, plate.name, { size: 28, bold: true }, nameW, 18), withAlpha(p.ink, arrive), { maxWidth: nameW });
+  const statusX = x + 34 + width + slide;
+  if (plate.dot) renderer.rect(statusX, y + 24, 12, 12, { fill: withAlpha(STATUS_DOTS[plate.dot], arrive), radius: 6 });
+  if (plate.status) label(ctx, plate.status, statusX + dotW, y + 30, statusStyle, withAlpha(p.muted, arrive));
   let cx = x + 20 + slide;
   for (const chip of plate.chips) cx += drawChip(ctx, chip, cx, y + 66, arrive, 26, x + w - 16 - cx) + 8;
 }

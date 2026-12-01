@@ -30,10 +30,10 @@ export class SetChoosers {
   /** The types it battles with, for the moves' same-type bonus. */
   readonly formTypes = computed(() => (this.mega() ?? this.species())?.types ?? []);
 
-  /** "Mega Evolves into Garchomp-Mega · Dragon / Ground · Sand Force" */
+  /** "Mega Evolves into Garchomp-Mega · Sand Force" (its types are on the card beside it) */
   readonly megaSummary = computed(() => {
     const mega = this.mega();
-    return mega ? `Mega Evolves into ${mega.name} · ${mega.types.join(' / ')} · ${mega.ability}` : '';
+    return mega ? `Mega Evolves into ${mega.name} · ${mega.ability}` : '';
   });
 
   readonly abilityOptions = computed(() => {

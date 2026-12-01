@@ -153,7 +153,7 @@ export class SettingsScene {
       {
         id: 'soundVolume',
         label: 'Sound effects',
-        detail: settings.soundVolume ? 'The buttons\' sounds and the Pokémon\'s cries in battle.' : 'No sounds or cries.',
+        detail: settings.soundVolume ? 'The buttons\' sounds and the Pokémon\'s cries.' : 'No sounds or cries.',
         value: volumeLabel(settings.soundVolume),
         kind: 'cycle',
         steppable: true,

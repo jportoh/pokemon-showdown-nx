@@ -5,7 +5,7 @@ import { CanvasFocus } from '@core/gl/canvas-ui';
 import { GlDiagnostics } from '@core/gl/gl-diagnostics';
 import { Rgba, rgba, withAlpha } from '@core/gl/gl-renderer';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
-import { Box, UiContext, label } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, fitStyle, label } from '@core/gl/ui/retro-kit';
 import { menuFocus } from '@core/gl/ui/menu-kit';
 import { CalcMode, CalcState, freshField } from '@features/teambuilder/calc/calc-state';
 import { CalcBoosts, CalcField, CalcSide, CalcOutcome, CalcRun, DamageCalc, MoveCalc, percent } from '@features/teambuilder/calc/damage-calc';
@@ -244,7 +244,7 @@ export class CalcsView {
     if (this.field.isOpen) {
       const shown = (set: PokemonSet) => {
         const form = this.form(set);
-        return { name: form?.name ?? set.species, sprite: form?.sprite ?? '' };
+        return { name: set.name || form?.name || set.species, sprite: form?.sprite ?? '' };
       };
       this.field.draw(ctx, { field, mode, yours: shown(model.set), rival: rival && shown(rival.set), outcome, change: (f) => this.state.update(f), close: () => this.closeField() });
     }
@@ -302,9 +302,10 @@ export class CalcsView {
   /** Its name, and its types ending the line. */
   private drawName(ctx: UiContext, box: Box, name: string, types: readonly string[]): void {
     const left = box.x + TEXT_X;
-    const typesX = box.x + box.w - 18 - (types.length * 82 - 6);
-    label(ctx, name, left, box.y + 26, { size: 25, bold: true }, ctx.palette.ink, { maxWidth: typesX - 12 - left });
-    typePills(ctx, types, typesX, box.y + 14, 76, 82, 24, 15);
+    const typesX = box.x + box.w - 18 - (types.length * 76 - 6);
+    const width = typesX - 12 - left;
+    label(ctx, name, left, box.y + 26, fitStyle(ctx.text, name, { size: 25, bold: true }, width, 17), ctx.palette.ink, { maxWidth: width });
+    typePills(ctx, types, typesX, box.y + 14, 70, 76, 24, 14);
   }
 
   /** "[icon] Sitrus Berry · Careful · Intimidate" */
@@ -365,7 +366,7 @@ export class CalcsView {
       label(ctx, 'A: choose a rival', box.x + 24, box.y + box.h / 2, { size: 24, bold: true }, p.muted);
       return;
     }
-    this.drawName(ctx, box, form?.name ?? rival.species, form?.types ?? []);
+    this.drawName(ctx, box, rival.set.name || form?.name || rival.species, form?.types ?? []);
 
     // Its set's title (left/right), which one it is, and Edit (ROLE_KEYS.editRival) ending the line.
     const left = box.x + TEXT_X;

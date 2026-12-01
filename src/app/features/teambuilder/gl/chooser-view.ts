@@ -67,6 +67,8 @@ const LIST_W = 560;
 /** The species' list takes the card's place too. */
 const SPECIES_LIST_W = 700;
 const PANEL_GAP = 20;
+/** The scroll bar's room, right of the rows. */
+const SCROLL_LANE = 12;
 /** Back and the list's pages (▲ ▼, when it's longer than it shows), in the header's row for a finger. */
 const TOOL_H = 44;
 /** Names the canvas keyboard lists while searching, under its text. */
@@ -163,11 +165,13 @@ export class ChooserView {
     const listBox = { x, y: top, w: width, h: spec.searchable ? EDIT_BODY_BOTTOM - top : Math.max(1, Math.min(list.visible, results.length)) * rowH + 4 };
     menuCard(ctx, listBox);
     if (message) this.wraps.draw(ctx, message, listBox.x + 24, listBox.y + 24, listBox.w - 48, 28, { size: 20 }, p.muted, 6);
+    // The scroll bar has a lane of its own beside the rows: the focused one's border never meets it.
+    const scrolls = results.length > list.visible;
     list.draw(
       ctx,
       listBox.x + 2,
       listBox.y + 2,
-      listBox.w - 4,
+      listBox.w - 4 - (scrolls ? SCROLL_LANE : 0),
       results.length,
       (row) => {
         if (row.index > list.start) renderer.rect(row.box.x + 16, row.box.y, row.box.w - 32, 1, { fill: p.rim });
@@ -175,12 +179,12 @@ export class ChooserView {
       },
       (index) => picked(results[index].id),
     );
-    if (results.length > list.visible) {
+    if (scrolls) {
       // Where the rows shown are in the list.
       const track = listBox.h - 32;
       const thumb = Math.max(28, (track * list.visible) / results.length);
       const y = listBox.y + 16 + ((track - thumb) * list.start) / (results.length - list.visible);
-      renderer.rect(listBox.x + listBox.w - 8, y, 4, thumb, { fill: p.accentText, radius: 2 });
+      renderer.rect(listBox.x + listBox.w - 10, y, 4, thumb, { fill: p.accentText, radius: 2 });
     }
 
     // Beside the list: the focused option (the current choice while the search box has the focus).

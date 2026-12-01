@@ -274,7 +274,8 @@ export const UPCOMING_RANDOM_FORMATS: readonly PlayableFormat[] = [
   randomTeams: true,
   category: 'Random',
   detail: `Singles · random ${games} teams`,
-  rules: `Random Gen ${gen} sets${extra ? ` · ${extra}` : ''}`,
+  // Short: the tile's SOON chip takes part of its line.
+  rules: `Gen ${gen} sets · ${extra}`,
 }));
 
 /** The display name of a format ID; unknown IDs (e.g. from an imported team) are shown as they are. */

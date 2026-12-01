@@ -1,7 +1,7 @@
 import { StatTable } from '@core/dex/champions-dex';
 import { CanvasFocus } from '@core/gl/canvas-ui';
 import { withAlpha } from '@core/gl/gl-renderer';
-import { Box, UiContext, label } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, fitStyle, label } from '@core/gl/ui/retro-kit';
 import { drawKeyButton, menuFocus, menuModal } from '@core/gl/ui/menu-kit';
 import { MAX_STAT_POINTS, MAX_TOTAL_STAT_POINTS, NATURES, STAT_IDS, STAT_NAMES, calcStat, totalStatPoints } from '@features/teambuilder/data/game-rules';
 import { PokemonSet, StatId, StatSpread } from '@features/teambuilder/models/team';
@@ -196,7 +196,7 @@ export class StatsView {
     const barW = Math.min(180, end - x);
     ctx.renderer.rect(x, cy - 6, barW, 12, { fill: p.segmentFree, radius: 6 });
     if (used) ctx.renderer.rect(x, cy - 6, Math.max(12, (barW * Math.min(used, MAX_TOTAL_STAT_POINTS)) / MAX_TOTAL_STAT_POINTS), 12, { fill: p.accent, radius: 6 });
-    if (note) label(ctx, note, box.x + 23, box.y + 49, { size: 16 }, p.muted, { maxWidth: end - box.x - 23 });
+    if (note) label(ctx, note, box.x + 23, box.y + 49, fitStyle(ctx.text, note, { size: 16 }, end - box.x - 23, 14), p.muted, { maxWidth: end - box.x - 23 });
   }
 
   /** The 32 points as segments: spent, still reachable (on the focused row), or out of reach. */
