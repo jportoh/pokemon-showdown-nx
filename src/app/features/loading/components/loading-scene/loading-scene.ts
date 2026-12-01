@@ -276,7 +276,9 @@ export class LoadingScene {
       frame.now - this.startedAt > MUSIC_WAIT_MS || (this.music.preloaded() === this.music.trackCount && this.soundtrack.preloaded());
     const pending = this.waiting.length + this.priming.length;
     if (pending === 0 && !this.imagesAt) this.imagesAt = performance.now();
-    const loaded = pending === 0 && soundsReady && musicDone;
+    // The texts' atlas pages, one a frame: made later, each would stall its screen.
+    const pagesReady = frame.text.reserve();
+    const loaded = pending === 0 && soundsReady && musicDone && pagesReady;
     if (loaded) this.warmTeambuilder();
     if (!this.ready && loaded && this.teambuilderWarm) {
       this.ready = true;

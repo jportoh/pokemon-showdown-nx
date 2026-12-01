@@ -7,8 +7,11 @@ import type { GlyphAtlas } from './glyph-atlas';
 const MAX_WIDTHS = 8000;
 /** Space either side of the text inside its texture. */
 export const TEXT_PAD = 2;
-/** Clear pixels between texts on an atlas page, so smoothing doesn't bleed one into the next. */
-const PAGE_GAP = 2;
+/**
+ * Clear pixels round each text, uploaded with it: smoothing then reads those instead of what's beside it
+ * on the page (another text, or what a cleared page held before), so a page never has to be wiped.
+ */
+const EDGE = 1;
 /** Texts too big for a page get a texture of their own; this many at most. */
 const MAX_LOOSE = 48;
 
@@ -84,6 +87,11 @@ export class TextTextures {
   deferred = 0;
   /** The frame's time (ms), set by startFrame. */
   now = 0;
+  /**
+   * A list is being scrolled (ScrollWatch): new texts are drawn from glyphs meanwhile, as most are gone
+   * before their texture pays off. startFrame turns it off.
+   */
+  scrolling = false;
   /** Texts a skeleton stood in for: when they first came out (0 while still waiting), for their fade-in. */
   private readonly late = new Map<string, number>();
 
@@ -113,6 +121,21 @@ export class TextTextures {
     this.frame++;
     this.spentMs = 0;
     this.now = now;
+    this.scrolling = false;
+  }
+
+  /** Whether `text` has its texture already. */
+  made(text: string, style: TextStyle): boolean {
+    return this.cache.has(this.key(text, style));
+  }
+
+  /**
+   * Makes one more atlas page ahead (the loading screen, a page a frame): making one takes ~45 ms on the
+   * console, which froze whatever list happened to fill the last one. True once they're all there.
+   */
+  reserve(): boolean {
+    if (this.pages.length < this.layout.count) this.addPage();
+    return this.pages.length >= this.layout.count;
   }
 
   /** `text` was held back this frame (a skeleton stood in for it): it fades in when it comes. */
@@ -182,17 +205,19 @@ export class TextTextures {
     const width = Math.max(1, Math.ceil(this.measure(text, style) * this.scale) + TEXT_PAD * 2 * this.scale);
     const started = performance.now();
     const height = Math.ceil(style.size * 1.4 * this.scale);
-    this.canvas.width = width;
-    this.canvas.height = height;
+    const cellW = width + EDGE * 2;
+    const cellH = height + EDGE * 2;
+    this.canvas.width = cellW;
+    this.canvas.height = cellH;
     // Resizing resets the context's state.
     context.font = font;
     context.textBaseline = 'middle';
     context.fillStyle = '#ffffff';
-    context.clearRect(0, 0, width, height);
+    context.clearRect(0, 0, cellW, cellH);
     // Bold where the font has none: the regular glyphs, thickened (faux-bold.ts).
-    if (style.bold && needsFauxBold(context, style.font ?? this.family)) fillBold(context, text, TEXT_PAD * this.scale, height / 2, style.size, this.scale);
-    else context.fillText(text, TEXT_PAD * this.scale, height / 2);
-    const entry = this.place(key, width, height) ?? this.alone(key, width, height);
+    if (style.bold && needsFauxBold(context, style.font ?? this.family)) fillBold(context, text, EDGE + TEXT_PAD * this.scale, cellH / 2, style.size, this.scale);
+    else context.fillText(text, EDGE + TEXT_PAD * this.scale, cellH / 2);
+    const entry = this.place(key, cellW, cellH) ?? this.alone(key, cellW, cellH);
     this.cache.set(key, entry);
     const took = performance.now() - started;
     this.spentMs += took;
@@ -245,11 +270,14 @@ export class TextTextures {
    */
   wrap(text: string, style: TextStyle, maxWidth: number): string[] {
     const lines: string[] = [];
-    const space = this.measure(' ', style);
+    // While a list scrolls, its texts are drawn from glyphs: their widths cost no measureText.
+    const glyphs = this.scrolling && this.glyphs?.covers(text) ? this.glyphs : null;
+    const measure = (value: string): number => (glyphs ? glyphs.measure(value, style) : this.measure(value, style));
+    const space = measure(' ');
     let line = '';
     let lineWidth = 0;
     for (const word of text.split(' ')) {
-      const wordWidth = this.measure(word, style);
+      const wordWidth = measure(word);
       const candidateWidth = line ? lineWidth + space + wordWidth : wordWidth;
       if (candidateWidth <= maxWidth) {
         line = line ? `${line} ${word}` : word;
@@ -259,13 +287,13 @@ export class TextTextures {
       if (line) lines.push(line);
       line = word;
       // A word wider than the line: cut it where it fills one.
-      while (this.measure(line, style) > maxWidth && line.length > 1) {
+      while (measure(line) > maxWidth && line.length > 1) {
         let cut = line.length - 1;
-        while (cut > 1 && this.measure(line.slice(0, cut), style) > maxWidth) cut--;
+        while (cut > 1 && measure(line.slice(0, cut)) > maxWidth) cut--;
         lines.push(line.slice(0, cut));
         line = line.slice(cut);
       }
-      lineWidth = this.measure(line, style);
+      lineWidth = measure(line);
     }
     if (line) lines.push(line);
     return lines;
@@ -292,21 +320,23 @@ export class TextTextures {
     this.cache.clear();
   }
 
-  /** The canvas's text on an atlas page: in a shelf of its height with room left, a new shelf, or a page cleared for it. */
+  private addPage(): Page {
+    const page: Page = { texture: this.renderer.emptyTexture(this.pageWidth, this.layout.height, true), shelves: [], nextY: 0, lastUsed: this.frame, keys: [] };
+    this.pages.push(page);
+    return page;
+  }
+
+  /** The canvas's text (with its edge) on an atlas page: in a shelf of its height with room left, a new shelf, or a page cleared for it. */
   private place(key: string, width: number, height: number): Entry | null {
     const pageWidth = this.pageWidth;
     const pageHeight = this.layout.height;
-    if (width + PAGE_GAP > pageWidth || height + PAGE_GAP > pageHeight) return null;
+    if (width > pageWidth || height > pageHeight) return null;
     let spot: { page: Page; x: number; y: number } | null = null;
     for (const page of this.pages) {
       spot = this.spotOn(page, width, height);
       if (spot) break;
     }
-    if (!spot && this.pages.length < this.layout.count) {
-      const page: Page = { texture: this.renderer.emptyTexture(pageWidth, pageHeight, true), shelves: [], nextY: 0, lastUsed: this.frame, keys: [] };
-      this.pages.push(page);
-      spot = this.spotOn(page, width, height);
-    }
+    if (!spot && this.pages.length < this.layout.count) spot = this.spotOn(this.addPage(), width, height);
     if (!spot) {
       // Every page is full: the one drawn from longest ago is cleared, unless it's in use in this very frame.
       const oldest = this.pages.reduce((a, b) => (b.lastUsed < a.lastUsed ? b : a));
@@ -315,7 +345,7 @@ export class TextTextures {
       oldest.keys = [];
       oldest.shelves = [];
       oldest.nextY = 0;
-      this.renderer.emptyTexture(pageWidth, pageHeight, true, oldest.texture.handle);
+      // Its old pixels stay until new texts go over them (see EDGE): wiping it cost as much as making it.
       spot = this.spotOn(oldest, width, height);
     }
     if (!spot) return null;
@@ -325,9 +355,9 @@ export class TextTextures {
     page.keys.push(key);
     const texture: Texture = {
       handle: page.texture.handle,
-      width: width / this.scale,
-      height: height / this.scale,
-      uv: [x / pageWidth, y / pageHeight, (x + width) / pageWidth, (y + height) / pageHeight],
+      width: (width - EDGE * 2) / this.scale,
+      height: (height - EDGE * 2) / this.scale,
+      uv: [(x + EDGE) / pageWidth, (y + EDGE) / pageHeight, (x + width - EDGE) / pageWidth, (y + height - EDGE) / pageHeight],
     };
     return { texture, page };
   }
@@ -337,13 +367,13 @@ export class TextTextures {
     for (const shelf of page.shelves) {
       if (shelf.height !== height || shelf.x + width > this.pageWidth) continue;
       const x = shelf.x;
-      shelf.x += width + PAGE_GAP;
+      shelf.x += width;
       return { page, x, y: shelf.y };
     }
     if (page.nextY + height > this.layout.height) return null;
-    const shelf = { y: page.nextY, height, x: width + PAGE_GAP };
+    const shelf = { y: page.nextY, height, x: width };
     page.shelves.push(shelf);
-    page.nextY += height + PAGE_GAP;
+    page.nextY += height;
     return { page, x: 0, y: shelf.y };
   }
 
@@ -356,7 +386,8 @@ export class TextTextures {
       this.cache.delete(oldest);
     }
     this.loose.push(key);
-    return { texture: this.renderer.textureFromSource(this.canvas, width / this.scale, height / this.scale, true), page: null };
+    const texture = this.renderer.textureFromSource(this.canvas, (width - EDGE * 2) / this.scale, (height - EDGE * 2) / this.scale, true);
+    return { texture: { ...texture, uv: [EDGE / width, EDGE / height, 1 - EDGE / width, 1 - EDGE / height] }, page: null };
   }
 
   private key(text: string, style: TextStyle): string {

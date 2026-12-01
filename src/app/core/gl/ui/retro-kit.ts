@@ -327,3 +327,23 @@ export function paragraph(ctx: UiContext, value: string, x: number, top: number,
   if (lines.length > maxLines) shown[shown.length - 1] = ctx.text.fit(`${shown[shown.length - 1]} ${lines.slice(maxLines).join(' ')}`, style, maxWidth);
   shown.forEach((line, i) => label(ctx, line, x, top + i * lineHeight + lineHeight / 2, style, color));
 }
+
+/** How long after its last move a list counts as scrolling (the d-pad held repeats well within it). */
+const SCROLL_REST_MS = 200;
+
+/**
+ * Tells the texts when a list is being scrolled (TextTextures.scrolling), for lists whose rows and
+ * details change at every step: each frame, before drawing, with what says where the list is.
+ */
+export class ScrollWatch {
+  private at = '';
+  private movedAt = -Infinity;
+
+  update(ctx: UiContext, at: string): void {
+    if (at !== this.at) {
+      this.at = at;
+      this.movedAt = ctx.now;
+    }
+    ctx.text.scrolling = ctx.now - this.movedAt < SCROLL_REST_MS;
+  }
+}
