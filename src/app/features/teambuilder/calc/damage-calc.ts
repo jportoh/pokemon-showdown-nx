@@ -1,13 +1,38 @@
 import { Service, inject } from '@angular/core';
 import { Field, Generations, Move, Pokemon, Result, Side, calculate, toID } from '@smogon/calc';
+import type { Generation, ID } from '@smogon/calc/dist/data/interface';
 import { getFinalSpeed } from '@smogon/calc/dist/mechanics/util';
 import { ChampionsDex } from '@core/dex/champions-dex';
 import { PokemonSet } from '@features/teambuilder/models/team';
 import { KoChance, berryKoChance } from './berry-ko';
 import { toId } from '@shared/utils/to-id';
 
-/** @smogon/calc's Champions mechanics (its "generation 0"): stat points instead of EVs, level 50. */
-const GEN = Generations.get(0);
+/**
+ * A data table that looks a name up in `own` first, then in `fallback`.
+ */
+function withFallback<T extends { get(id: ID): unknown; [Symbol.iterator](): Iterator<unknown> }>(own: T, fallback: T): T {
+  return { get: (id: ID) => own.get(id) ?? fallback.get(id), [Symbol.iterator]: () => own[Symbol.iterator]() } as T;
+}
+
+const CHAMPIONS = Generations.get(0);
+const SCARLET_VIOLET = Generations.get(9);
+
+/**
+ * @smogon/calc's Champions mechanics (its "generation 0"): stat points instead of EVs, level 50. Its
+ * Champions data stops at Reg M-C, so what a later regulation brings (Reg M-D's Zangoose, Latios-Mega,
+ * Magma Storm, Choice Band…) is looked up in Scarlet/Violet's, which Champions keeps unchanged for them
+ * (scripts/update-champions-data.mjs's data and the library's agree, checked for Reg M-D). Without it,
+ * a species the library doesn't know throws and the Calcs tab draws nothing.
+ */
+const GEN: Generation = {
+  num: CHAMPIONS.num,
+  abilities: withFallback(CHAMPIONS.abilities, SCARLET_VIOLET.abilities),
+  items: withFallback(CHAMPIONS.items, SCARLET_VIOLET.items),
+  moves: withFallback(CHAMPIONS.moves, SCARLET_VIOLET.moves),
+  species: withFallback(CHAMPIONS.species, SCARLET_VIOLET.species),
+  types: CHAMPIONS.types,
+  natures: CHAMPIONS.natures,
+};
 const LEVEL = 50;
 
 export type CalcWeather = 'Sun' | 'Rain' | 'Sand' | 'Snow';
