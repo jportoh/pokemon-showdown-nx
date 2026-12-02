@@ -7,17 +7,32 @@ export interface BattleFormat {
 
 /**
  * Formats teams can be built for: the official VGC circuit format (doubles) and Battle Stadium
- * Singles. Both are Flat Rules on Showdown's champions mod, so the teambuilder's Reg M-C data and
- * rules (core/dex/champions-regmc.json, teambuilder/data/game-rules.ts) serve both. IDs checked
- * against the server's `|formats|` list (2026-09-30); regulations rotate.
+ * Singles. Both are Flat Rules on Showdown's champions mod, so the teambuilder's Reg M-D data and
+ * rules (core/dex/champions-regmd.json, teambuilder/data/game-rules.ts) serve both. IDs checked
+ * against the server's `|formats|` list (2026-12-02); regulations rotate (see RETIRED_FORMATS).
  */
 export const TEAM_FORMATS: readonly BattleFormat[] = [
-  { id: 'gen9championsvgc2026regmc', name: '[Gen 9 Champions] VGC 2026 Reg M-C' },
-  { id: 'gen9championsbssregmc', name: '[Gen 9 Champions] BSS Reg M-C' },
+  { id: 'gen9championsvgc2026regmd', name: '[Gen 9 Champions] VGC 2026 Reg M-D' },
+  { id: 'gen9championsbssregmd', name: '[Gen 9 Champions] BSS Reg M-D' },
 ];
 
 /** The format of new and imported teams. */
 export const DEFAULT_TEAM_FORMAT = TEAM_FORMATS[0].id;
+
+/**
+ * Formats of past regulations the app offered, each with the one that replaced it: teams and settings
+ * saved with them move on to it instead of falling back to the defaults (a BSS team stays BSS).
+ */
+const RETIRED_FORMATS: Readonly<Record<string, string>> = {
+  gen9championsvgc2026regmc: 'gen9championsvgc2026regmd',
+  gen9championsvgc2026regmcbo3: 'gen9championsvgc2026regmdbo3',
+  gen9championsbssregmc: 'gen9championsbssregmd',
+};
+
+/** The format that replaced a retired one, or the ID itself. */
+export function currentFormat(id: string): string {
+  return RETIRED_FORMATS[id] ?? id;
+}
 
 /** A format battles can be played (on Showdown's ladder) and watched in. */
 export interface PlayableFormat extends BattleFormat {
@@ -44,9 +59,9 @@ export const RANDOM_BATTLE_FORMAT = 'gen9randombattle';
 
 /**
  * The VGC format as a best-of-3 set with Open Team Sheets forced on: each game starts showing both
- * teams' sets (everything but stats). The ID is checked against the server's `|formats|` (2026-09-28).
+ * teams' sets (everything but stats). The ID is checked against the server's `|formats|` (2026-12-02).
  */
-export const BO3_TEAM_FORMAT = 'gen9championsvgc2026regmcbo3';
+export const BO3_TEAM_FORMAT = 'gen9championsvgc2026regmdbo3';
 
 /**
  * The formats the Battle page and the replay list offer: the teambuilder's VGC format (doubles), as
@@ -60,7 +75,7 @@ export const PLAYABLE_FORMATS: readonly PlayableFormat[] = [
   {
     id: DEFAULT_TEAM_FORMAT,
     name: TEAM_FORMATS[0].name,
-    label: 'VGC 2026 Reg M-C',
+    label: 'VGC 2026 Reg M-D',
     randomTeams: false,
     category: 'Doubles',
     detail: 'Doubles · one of your teams',
@@ -68,8 +83,8 @@ export const PLAYABLE_FORMATS: readonly PlayableFormat[] = [
   },
   {
     id: BO3_TEAM_FORMAT,
-    name: '[Gen 9 Champions] VGC 2026 Reg M-C (Bo3)',
-    label: 'VGC 2026 Reg M-C (Bo3)',
+    name: '[Gen 9 Champions] VGC 2026 Reg M-D (Bo3)',
+    label: 'VGC 2026 Reg M-D (Bo3)',
     randomTeams: false,
     category: 'Doubles',
     detail: 'Best of 3 · open team sheets',
@@ -79,7 +94,7 @@ export const PLAYABLE_FORMATS: readonly PlayableFormat[] = [
   {
     id: TEAM_FORMATS[1].id,
     name: TEAM_FORMATS[1].name,
-    label: 'BSS Reg M-C',
+    label: 'BSS Reg M-D',
     randomTeams: false,
     category: 'Singles',
     detail: 'Singles · bring 6, pick 3 · one of your teams',
@@ -283,7 +298,7 @@ export function formatName(id: string): string {
   return [...TEAM_FORMATS, ...PLAYABLE_FORMATS].find((format) => format.id === id)?.name ?? id;
 }
 
-/** A format's short label ("VGC 2026 Reg M-C (Bo3)"), or its full name when the app doesn't offer it. */
+/** A format's short label ("VGC 2026 Reg M-D (Bo3)"), or its full name when the app doesn't offer it. */
 export function formatLabel(id: string): string {
   return PLAYABLE_FORMATS.find((format) => format.id === id)?.label ?? formatName(id);
 }

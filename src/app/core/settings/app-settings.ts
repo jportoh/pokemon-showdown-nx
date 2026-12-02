@@ -2,7 +2,7 @@ import { Service, signal } from '@angular/core';
 import { OFFICIAL_SOUNDTRACKS, OfficialSoundtrackId } from '@core/audio/official-music';
 import { readJson, writeJson } from '@core/persistence/device-storage';
 import { BATTLEFIELD_CHOICES, BattlefieldChoice } from '@shared/data/battlefields';
-import { TEAM_FORMATS, TEAM_PLAY_FORMATS } from '@shared/data/formats';
+import { TEAM_FORMATS, TEAM_PLAY_FORMATS, currentFormat } from '@shared/data/formats';
 import type { Appearance, ThemeId } from '@core/gl/ui/palettes';
 
 /** The themes (palettes.ts) and the appearances: light (the default) or dark colours, each theme has both. */
@@ -108,6 +108,9 @@ function loadSettings(): Settings {
   const settings = { ...DEFAULTS, ...stored };
   // Plum became Graphite (a neutral theme), in the same place in the list.
   if ((settings.theme as string) === 'ciruela') settings.theme = 'grafito';
+  // Formats of a past regulation move on to the ones that replaced them.
+  settings.battleFormat = currentFormat(String(settings.battleFormat));
+  settings.teamFormat = currentFormat(String(settings.teamFormat));
   return {
     theme: THEMES.some((theme) => theme.id === settings.theme) ? settings.theme : DEFAULTS.theme,
     appearance: APPEARANCES.some((appearance) => appearance.id === settings.appearance) ? settings.appearance : DEFAULTS.appearance,

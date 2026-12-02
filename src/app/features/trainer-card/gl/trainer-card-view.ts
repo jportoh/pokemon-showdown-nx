@@ -351,12 +351,12 @@ export class TrainerCardView {
   }
 }
 
-/** "VGC 2026 Reg M-C": a format's name without its "[Gen 9 Champions]" prefix, so it fits. */
+/** "VGC 2026 Reg M-D": a format's name without its "[Gen 9 Champions]" prefix, so it fits. */
 function shortName(name: string): string {
   return name.replace(/^\[[^\]]*\]\s*/, '') || name;
 }
 
-/** "Gen 9 Champions" for "[Gen 9 Champions] VGC 2026 Reg M-C": what tells "Random Battle" rows apart. */
+/** "Gen 9 Champions" for "[Gen 9 Champions] VGC 2026 Reg M-D": what tells "Random Battle" rows apart. */
 function formatPrefix(name: string): string {
   return /^\[([^\]]*)\]/.exec(name)?.[1] ?? '';
 }

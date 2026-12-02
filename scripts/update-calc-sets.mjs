@@ -1,4 +1,4 @@
-// Builds the damage calculator's common sets for [Gen 9 Champions] VGC 2026 Reg M-C, into a JSON
+// Builds the damage calculator's common sets for [Gen 9 Champions] VGC 2026 Reg M-D, into a JSON
 // file bundled with the app (src/app/core/dex/calc-sets.json).
 //
 //   npm run update:calc-sets
@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 const NCP_URL = 'https://nerd-of-now.github.io/NCP-VGC-Damage-Calculator/script_res';
 const HERE = dirname(fileURLToPath(import.meta.url));
-const DEX = join(HERE, '../src/app/core/dex/champions-regmc.json');
+const DEX = join(HERE, '../src/app/core/dex/champions-regmd.json');
 const OUTPUT = join(HERE, '../src/app/core/dex/calc-sets.json');
 /** The setdex's stat names, as the app's. */
 const STATS = { hp: 'hp', at: 'atk', df: 'def', sa: 'spa', sd: 'spd', sp: 'spe' };
@@ -28,7 +28,11 @@ async function download(file) {
 
 const toId = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-/** `var SETDEX_GEN10 = {…};` is JSON once its comments and trailing commas go. */
+/**
+ * `var SETDEX_GEN10 = {…};` is JSON once its comments and trailing commas go, and its few
+ * single-quoted keys (set names with double quotes in them: 'The "Hit me! Hit me!" Mega') are
+ * double-quoted.
+ */
 function parseSetdex(source) {
   const start = source.indexOf('{');
   const end = source.lastIndexOf('}');
@@ -38,7 +42,8 @@ function parseSetdex(source) {
     .split('\n')
     .filter((line) => !line.trim().startsWith('//'))
     .join('\n')
-    .replace(/,(\s*[}\]])/g, '$1');
+    .replace(/,(\s*[}\]])/g, '$1')
+    .replace(/^(\s*)'((?:[^'\\]|\\.)*)'(\s*:)/gm, (_, indent, key, colon) => `${indent}${JSON.stringify(key)}${colon}`);
   return JSON.parse(body);
 }
 

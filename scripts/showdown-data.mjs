@@ -3,9 +3,12 @@
 // as text, never run.
 
 const DATA_URL = 'https://play.pokemonshowdown.com/data';
+/** One query for every file, so Showdown's CDN serves them all from the same (current) build. */
+const FRESH = `?${Date.now()}`;
 
 export async function download(file) {
-  const response = await fetch(`${DATA_URL}/${file}`);
+  // Without the query the CDN can serve files of the previous build for hours after a new one.
+  const response = await fetch(`${DATA_URL}/${file}${FRESH}`);
   if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
   return response.text();
 }

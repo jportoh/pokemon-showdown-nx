@@ -75,7 +75,7 @@ export class TeambuilderScene {
   }
 
   /** Which game data the teambuilder uses, and how recent it is. */
-  private readonly dataSummary = `Reg M-C data: ${this.dex.allSpecies.length} Pokémon · ${this.dex.generated}`;
+  private readonly dataSummary = `Reg M-D data: ${this.dex.allSpecies.length} Pokémon · ${this.dex.generated}`;
   private leaving: { at: number } | null = null;
   /** How the last PokePaste import went (on the grid's legend for a while); `at` is null while it's under way. */
   private importNotice: { text: string; error: boolean; at: number | null } | null = null;

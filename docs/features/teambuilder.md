@@ -2,7 +2,7 @@
 
 `features/teambuilder/`
 
-Build teams for the Champions formats (VGC and Battle Stadium Singles, Regulation M-C), validate them
+Build teams for the Champions formats (VGC and Battle Stadium Singles, Regulation M-D), validate them
 on the server, import them from PokePaste and check damage with a calculator.
 
 ## Pages
@@ -45,7 +45,7 @@ always goes back one step (editor → team → grid → home menu):
 | `data/showdown-paste.ts` | Parses Showdown's text format, for PokePaste imports |
 | `data/game-rules.ts` | Stat points, natures and the stat formula at level 50 |
 
-The format's species, learnsets, items and Megas come from the bundled `champions-regmc.json`
+The format's species, learnsets, items and Megas come from the bundled `champions-regmd.json`
 through `ChampionsDex` (`core/dex/champions-dex.ts`); see [data.md](../data.md).
 
 Champions rules worth knowing:

@@ -109,7 +109,7 @@ export class TeamValidation {
 
 /**
  * The server's answer, with `||` for line breaks:
- * "Your team is valid for [Gen 9 Champions] VGC 2026 Reg M-C." or
+ * "Your team is valid for [Gen 9 Champions] VGC 2026 Reg M-D." or
  * "Your team was rejected for the following reasons:||||- Incineroar can't learn Spore.||- …".
  * Anything else (e.g. too many validations in a short time) is shown as it is.
  */
