@@ -1,10 +1,10 @@
 import { Service } from '@angular/core';
 import { spriteId } from '@shared/utils/sprite-id';
 import { toId } from '@shared/utils/to-id';
-import data from './champions-regmc.json';
+import data from './champions-regmd.json';
 import { cosmeticBase } from './species';
 
-// The game data of [Gen 9 Champions] VGC 2026 Reg M-C, generated from Showdown's data by
+// The game data of [Gen 9 Champions] VGC 2026 Reg M-D, generated from Showdown's data by
 // `npm run update:champions` and bundled with the app, so the console downloads nothing.
 
 export type StatTable = Record<'hp' | 'atk' | 'def' | 'spa' | 'spd' | 'spe', number>;

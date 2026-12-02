@@ -26,7 +26,7 @@ export interface PokemonSet {
 export interface Team {
   id: string;
   name: string;
-  /** Showdown format ID, such as "gen9championsvgc2026regmc". */
+  /** Showdown format ID, such as "gen9championsvgc2026regmd". */
   format: string;
   sets: PokemonSet[];
   /** The format's favourite team: the Battle page picks it first. One per format at most. */

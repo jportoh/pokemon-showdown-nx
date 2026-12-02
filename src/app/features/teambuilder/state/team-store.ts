@@ -2,7 +2,7 @@ import { Service, signal } from '@angular/core';
 import { readJson, writeJson } from '@core/persistence/device-storage';
 import { toStatPoints } from '@features/teambuilder/data/game-rules';
 import { MAX_TEAM_SIZE, PokemonSet, Team } from '@features/teambuilder/models/team';
-import { DEFAULT_TEAM_FORMAT, TEAM_FORMATS } from '@shared/data/formats';
+import { DEFAULT_TEAM_FORMAT, TEAM_FORMATS, currentFormat } from '@shared/data/formats';
 
 /** Versioned so a future change of shape can migrate instead of misreading old data. */
 const STORAGE_KEY = 'psb.teams.v1';
@@ -137,11 +137,15 @@ function loadTeams(): Team[] {
       (team): team is Team =>
         typeof team === 'object' && team !== null && typeof team.id === 'string' && typeof team.name === 'string' && Array.isArray(team.sets),
     )
-    .map((team) => ({
-      ...team,
-      format: TEAM_FORMATS.some((format) => format.id === team.format) ? team.format : DEFAULT_TEAM_FORMAT,
-      sets: team.sets.map(toChampionsSet),
-    }));
+    .map((team) => {
+      // Teams of a past regulation move on to the one that replaced it.
+      const current = currentFormat(team.format);
+      return {
+        ...team,
+        format: TEAM_FORMATS.some((format) => format.id === current) ? current : DEFAULT_TEAM_FORMAT,
+        sets: team.sets.map(toChampionsSet),
+      };
+    });
 }
 
 /** Drops what Champions doesn't have (levels, IVs, Tera Types) and converts EVs to stat points. */

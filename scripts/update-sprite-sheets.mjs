@@ -24,7 +24,7 @@ import { downloadOverride, loadOverrides, overrideUrl } from './sprite-overrides
 import { addSheetTops, spriteTop } from './sprite-tops.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const DEX = join(ROOT, 'src/app/core/dex/champions-regmc.json');
+const DEX = join(ROOT, 'src/app/core/dex/champions-regmd.json');
 const MAP = join(ROOT, 'src/app/core/dex/sprite-sheets.json');
 const SHEETS_DIR = join(ROOT, 'public/sprites');
 const SPRITES_URL = 'https://play.pokemonshowdown.com/sprites';
@@ -77,6 +77,12 @@ function fitCell(name, image) {
 }
 
 /**
+ * Pixels of a 2x picture allowed off its grid: some are touched up at full size here and there (Palafin's
+ * cheek mark, 6 blocks); halving keeps each block's top-left pixel. A picture that isn't 2x has hundreds.
+ */
+const MAX_OFF_GRID = 32;
+
+/**
  * Where the 2x2 blocks of a picture drawn at twice the size start (the grid can be a pixel off, and the
  * size odd, when the edge rows and columns out of it are clear), or null if it isn't one.
  */
@@ -84,15 +90,15 @@ function blockGrid({ width, height, pixels }) {
   const pixel = (x, y) => pixels.readUInt32BE((y * width + x) * 4);
   for (const [gx, gy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
     const [right, bottom] = [gx + 2 * Math.floor((width - gx) / 2), gy + 2 * Math.floor((height - gy) / 2)];
-    let alike = true;
-    for (let y = 0; y < height && alike; y++) {
-      for (let x = 0; x < width && alike; x++) {
+    let offGrid = 0;
+    for (let y = 0; y < height && offGrid <= MAX_OFF_GRID; y++) {
+      for (let x = 0; x < width && offGrid <= MAX_OFF_GRID; x++) {
         const outside = x < gx || y < gy || x >= right || y >= bottom;
-        if (outside) alike = pixels[(y * width + x) * 4 + 3] === 0;
-        else alike = pixel(x, y) === pixel(x - ((x - gx) % 2), y - ((y - gy) % 2));
+        const alike = outside ? pixels[(y * width + x) * 4 + 3] === 0 : pixel(x, y) === pixel(x - ((x - gx) % 2), y - ((y - gy) % 2));
+        if (!alike) offGrid++;
       }
     }
-    if (alike) return { x: gx, y: gy };
+    if (offGrid <= MAX_OFF_GRID) return { x: gx, y: gy };
   }
   return null;
 }

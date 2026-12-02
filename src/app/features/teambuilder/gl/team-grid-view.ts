@@ -378,7 +378,7 @@ export function inGridOrder(teams: readonly Team[]): Team[] {
   return [...teams].reverse();
 }
 
-/** "VGC 2026 Reg M-C": the format without its "[Gen 9 Champions]" prefix, so it fits a card. */
+/** "VGC 2026 Reg M-D": the format without its "[Gen 9 Champions]" prefix, so it fits a card. */
 export function shortFormat(format: string): string {
   return formatLabel(format).replace(/^\[[^\]]*\]\s*/, '');
 }

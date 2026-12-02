@@ -155,5 +155,193 @@
   "starmie-mega": {
     "front": "https://rejuvenation.wiki.gg/images/121_1.png",
     "back": "https://rejuvenation.wiki.gg/images/121b_1.png"
+  },
+  "greninja-bond": {
+    "front": "https://play.pokemonshowdown.com/sprites/gen5/greninja.png",
+    "back": "https://play.pokemonshowdown.com/sprites/gen5-back/greninja.png"
+  },
+  "heatran-mega": {
+    "front": "https://rejuvenation.wiki.gg/images/485_1.png",
+    "back": "https://rejuvenation.wiki.gg/images/485b_1.png"
+  },
+  "tatsugiri-curlymega": {
+    "front": "https://rejuvenation.wiki.gg/images/978_3.png",
+    "back": "https://rejuvenation.wiki.gg/images/978b_3.png"
+  },
+  "tatsugiri-droopymega": {
+    "front": "https://rejuvenation.wiki.gg/images/978_4.png",
+    "back": "https://rejuvenation.wiki.gg/images/978b_4.png"
+  },
+  "tatsugiri-stretchymega": {
+    "front": "https://rejuvenation.wiki.gg/images/978_5.png",
+    "back": "https://rejuvenation.wiki.gg/images/978b_5.png"
+  },
+  "annihilape": {
+    "front": "https://rejuvenation.wiki.gg/images/979.png",
+    "back": "https://rejuvenation.wiki.gg/images/979b.png"
+  },
+  "arboliva": {
+    "front": "https://rejuvenation.wiki.gg/images/930.png",
+    "back": "https://rejuvenation.wiki.gg/images/930b.png"
+  },
+  "archaludon": {
+    "front": "https://rejuvenation.wiki.gg/images/1018.png",
+    "back": "https://rejuvenation.wiki.gg/images/1018b.png"
+  },
+  "armarouge": {
+    "front": "https://rejuvenation.wiki.gg/images/936.png",
+    "back": "https://rejuvenation.wiki.gg/images/936b.png"
+  },
+  "baxcalibur": {
+    "front": "https://rejuvenation.wiki.gg/images/998.png",
+    "back": "https://rejuvenation.wiki.gg/images/998b.png"
+  },
+  "bellibolt": {
+    "front": "https://rejuvenation.wiki.gg/images/939.png",
+    "back": "https://rejuvenation.wiki.gg/images/939b.png"
+  },
+  "ceruledge": {
+    "front": "https://rejuvenation.wiki.gg/images/937.png",
+    "back": "https://rejuvenation.wiki.gg/images/937b.png"
+  },
+  "dragonite-mega": {
+    "front": "https://rejuvenation.wiki.gg/images/149_1.png",
+    "back": "https://rejuvenation.wiki.gg/images/149b_1.png"
+  },
+  "espathra": {
+    "front": "https://rejuvenation.wiki.gg/images/956.png",
+    "back": "https://rejuvenation.wiki.gg/images/956b.png"
+  },
+  "garganacl": {
+    "front": "https://rejuvenation.wiki.gg/images/934.png",
+    "back": "https://rejuvenation.wiki.gg/images/934b.png"
+  },
+  "gholdengo": {
+    "front": "https://rejuvenation.wiki.gg/images/1000.png",
+    "back": "https://rejuvenation.wiki.gg/images/1000b.png"
+  },
+  "glimmora": {
+    "front": "https://rejuvenation.wiki.gg/images/970.png",
+    "back": "https://rejuvenation.wiki.gg/images/970b.png"
+  },
+  "houndstone": {
+    "front": "https://rejuvenation.wiki.gg/images/972.png",
+    "back": "https://rejuvenation.wiki.gg/images/972b.png"
+  },
+  "hydrapple": {
+    "front": "https://rejuvenation.wiki.gg/images/1019.png",
+    "back": "https://rejuvenation.wiki.gg/images/1019b.png"
+  },
+  "kingambit": {
+    "front": "https://rejuvenation.wiki.gg/images/983.png",
+    "back": "https://rejuvenation.wiki.gg/images/983b.png"
+  },
+  "mabosstiff": {
+    "front": "https://rejuvenation.wiki.gg/images/943.png",
+    "back": "https://rejuvenation.wiki.gg/images/943b.png"
+  },
+  "maushold": {
+    "front": "https://rejuvenation.wiki.gg/images/925_1.png",
+    "back": ""
+  },
+  "maushold-four": {
+    "front": "https://rejuvenation.wiki.gg/images/925.png",
+    "back": "https://rejuvenation.wiki.gg/images/925b.png"
+  },
+  "meowscarada": {
+    "front": "https://rejuvenation.wiki.gg/images/908.png",
+    "back": "https://rejuvenation.wiki.gg/images/908b.png"
+  },
+  "orthworm": {
+    "front": "https://rejuvenation.wiki.gg/images/968.png",
+    "back": "https://rejuvenation.wiki.gg/images/968b.png"
+  },
+  "palafin": {
+    "front": "https://rejuvenation.wiki.gg/images/964.png",
+    "back": "https://rejuvenation.wiki.gg/images/964b.png"
+  },
+  "pawmot": {
+    "front": "https://rejuvenation.wiki.gg/images/923.png",
+    "back": "https://rejuvenation.wiki.gg/images/923b.png"
+  },
+  "quaquaval": {
+    "front": "https://rejuvenation.wiki.gg/images/914.png",
+    "back": "https://rejuvenation.wiki.gg/images/914b.png"
+  },
+  "scovillain": {
+    "front": "https://rejuvenation.wiki.gg/images/952.png",
+    "back": "https://rejuvenation.wiki.gg/images/952b.png"
+  },
+  "sinistcha": {
+    "front": "https://rejuvenation.wiki.gg/images/1013.png",
+    "back": "https://rejuvenation.wiki.gg/images/1013b.png"
+  },
+  "sinistcha-masterpiece": {
+    "front": "https://rejuvenation.wiki.gg/images/1013.png",
+    "back": "https://rejuvenation.wiki.gg/images/1013b.png"
+  },
+  "skeledirge": {
+    "front": "https://rejuvenation.wiki.gg/images/911.png",
+    "back": "https://rejuvenation.wiki.gg/images/911b.png"
+  },
+  "squawkabilly": {
+    "front": "https://rejuvenation.wiki.gg/images/931.png",
+    "back": "https://rejuvenation.wiki.gg/images/931b.png"
+  },
+  "squawkabilly-blue": {
+    "front": "https://rejuvenation.wiki.gg/images/931_1.png",
+    "back": "https://rejuvenation.wiki.gg/images/931b_1.png"
+  },
+  "squawkabilly-white": {
+    "front": "https://rejuvenation.wiki.gg/images/931_3.png",
+    "back": "https://rejuvenation.wiki.gg/images/931b_3.png"
+  },
+  "squawkabilly-yellow": {
+    "front": "https://rejuvenation.wiki.gg/images/931_2.png",
+    "back": "https://rejuvenation.wiki.gg/images/931b_2.png"
+  },
+  "tauros-paldeaaqua": {
+    "front": "https://rejuvenation.wiki.gg/images/128_3.png",
+    "back": "https://rejuvenation.wiki.gg/images/128b_3.png"
+  },
+  "tauros-paldeablaze": {
+    "front": "https://rejuvenation.wiki.gg/images/128_2.png",
+    "back": "https://rejuvenation.wiki.gg/images/128b_2.png"
+  },
+  "tauros-paldeacombat": {
+    "front": "https://rejuvenation.wiki.gg/images/128_1.png",
+    "back": "https://rejuvenation.wiki.gg/images/128b_1.png"
+  },
+  "tinkaton": {
+    "front": "https://rejuvenation.wiki.gg/images/959.png",
+    "back": "https://rejuvenation.wiki.gg/images/959b.png"
+  },
+  "victreebel-mega": {
+    "front": "https://rejuvenation.wiki.gg/images/071_1.png",
+    "back": "https://rejuvenation.wiki.gg/images/071b_1.png"
+  },
+  "dondozo": {
+    "front": "https://rejuvenation.wiki.gg/images/977.png",
+    "back": "https://rejuvenation.wiki.gg/images/977b.png"
+  },
+  "tatsugiri": {
+    "front": "https://rejuvenation.wiki.gg/images/978.png",
+    "back": "https://rejuvenation.wiki.gg/images/978b.png"
+  },
+  "tatsugiri-droopy": {
+    "front": "https://rejuvenation.wiki.gg/images/978_1.png",
+    "back": "https://rejuvenation.wiki.gg/images/978b_1.png"
+  },
+  "tatsugiri-stretchy": {
+    "front": "https://rejuvenation.wiki.gg/images/978_2.png",
+    "back": "https://rejuvenation.wiki.gg/images/978b_2.png"
+  },
+  "flamigo": {
+    "front": "https://rejuvenation.wiki.gg/images/973.png",
+    "back": "https://rejuvenation.wiki.gg/images/973b.png"
+  },
+  "grafaiai": {
+    "front": "https://rejuvenation.wiki.gg/images/945.png",
+    "back": "https://rejuvenation.wiki.gg/images/945b.png"
   }
 }

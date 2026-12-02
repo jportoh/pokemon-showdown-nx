@@ -1,5 +1,5 @@
-// Builds the teambuilder's game data for [Gen 9 Champions] VGC 2026 Reg M-C from Showdown's client
-// data, into one compact JSON file bundled with the app (src/app/core/dex/champions-regmc.json).
+// Builds the teambuilder's game data for [Gen 9 Champions] VGC 2026 Reg M-D from Showdown's client
+// data, into one compact JSON file bundled with the app (src/app/core/dex/champions-regmd.json).
 //
 //   npm run update:champions
 //
@@ -20,15 +20,19 @@ import { loadOverrides, overrideUrl } from './sprite-overrides.mjs';
 const DATA_URL = 'https://play.pokemonshowdown.com/data';
 /** Showdown's Black/White-style sprites (96x96), the ones it has for every species and most formes. */
 const SPRITES_URL = 'https://play.pokemonshowdown.com/sprites/gen5';
-const FORMAT = { id: 'gen9championsvgc2026regmc', name: '[Gen 9 Champions] VGC 2026 Reg M-C' };
-const OUTPUT = join(dirname(fileURLToPath(import.meta.url)), '../src/app/core/dex/champions-regmc.json');
+const FORMAT = { id: 'gen9championsvgc2026regmd', name: '[Gen 9 Champions] VGC 2026 Reg M-D' };
+const OUTPUT = join(dirname(fileURLToPath(import.meta.url)), '../src/app/core/dex/champions-regmd.json');
 const ABILITY_SLOTS = ['0', '1', 'H', 'S'];
 const STATS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
 /** Items listed with Showdown's popular ones although it doesn't count them as such. */
 const EXTRA_POPULAR_ITEMS = ['sitrusberry', 'psychicseed'];
 
+/** One query for every file, so Showdown's CDN serves them all from the same (current) build. */
+const FRESH = `?${Date.now()}`;
+
 async function download(file) {
-  const response = await fetch(`${DATA_URL}/${file}`);
+  // Without the query the CDN can serve files of the previous build for hours after a new one.
+  const response = await fetch(`${DATA_URL}/${file}${FRESH}`);
   if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
   return response.text();
 }
@@ -41,15 +45,37 @@ function parseTeambuilderTables(source) {
   return JSON.parse(source.slice(start, end).replace(/\\(['\\])/g, '$1'));
 }
 
-/** Reads `field:"value"` from an entry in items.js or abilities.js (object literals, not JSON). */
-function entryFields(source, id) {
+/** `name:"value"` in an object literal's own fields (its nested objects taken out first), or ''. */
+function field(body, name) {
+  const own = body.slice(1, -1).replace(/(^|,)\w+:\{[^{}]*\}/g, '');
+  const match = new RegExp(`(?:^|,)${name}:"((?:[^"\\\\]|\\\\.)*)"`).exec(own);
+  return match ? JSON.parse(`"${match[1]}"`) : '';
+}
+
+/** The name of an entry in items.js or abilities.js (object literals, not JSON). */
+function entryName(source, id) {
   const body = entryBody(source, id);
-  if (body === undefined) return undefined;
-  const field = (name) => {
-    const match = new RegExp(`[{,]${name}:"((?:[^"\\\\]|\\\\.)*)"`).exec(body);
-    return match ? JSON.parse(`"${match[1]}"`) : '';
-  };
-  return { name: field('name'), desc: field('shortDesc') || field('desc') };
+  return body === undefined ? undefined : field(body, 'name');
+}
+
+/** Longer than this, a description without a short one is a paragraph: the usual short one reads better. */
+const MAX_DESC = 150;
+
+/**
+ * A move's, item's or ability's short description from text/en.js (the client's data files lost theirs
+ * on 2026-12-02): its Champions one when the mod changed it (Iron Head's 20% flinch), else the usual one.
+ * The mod's text has both a desc and a shortDesc, the one copied into the other when it gave only one: a
+ * long desc alone (Knock Off's Mega Stone details) leaves the usual short one.
+ */
+function description(section, id) {
+  const body = entryBody(section, id);
+  if (body === undefined) return '';
+  const usual = field(body, 'shortDesc') || field(body, 'desc');
+  const mod = /(?:\{|,)champions:(\{[^{}]*\})/.exec(body)?.[1];
+  if (!mod) return usual;
+  const [short, long] = [field(mod, 'shortDesc'), field(mod, 'desc')];
+  if (short && short !== long) return short;
+  return short && (short.length <= MAX_DESC || !usual) ? short : usual;
 }
 
 /** The `{…}` object literal of an entry, braces included. */
@@ -82,9 +108,21 @@ function nonstandard(entry, override) {
   return override && 'isNonstandard' in override ? override.isNonstandard : entry.isNonstandard;
 }
 
-const [pokedexText, movesText, itemsText, abilitiesText, tablesText] = await Promise.all(
-  ['pokedex.json', 'moves.json', 'items.js', 'abilities.js', 'teambuilder-tables.js'].map(download),
+const [pokedexText, movesText, itemsText, abilitiesText, tablesText, formatsText, textText] = await Promise.all(
+  ['pokedex.json', 'moves.json', 'items.js', 'abilities.js', 'teambuilder-tables.js', 'formats.js', 'text/en.js'].map(download),
 );
+/** text/en.js's tables of descriptions (`BattleText.en = {Pokedex:{…},Moves:{…},Items:{…},Abilities:{…},…}`). */
+const textSection = (name) => {
+  const section = entryBody(textText, name);
+  if (!section) throw new Error(`text/en.js: no ${name} table`);
+  return section;
+};
+const [moveTexts, itemTexts, abilityTexts] = ['Moves', 'Items', 'Abilities'].map(textSection);
+// The client's data is rebuilt from the server's on its own schedule: until its format list has the
+// regulation, its tables are still the previous one's.
+if (!formatsText.includes(`"${FORMAT.name}"`)) {
+  throw new Error(`formats.js doesn't list ${FORMAT.name} yet: Showdown's client data is older than the regulation, try later`);
+}
 const pokedex = JSON.parse(pokedexText);
 const moves = JSON.parse(movesText);
 const champions = parseTeambuilderTables(tablesText).champions;
@@ -122,7 +160,7 @@ function moveRef(id) {
       pp: move.pp ?? 5,
       priority: move.priority ?? 0,
       target: move.target ?? 'normal',
-      desc: move.shortDesc || move.desc || '',
+      desc: description(moveTexts, id),
     });
   }
   return moveIndex.get(id);
@@ -159,9 +197,9 @@ for (const id of champions.items) {
     continue;
   }
   if (section === 'Popular items' && !popularItems.includes(id)) popularItems.push(id);
-  const item = entryFields(itemsText, id);
-  if (!item?.name) throw new Error(`items.js: no entry for ${id}`);
-  items.push({ id, ...item });
+  const name = entryName(itemsText, id);
+  if (!name) throw new Error(`items.js: no entry for ${id}`);
+  items.push({ id, name, desc: description(itemTexts, id) });
 }
 
 // Megas aren't species a team can hold: they're the base species plus its stone. Their base is the
@@ -191,9 +229,15 @@ const abilityNames = new Set([...species.flatMap((entry) => entry.abilities), ..
 const abilities = [];
 for (const name of [...abilityNames].sort((a, b) => a.localeCompare(b))) {
   const id = toId(name);
-  const ability = entryFields(abilitiesText, id);
-  if (!ability?.name) throw new Error(`abilities.js: no entry for ${id}`);
-  abilities.push({ id, ...ability });
+  const abilityName = entryName(abilitiesText, id);
+  if (!abilityName) throw new Error(`abilities.js: no entry for ${id}`);
+  abilities.push({ id, name: abilityName, desc: description(abilityTexts, id) });
+}
+
+// Every move, item and ability has a description to show; an empty one means Showdown's files moved again.
+for (const [kind, list] of [['moves', moveList], ['items', items], ['abilities', abilities]]) {
+  const missing = list.filter((entry) => !entry.desc).map((entry) => entry.id);
+  if (missing.length) throw new Error(`text/en.js: no description for ${missing.length} ${kind} (${missing.slice(0, 5).join(', ')}…)`);
 }
 
 // Some formes (new Megas especially) don't have a sprite yet: they show their base species' instead,

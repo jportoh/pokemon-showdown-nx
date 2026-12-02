@@ -8,7 +8,7 @@ from Showdown's data by scripts, plus a few asset files in `public/`.
 
 | File | Contents | Made by | Read through |
 | --- | --- | --- | --- |
-| `champions-regmc.json` | The Champions format: usable species, learnsets, legal items, Megas, ability descriptions | `npm run update:champions` | `champions-dex.ts` |
+| `champions-regmd.json` | The Champions format: usable species, learnsets, legal items, Megas, ability descriptions | `npm run update:champions` | `champions-dex.ts` |
 | `moves.json` | Every move: name, type, category, base power, accuracy | `npm run update:moves` | `moves.ts` |
 | `species.json` | Every species: name, types, base stats, abilities | `npm run update:species` | `species.ts` |
 | `names.json` | Item and ability names, each item's place in Showdown's icon sheet | `npm run update:names` | `names.ts` |

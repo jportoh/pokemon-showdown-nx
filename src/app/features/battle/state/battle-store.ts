@@ -357,7 +357,7 @@ export class BattleStore {
   readonly teamPreview = computed(
     () => !this.startedSignal() && !this.introSignal() && !this.resultSignal() && this.sidesSignal().p1.preview.length > 0,
   );
-  /** The format's name, from the `|tier|` line ("[Gen 9] Champions VGC 2026 Reg M-C"); '' until then. */
+  /** The format's name, from the `|tier|` line ("[Gen 9] Champions VGC 2026 Reg M-D"); '' until then. */
   readonly format = this.formatSignal.asReadonly();
   /** The generation played, from the `|gen|` line (9 until then). */
   readonly gen = this.genSignal.asReadonly();

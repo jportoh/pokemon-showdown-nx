@@ -279,7 +279,7 @@ export type SlotChoice =
 
 /** A battle saved on Showdown's replay server, as its search lists it. */
 export interface ReplaySummary {
-  /** "gen9championsvgc2026regmc-2687994581" */
+  /** "gen9championsvgc2026regmd-2687994581" */
   id: string;
   format: string;
   players: [string, string];
