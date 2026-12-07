@@ -34,6 +34,13 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 // `--engine=beta5` picks another one, and `--engine-file=<path.nro>` takes the engine of any nx.js
 // NRO (to compare builds); either way the output's name and title say which.
 const ENGINES = {
+  // Our own build (.github/workflows/engine.yml): beta.6 plus native/engine/*.patch, the fix that keeps
+  // the app (and the console's socket service) alive through sleep (docs/native.md).
+  beta6sleepfix: {
+    version: 'v1.0.0-beta.6-sleepfix',
+    url: 'https://github.com/jportoh/pokemon-showdown-nx/releases/download/engine-v1.0.0-beta.6-sleepfix/nxjs.nro',
+    sha256: '4b3420dfb85043e863e51574af8b0e99f1806d4920b6cc266d065ab685b73224',
+  },
   beta6: {
     version: 'v1.0.0-beta.6',
     url: 'https://github.com/natureglass/nx.js_extended/releases/download/v1.0.0-beta.6/nxjs.nro',
@@ -45,7 +52,7 @@ const ENGINES = {
     sha256: 'a45bb9c42b046a838750f7e8a7072ccfb89dda349e15ab6563d3d720978ee816',
   },
 };
-const DEFAULT_ENGINE = 'beta6';
+const DEFAULT_ENGINE = 'beta6sleepfix';
 // Files of the engine's own RomFS that apps keep (the console font and the runtime's source map).
 const ENGINE_FILES = ['GeistMono.ttf', 'runtime.js.map'];
 const cacheDir = path.join(root, 'dist/nro-cache');
@@ -314,9 +321,14 @@ async function writeUpdate(app, index, assets) {
   const dir = path.join(outDir, 'update');
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
-  const baseline = await loadBaseline(version);
+  let baseline = await loadBaseline(version);
   if (baseline && baseline.engine !== index.engine) {
-    throw new Error(`The baseline ${baseline.version} has another engine: this release needs a new baseline (native/baseline.json, docs/updates.md).`);
+    const message = `The baseline ${baseline.version} has another engine: this release needs a new baseline (native/baseline.json, docs/updates.md).`;
+    if (STRICT) throw new Error(message);
+    // A build between an engine change and the release that becomes its baseline: no pack, and so
+    // no online update a published .nro could run.
+    console.warn(`${message} Building without a pack.`);
+    baseline = null;
   }
   // Players may have the baseline's .nro or any later release's: the pack brings every asset that
   // differs from any of them (a Showdown file that changed in one release and back in the next too).
