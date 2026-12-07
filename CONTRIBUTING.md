@@ -61,14 +61,16 @@ everything offline work without it.
 ### Checks
 
 ```bash
-npm run build:nro   # must pass: CI runs it as the required check
+npm test -- --watch=false   # the unit tests: CI runs them first
+npm run build:nro           # must pass: CI runs it as the required check
 ```
 
-It runs `ng build` and then packages the result as the Switch app ([native.md](docs/native.md#building-it)).
+`build:nro` runs `ng build` and then packages the result as the Switch app ([native.md](docs/native.md#building-it)).
 
-There are no unit tests yet (`npm test` runs Vitest, and CI doesn't run it). Tests for pure
-logic (protocol parsing, battle text, team formats, the damage calc wrapper) are a very welcome
-contribution.
+Unit tests are Vitest `*.spec.ts` files next to the code they test (`palettes.ts` → `palettes.spec.ts`).
+They run headless in jsdom, with no WebGL and no console, so they cover pure logic: protocol parsing,
+battle state, damage calcs, validation, data helpers, the themes' contrast. A bug fix in that logic
+comes with a test that fails without it.
 
 Then check your change in the app with the keyboard only (no mouse), in at least two themes, and with
 the L3 HUD open: no long frames when opening or using the screen you changed.
