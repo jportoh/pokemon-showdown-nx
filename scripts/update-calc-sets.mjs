@@ -26,7 +26,13 @@ async function download(file) {
   return response.text();
 }
 
-const toId = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
+/** The calc's names of base formes that our data (Showdown's) names after the species alone. */
+const BASE_FORMES = { gourgeistaverage: 'gourgeist', lycanrocmidday: 'lycanroc', tatsugiricurly: 'tatsugiri' };
+
+const toId = (text) => {
+  const id = text.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return BASE_FORMES[id] ?? id;
+};
 
 /**
  * `var SETDEX_GEN10 = {…};` is JSON once its comments and trailing commas go, and its few
