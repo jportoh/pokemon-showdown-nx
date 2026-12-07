@@ -105,8 +105,10 @@ const frame = (time: number) => {
   }
   readPads();
   if (gl) {
-    // The socket-service builds are yellow (system) and white (user), to tell them apart on screen.
-    const [r, g, b] = __SLEEP_LABEL__.endsWith('-system') ? [1, 0.85, 0.2] : __SLEEP_LABEL__.endsWith('-user') ? [1, 1, 1] : colours[MODE];
+    // The socket-preset builds have their own colours, to tell them apart on screen.
+    const preset = __SLEEP_LABEL__.split('-')[1] ?? '';
+    const presetColours: Record<string, [number, number, number]> = { system: [1, 0.85, 0.2], user: [1, 1, 1], libnx: [0.2, 0.9, 0.9], minimal: [1, 0.3, 0.7] };
+    const [r, g, b] = presetColours[preset] ?? colours[MODE];
     gl.disable(gl.SCISSOR_TEST);
     gl.clearColor(r * 0.25, g * 0.25, b * 0.25, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);

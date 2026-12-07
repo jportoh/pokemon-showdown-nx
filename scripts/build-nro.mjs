@@ -155,19 +155,29 @@ const AUTHOR = 'pokemon-showdown-nx';
 
 /**
  * Which feature crashes the app on sleep and wake? `--sleep-probe=ws|wsplain|audio|pad` (native/poc/sleep-probe.ts).
- * `--sleep-socket=user|system` adds an nxjs.ini with that `[socket] service_type` (the engine's libnx
- * socket service, bsd:u or bsd:s): does a socket survive sleep on the other one?
+ * `--sleep-socket=<preset>` adds an nxjs.ini with that `[socket]` configuration (SLEEP_SOCKETS): does a
+ * socket survive sleep with it? On test s2 (2026-12-07) `user` and `system` both died, and the console's
+ * own bsdsocket service aborted on wake (with `system`, the whole console restarted).
  */
+const SLEEP_SOCKETS = {
+  user: 'service_type = user',
+  system: 'service_type = system',
+  // libnx's own defaults (socketGetDefaultInitConfig), in case the engine's bigger buffers upset bsdsocket on wake.
+  libnx: 'service_type = user\ntcp_tx_buf_size = 32KiB\ntcp_rx_buf_size = 64KiB\ntcp_tx_buf_max_size = 256KiB\ntcp_rx_buf_max_size = 256KiB\nudp_tx_buf_size = 9KiB\nudp_rx_buf_size = 42240\nsb_efficiency = 4\nnum_bsd_sessions = 3',
+  // As little as possible: one session, small buffers.
+  minimal: 'service_type = user\ntcp_tx_buf_size = 16KiB\ntcp_rx_buf_size = 16KiB\ntcp_tx_buf_max_size = 64KiB\ntcp_rx_buf_max_size = 64KiB\nsb_efficiency = 1\nnum_bsd_sessions = 1',
+};
+
 function sleepProbe(mode) {
   if (!['ws', 'wsplain', 'audio', 'pad'].includes(mode)) throw new Error(`Unknown sleep probe "${mode}" (ws, wsplain, audio, pad)`);
   const socket = option('sleep-socket');
-  if (socket && !['user', 'system'].includes(socket)) throw new Error(`Unknown socket service "${socket}" (user, system)`);
+  if (socket && !SLEEP_SOCKETS[socket]) throw new Error(`Unknown socket preset "${socket}" (${Object.keys(SLEEP_SOCKETS).join(', ')})`);
   const name = socket ? `${mode}-${socket}` : mode;
   return {
     output: `psb-sleep-${name}.nro`,
     title: `PSB Sleep Probe (${name})`,
     // nxjs.ini sits at the RomFS root. The unknown key is only there to prove, in sdmc:/switch/nxjs-debug.log, that it was read.
-    ini: socket ? `[socket]\nservice_type = ${socket}\nprobe_marker = 1\n` : null,
+    ini: socket ? `[socket]\n${SLEEP_SOCKETS[socket]}\nprobe_marker = 1\n` : null,
     version: '0.0.1',
     titleId: 0x05f5d0c0de000002n,
     entry: () => ({ entryPoints: [path.join(root, 'native/poc/sleep-probe.ts')], define: { __SLEEP_MODE__: JSON.stringify(mode), __SLEEP_LABEL__: JSON.stringify(name) } }),
