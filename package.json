@@ -17,7 +17,8 @@
     "update:past-gens": "node scripts/update-past-gens.mjs",
     "update:battle-music": "node scripts/update-battle-music.mjs",
     "update:soundtracks": "node scripts/update-soundtracks.mjs",
-    "update:sprites": "node scripts/update-sprite-sheets.mjs"
+    "update:sprites": "node scripts/update-sprite-sheets.mjs",
+    "postinstall": "patch-package"
   },
   "private": true,
   "packageManager": "npm@10.9.8",
@@ -43,6 +44,7 @@
     "@wasm-audio-decoders/ogg-vorbis": "0.1.20",
     "esbuild": "^0.28.2",
     "jsdom": "^30.0.0",
+    "patch-package": "^8.0.1",
     "prettier": "^3.8.1",
     "typescript": "~6.0.2",
     "vitest": "^5.0.0"

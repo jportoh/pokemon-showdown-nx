@@ -8,7 +8,8 @@ import { PokemonSet } from '@features/teambuilder/models/team';
 import { ChooserView } from './chooser-view';
 import { MOVE_FIELDS, SetChoosers } from './set-choosers';
 import { DetailsField, SetRowsView, cardId } from './set-rows-view';
-import { StatsView } from './stats-view';
+import { StatsView, formeStats } from './stats-view';
+import { DamageCalc } from '@features/teambuilder/calc/damage-calc';
 import { BESIDE_COMPACT_X, EDIT_BODY_BOTTOM, EDIT_BODY_Y, EDIT_RIGHT, LegendEntry } from './tb-draw';
 
 /** The editor's two pages, as the header's tabs (L/R). */
@@ -23,6 +24,7 @@ export type RivalPage = 'set' | 'stats';
  */
 export class RivalEditor {
   private readonly state = inject(CalcState);
+  private readonly calc = inject(DamageCalc);
   private readonly rows = new SetRowsView();
   private readonly chooser: ChooserView;
   private readonly stats: StatsView;
@@ -144,6 +146,8 @@ export class RivalEditor {
           set,
           baseStats: (this.mega() ?? this.species())?.baseStats,
           note: this.choosers.megaSummary(),
+          // The field is the Calcs tab's, already made: no format needed.
+          ...formeStats(this.calc, this.state, set, 'rival', '', this.choosers.megaSummary()),
           points: (evs) => this.update({ evs }),
           nature: (nature) => this.update({ nature }),
         },

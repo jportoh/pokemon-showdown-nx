@@ -7,8 +7,8 @@ import { Rgba, rgba, withAlpha } from '@core/gl/gl-renderer';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
 import { Box, UiContext, fitStyle, label } from '@core/gl/ui/retro-kit';
 import { menuFocus } from '@core/gl/ui/menu-kit';
-import { CalcMode, CalcState, freshField } from '@features/teambuilder/calc/calc-state';
-import { CalcBoosts, CalcField, CalcSide, CalcOutcome, CalcRun, DamageCalc, MoveCalc, percent } from '@features/teambuilder/calc/damage-calc';
+import { CalcMode, CalcState } from '@features/teambuilder/calc/calc-state';
+import { BattleForme, CalcBoosts, CalcField, CalcSide, CalcOutcome, CalcRun, DamageCalc, MoveCalc, percent } from '@features/teambuilder/calc/damage-calc';
 import { RivalSet, RivalSets, spreadText } from '@features/teambuilder/calc/rival-sets';
 import { PokemonSet } from '@features/teambuilder/models/team';
 import { FieldModal } from './field-modal';
@@ -20,6 +20,9 @@ import { CATEGORY_ICON_H, CATEGORY_ICON_W } from '@core/gl/ui/category-icons';
 export const RIVAL_ID = 'calc-rival';
 const EDIT_ID = 'calc-rival-edit';
 const MOVE_PREFIX = 'calc-move-';
+const FORME_PREFIX = 'calc-forme-';
+/** A variable move's variant chooser (◀ 4 hits ▶), after its pill in place of the tag. */
+const VARIANT_W = 128;
 /** The two Pokémon's panels with who attacks between them, the moves' card under them, and the detail box. */
 const PANEL_W = 516;
 const PANEL_H = 216;
@@ -90,6 +93,8 @@ export class CalcsView {
   readonly editor: RivalEditor;
   private readonly wraps = new WrapCache();
 
+  /** The team's format, for the forme chips (the field is made for it). */
+  private format = '';
   /** The last outcome and what it was worked out from (frames are many, changes few). */
   private memo: { set: PokemonSet; rival: RivalSet; mode: CalcMode; field: CalcField; run: CalcRun; done: boolean; stepped: number } | null = null;
 
@@ -126,6 +131,17 @@ export class CalcsView {
     return this.focus.focused === RIVAL_ID;
   }
 
+  /** Whether a variable move's row has the focus (left/right: its variant). */
+  get onVariableMove(): boolean {
+    const id = this.focus.focused ?? '';
+    return id.startsWith(MOVE_PREFIX) && !!this.memo?.run.outcome.moves[Number(id.slice(MOVE_PREFIX.length))]?.variant;
+  }
+
+  /** Whether a forme chip has the focus (A: the next forme). */
+  get onForme(): boolean {
+    return (this.focus.focused ?? '').startsWith(FORME_PREFIX);
+  }
+
   /** The rival's card. */
   focusFirst(): void {
     this.focus.focus(RIVAL_ID);
@@ -160,7 +176,7 @@ export class CalcsView {
     if (this.editor.isOpen) return this.editor.pressClear();
     if (this.picker.isOpen) return false;
     if (this.field.isOpen) {
-      this.state.field.set(freshField(format));
+      this.state.reset(format);
       return true;
     }
     this.state.fieldFor(format);
@@ -236,17 +252,18 @@ export class CalcsView {
     const rival = this.rival();
     const mode = this.state.mode();
     const outcome = rival ? this.outcome(model.set, rival, mode, field, ctx.now) : null;
+    this.format = model.format;
     this.drawYours(ctx, model.set, mode, field, outcome);
     this.drawCentre(ctx, mode, outcome);
     this.drawRival(ctx, rival, mode, field, outcome);
     this.drawMoves(ctx, rival, mode, outcome);
     this.drawDetail(ctx, rival, mode, outcome);
     if (this.field.isOpen) {
-      const shown = (set: PokemonSet) => {
-        const form = this.form(set);
-        return { name: set.name || form?.name || set.species, sprite: form?.sprite ?? '' };
+      const shown = (set: PokemonSet, side: 'yours' | 'rival') => {
+        const form = this.form(set, side, mode);
+        return { name: set.name || form.name, sprite: form.sprite };
       };
-      this.field.draw(ctx, { field, mode, yours: shown(model.set), rival: rival && shown(rival.set), outcome, change: (f) => this.state.update(f), close: () => this.closeField() });
+      this.field.draw(ctx, { field, mode, yours: shown(model.set, 'yours'), rival: rival && shown(rival.set, 'rival'), outcome, change: (f) => this.state.update(f), close: () => this.closeField() });
     }
     if (this.picker.isOpen) this.picker.draw(ctx, rival, (set) => this.pick(set), () => this.closePicker());
   }
@@ -289,13 +306,13 @@ export class CalcsView {
   // ---------------------------------------------------------------- face to face
 
   /** A panel's card, its inner edge marked when its Pokémon is the one attacking, and the sprite on it. */
-  private drawPanel(ctx: UiContext, box: Box, form: DexSpecies | DexMega | undefined, attacks: Rgba | null, focused: boolean): void {
+  private drawPanel(ctx: UiContext, box: Box, form: { sprite: string } | undefined, attacks: Rgba | null, focused: boolean): void {
     const p = ctx.palette;
     menuCard(ctx, box);
     if (focused) ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.select, radius: 18 });
     else ctx.renderer.rect(box.x + 1, box.y + 1, box.w - 2, box.h - 2, { fill: withAlpha(p.hero, 0.7), fillEnd: withAlpha(p.hero, 0), radius: 17 });
     if (attacks) ctx.renderer.rect(box.x === EDIT_X ? box.x + box.w - 10 : box.x + 5, box.y + 20, 5, box.h - 40, { fill: attacks, radius: 2.5 });
-    const sprite = form ? ctx.images.sprite(form.sprite, false, ImagePriority.Screen) : null;
+    const sprite = form?.sprite ? ctx.images.sprite(form.sprite, false, ImagePriority.Screen) : null;
     if (sprite) ctx.renderer.rect(box.x + 16, box.y + 8, 104, 104, { fill: WHITE, texture: sprite });
   }
 
@@ -309,10 +326,9 @@ export class CalcsView {
   }
 
   /** "[icon] Sitrus Berry · Careful · Intimidate" */
-  private drawCarried(ctx: UiContext, set: PokemonSet, x: number, cy: number, maxWidth: number, color: Rgba): void {
+  private drawCarried(ctx: UiContext, set: PokemonSet, ability: string, x: number, cy: number, maxWidth: number, color: Rgba): void {
     const item = set.item ? this.dex.item(set.item) : undefined;
     if (item) ctx.images.drawItem(item.id, x, cy - 12, 24);
-    const ability = this.dex.mega(set.species, set.item)?.ability ?? set.ability;
     const inset = item ? 30 : 0;
     label(ctx, [set.item || 'No item', set.nature, ability].filter(Boolean).join(' · '), x + inset, cy, { size: 17 }, color, { maxWidth: maxWidth - inset });
   }
@@ -321,12 +337,13 @@ export class CalcsView {
   private drawYours(ctx: UiContext, set: PokemonSet, mode: CalcMode, field: CalcField, outcome: CalcOutcome | null): void {
     const p = ctx.palette;
     const box = { x: EDIT_X, y: EDIT_BODY_Y, w: PANEL_W, h: PANEL_H };
-    const form = this.form(set);
+    const form = this.form(set, 'yours', mode);
     this.drawPanel(ctx, box, form, mode === 'attack' ? p.accent : null, false);
-    this.drawName(ctx, box, set.name || form?.name || set.species, form?.types ?? []);
+    this.drawName(ctx, box, set.name || form.name, form.types);
+    this.drawFormeChip(ctx, box, set, 'yours', form.forme);
     const left = box.x + TEXT_X;
     const width = box.x + box.w - 18 - left;
-    this.drawCarried(ctx, set, left, box.y + 66, width, p.ink);
+    this.drawCarried(ctx, set, form.ability, left, box.y + 66, width, p.ink);
     label(ctx, spreadText(set), left, box.y + 98, { size: 17 }, p.muted, { maxWidth: width });
     drawBattleState(ctx, box, field.yours, battleState(field, outcome, mode, 'yours'));
   }
@@ -359,14 +376,15 @@ export class CalcsView {
       accept: () => this.openPicker(),
       move: (direction) => (direction === 'left' || direction === 'right' ? (this.stepSet(direction === 'left' ? -1 : 1), true) : false),
     });
-    const form = rival ? this.form(rival.set) : undefined;
+    const form = rival ? this.form(rival.set, 'rival', mode) : undefined;
     this.drawPanel(ctx, box, form, mode === 'defend' ? p.danger : null, focused);
     if (focused) menuFocus(ctx, box, 18);
-    if (!rival) {
+    if (!rival || !form) {
       label(ctx, 'A: choose a rival', box.x + 24, box.y + box.h / 2, { size: 24, bold: true }, p.muted);
       return;
     }
-    this.drawName(ctx, box, rival.set.name || form?.name || rival.species, form?.types ?? []);
+    this.drawName(ctx, box, rival.set.name || form.name, form.types);
+    this.drawFormeChip(ctx, box, rival.set, 'rival', form.forme);
 
     // Its set's title (left/right), which one it is, and Edit (ROLE_KEYS.editRival) ending the line.
     const left = box.x + TEXT_X;
@@ -386,7 +404,7 @@ export class CalcsView {
 
     // What it carries; under it its points, and which of its sets it is.
     const right = box.x + box.w - 18;
-    this.drawCarried(ctx, rival.set, left, box.y + 91, right - left, p.ink);
+    this.drawCarried(ctx, rival.set, form.ability, left, box.y + 91, right - left, p.ink);
     const whichW = label(ctx, `Set ${index + 1} of ${sets.length}`, right, box.y + 117, { size: 16 }, p.muted, { align: 'right', fast: true });
     label(ctx, spreadText(rival.set), left, box.y + 117, { size: 16 }, p.muted, { maxWidth: right - whichW - 12 - left });
     drawBattleState(ctx, box, field.rival, battleState(field, outcome, mode, 'rival'));
@@ -437,12 +455,20 @@ export class CalcsView {
     moves.forEach((move, i) => {
       const box = { x: ROWS.x + PAD, y: ROWS.y + PAD + i * ROW_H, w: ROWS.w - PAD * 2, h: ROW_H };
       if (i) ctx.renderer.rect(box.x + 16, box.y, box.w - 32, 1, { fill: p.rim });
-      const focused = ctx.focus.control({ id: `${MOVE_PREFIX}${i}`, ...box, accept: () => undefined });
-      this.drawMove(ctx, box, move, focused);
+      const variant = move.variant;
+      const step = (by: 1 | -1) => variant && this.state.setVariant(move.move, (variant.index + by + variant.count) % variant.count);
+      const focused = ctx.focus.control({
+        id: `${MOVE_PREFIX}${i}`,
+        ...box,
+        accept: () => undefined,
+        // A variable move's left/right: its variant (the hits, ×2…).
+        move: (direction) => (variant && (direction === 'left' || direction === 'right') ? (step(direction === 'left' ? -1 : 1), true) : false),
+      });
+      this.drawMove(ctx, box, move, focused, step);
     });
   }
 
-  private drawMove(ctx: UiContext, box: Box, move: MoveCalc, focused: boolean): void {
+  private drawMove(ctx: UiContext, box: Box, move: MoveCalc, focused: boolean, step: (by: 1 | -1) => void): void {
     const p = ctx.palette;
     const { renderer } = ctx;
     if (focused) {
@@ -458,8 +484,13 @@ export class CalcsView {
     renderer.rect(iconX - 2, cy - CATEGORY_ICON_H / 2 - 2, CATEGORY_ICON_W + 4, CATEGORY_ICON_H + 4, { fill: WHITE, radius: 6 });
     categoryBadge(ctx, move.category, iconX, cy);
     let x = pill.x + pill.w + 14;
-    label(ctx, moveTag(move), x, cy, { size: 16 }, p.muted, { maxWidth: TAG_W - 8 });
-    x += TAG_W;
+    if (move.variant) {
+      this.drawVariant(ctx, { x, y: cy - 17, w: VARIANT_W - 14, h: 34 }, move, focused, step);
+      x += VARIANT_W;
+    } else {
+      label(ctx, moveTag(move), x, cy, { size: 16 }, p.muted, { maxWidth: TAG_W - 8 });
+      x += TAG_W;
+    }
 
     const koX = box.x + box.w - 10 - KO_W;
     const textRight = koX - 14;
@@ -489,6 +520,20 @@ export class CalcsView {
     const ink = ko.tier === 3 ? p.ink : ko.tier === 1 ? p.contrast : KO_DARK_INK;
     label(ctx, ko.title, koX + KO_W / 2, cy - 8, { size: 18, bold: true }, ink, { align: 'center' });
     label(ctx, ko.detail, koX + KO_W / 2, cy + 11, { size: 14 }, ink, { align: 'center', maxWidth: KO_W - 20 });
+  }
+
+  /** ◀ 4 hits ▶: a variable move's variant, changed with left/right on its row or a tap on an arrow. */
+  private drawVariant(ctx: UiContext, box: Box, move: MoveCalc, focused: boolean, step: (by: 1 | -1) => void): void {
+    const p = ctx.palette;
+    const cy = box.y + box.h / 2;
+    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.panel, stroke: focused ? p.accent : p.rim, border: focused ? 2 : 1, radius: box.h / 2 });
+    arrow(ctx, LEFT, box.x + 10, cy - 7, 2, p.accentText);
+    arrow(ctx, RIGHT, box.x + box.w - 18, cy - 7, 2, p.accentText);
+    label(ctx, move.variant?.label ?? '', box.x + box.w / 2, cy, { size: 17, bold: true }, p.ink, { align: 'center', maxWidth: box.w - 44, fast: true });
+    // For a finger: each half, the variant before or after.
+    const id = `${MOVE_PREFIX}${move.move}`;
+    ctx.focus.control({ id: `${id}-less`, x: box.x - 6, y: box.y - 4, w: box.w / 2 + 6, h: box.h + 8, skip: true, keepFocus: true, accept: () => step(-1) });
+    ctx.focus.control({ id: `${id}-more`, x: box.x + box.w / 2, y: box.y - 4, w: box.w / 2 + 6, h: box.h + 8, skip: true, keepFocus: true, accept: () => step(1) });
   }
 
   // ---------------------------------------------------------------- the detail box
@@ -546,8 +591,44 @@ export class CalcsView {
     this.focus.focus(RIVAL_ID);
   }
 
-  private form(set: PokemonSet): DexSpecies | DexMega | undefined {
-    return this.dex.mega(set.species, set.item) ?? this.dex.species(set.species);
+  /**
+   * A panel's Pokémon in the forme it battles in here (the one chosen on its chip, or its default for
+   * its role): its name, types, sprite and ability.
+   */
+  private form(set: PokemonSet, side: 'yours' | 'rival', mode: CalcMode): { name: string; types: readonly string[]; sprite: string; ability: string; forme: BattleForme | undefined } {
+    const attacks = (mode === 'attack') === (side === 'yours');
+    const forme = this.calc.forme(set, attacks ? 'attacker' : 'target', this.state.forme(side));
+    const species: DexSpecies | DexMega | undefined = (forme?.mega && this.dex.megaById(forme.name)) || this.dex.species(set.species);
+    return {
+      name: forme?.mega ? forme.name : (species?.name ?? set.species),
+      types: forme?.types ?? species?.types ?? [],
+      sprite: species?.sprite ?? '',
+      ability: forme?.ability ?? set.ability,
+      forme,
+    };
+  }
+
+  /**
+   * ◀ Mega Y ▶ under the sprite, for a Pokémon with more than one forme: A or a tap goes to its next
+   * one (a tap on an arrow, the one before or after).
+   */
+  private drawFormeChip(ctx: UiContext, panel: Box, set: PokemonSet, side: 'yours' | 'rival', forme: BattleForme | undefined): void {
+    const formes = this.calc.formes(set);
+    if (!forme || formes.length < 2) return;
+    const p = ctx.palette;
+    const index = formes.findIndex((f) => f.name === forme.name);
+    const step = (by: 1 | -1) => this.state.setForme(side, this.format, formes[(index + by + formes.length) % formes.length].name);
+    const box = { x: panel.x + 12, y: panel.y + 104, w: 112, h: 25 };
+    const id = `${FORME_PREFIX}${side}`;
+    const focused = ctx.focus.control({ id, ...box, accept: () => step(1) });
+    ctx.focus.control({ id: `${id}-less`, x: box.x - 4, y: box.y - 4, w: 28, h: box.h + 8, skip: true, keepFocus: true, accept: () => step(-1) });
+    ctx.focus.control({ id: `${id}-more`, x: box.x + box.w - 24, y: box.y - 4, w: 28, h: box.h + 8, skip: true, keepFocus: true, accept: () => step(1) });
+    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.panel, stroke: focused ? p.accent : p.rim, border: focused ? 2 : 1, radius: box.h / 2 });
+    if (focused) menuFocus(ctx, box, box.h / 2);
+    const cy = box.y + box.h / 2;
+    arrow(ctx, LEFT, box.x + 8, cy - 6, 2, p.accentText);
+    arrow(ctx, RIGHT, box.x + box.w - 15, cy - 6, 2, p.accentText);
+    label(ctx, forme.label, box.x + box.w / 2, cy, { size: 15, bold: true }, p.ink, { align: 'center', maxWidth: box.w - 34, fast: true });
   }
 }
 

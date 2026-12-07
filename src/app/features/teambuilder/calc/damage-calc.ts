@@ -2,7 +2,7 @@ import { Service, inject } from '@angular/core';
 import { Field, Generations, Move, Pokemon, Result, Side, calculate, toID } from '@smogon/calc';
 import type { Generation, ID } from '@smogon/calc/dist/data/interface';
 import { getFinalSpeed } from '@smogon/calc/dist/mechanics/util';
-import { ChampionsDex } from '@core/dex/champions-dex';
+import { ChampionsDex, DexSpecies, StatTable } from '@core/dex/champions-dex';
 import { PokemonSet } from '@features/teambuilder/models/team';
 import { KoChance, berryKoChance } from './berry-ko';
 import { toId } from '@shared/utils/to-id';
@@ -60,6 +60,11 @@ export interface CalcSide {
   boosts: CalcBoosts;
   /** Percent of its HP left, 1 to 100. */
   hp: number;
+  /**
+   * The forme chosen for its Pokémon (DamageCalc.formes: "Charizard-Mega-Y", "Aegislash-Blade"); unset,
+   * or not one of its Pokémon's, the one it battles as by default (DamageCalc.defaultForme).
+   */
+  forme?: string;
 }
 
 export interface CalcField {
@@ -71,6 +76,30 @@ export interface CalcField {
   trickRoom: boolean;
   yours: CalcSide;
   rival: CalcSide;
+  /** The variant chosen for each variable move (moveVariants), by move ID: its index; unset, its default. */
+  variants: Readonly<Record<string, number>>;
+}
+
+/** One way a variable move can hit: "4 hits", "×2". */
+export interface MoveVariant {
+  label: string;
+  /** A short note for the detail box ("Stomping Tantrum's last move failed: 150 BP"). */
+  note: string;
+  hits?: number;
+  basePower?: number;
+}
+
+/** A forme a Pokémon can battle in (its base one, a Mega, Aegislash's Blade…). */
+export interface BattleForme {
+  /** The species' name for it ("Charizard-Mega-Y", "Aegislash-Blade"). */
+  name: string;
+  /** Short, beside the Pokémon's name: "Base", "Mega Y", "Blade". */
+  label: string;
+  baseStats: StatTable;
+  types: readonly string[];
+  /** Its own ability (a Mega's); null: the set's. */
+  ability: string | null;
+  mega: boolean;
 }
 
 /** What a move does to the target. */
@@ -104,6 +133,8 @@ export interface MoveCalc {
   spread: boolean;
   /** It always lands a critical hit (Flower Trick, Frost Breath…), whatever the field says. */
   alwaysCrit: boolean;
+  /** For a variable move (moveVariants): the variant used, its index and how many there are. */
+  variant: { label: string; index: number; count: number } | null;
 }
 
 export interface MoveDetail {
@@ -169,6 +200,8 @@ const SPREAD_TARGETS = new Set(['allAdjacentFoes', 'allAdjacent']);
 @Service()
 export class DamageCalc {
   private readonly dex = inject(ChampionsDex);
+  /** Each species' formes, worked out once (the tabs ask every frame). */
+  private readonly formesById = new Map<string, readonly BattleForme[]>();
 
   /** Each of the attacker's moves against the target, on `field`; `attackerSide` is whose side attacks. */
   calculate(attacker: PokemonSet, target: PokemonSet, attackerSide: 'yours' | 'rival', field: CalcField): CalcOutcome {
@@ -218,24 +251,73 @@ export class DamageCalc {
     };
     const step = (): boolean => {
       if (next >= moves.length) return false;
-      moves[next] = this.move(attacker.moves[next], attackerMon, targetMon, calcField, field.crit);
+      moves[next] = this.move(attacker.moves[next], attackerMon, targetMon, calcField, field.crit, field.variants);
       next++;
       return next < moves.length;
     };
     return { outcome, step };
   }
 
-  /** The species a set battles as, for a Pokémon on the field (its Mega, Aegislash's forme). */
-  battleSpecies(set: PokemonSet, role: 'attacker' | 'target'): string {
-    const mega = this.dex.mega(set.species, set.item);
-    const name = mega?.name ?? set.species;
-    if (toId(name) === 'aegislash') return role === 'attacker' ? 'Aegislash-Blade' : 'Aegislash-Shield';
+  /** The species a set battles as, for a Pokémon on the field: `chosen` if it's one of its formes, else its default one. */
+  battleSpecies(set: PokemonSet, role: 'attacker' | 'target', chosen?: string): string {
+    const name = this.forme(set, role, chosen)?.name ?? set.species;
     return GEN.species.get(toID(name))?.name ?? name;
   }
 
-  private pokemon(set: PokemonSet, role: 'attacker' | 'target', side: CalcSide): Pokemon {
+  /**
+   * The formes a set's Pokémon can battle in, its base one first: its Megas (whatever it holds),
+   * Aegislash's Shield and Blade, Palafin's Zero and Hero. Empty when it has only one.
+   */
+  formes(set: PokemonSet): readonly BattleForme[] {
+    const species = this.dex.species(set.species);
+    if (!species) return [];
+    let formes = this.formesById.get(species.id);
+    if (!formes) {
+      formes = this.formesOf(species);
+      this.formesById.set(species.id, formes);
+    }
+    return formes;
+  }
+
+  private formesOf(species: DexSpecies): readonly BattleForme[] {
+    const special = SWITCHING_FORMES[species.id];
+    if (special) {
+      return special.flatMap(([name, label]) => {
+        const data = GEN.species.get(toID(name));
+        return data ? [{ name: data.name, label, baseStats: { ...data.baseStats }, types: data.types, ability: null, mega: false }] : [];
+      });
+    }
+    const megas = this.dex.allMegas.filter((mega) => mega.base === species.id);
+    if (!megas.length) return [];
+    return [
+      { name: species.name, label: 'Base', baseStats: species.baseStats, types: species.types, ability: null, mega: false },
+      ...megas.map((mega) => ({ name: mega.name, label: megaLabel(mega.name), baseStats: mega.baseStats, types: mega.types, ability: mega.ability, mega: true })),
+    ];
+  }
+
+  /**
+   * The forme a set battles in unless another is chosen: its Mega when it holds its stone, Palafin's
+   * Hero (after its first switch); Aegislash in its Blade attacking and its Shield taking hits, or its
+   * Shield with no role (the Stats tab). Undefined for a Pokémon of one forme.
+   */
+  defaultForme(set: PokemonSet, role: 'attacker' | 'target' | null): BattleForme | undefined {
+    const formes = this.formes(set);
+    if (!formes.length) return undefined;
+    const id = toId(set.species);
+    if (id === 'aegislash') return formes[role === 'attacker' ? 1 : 0];
+    if (id === 'palafin') return formes[role ? 1 : 0];
     const mega = this.dex.mega(set.species, set.item);
-    const ability = mega?.ability ?? set.ability;
+    return formes.find((forme) => forme.name === mega?.name) ?? formes[0];
+  }
+
+  /** `chosen` when it's one of the set's formes, else its default one. */
+  forme(set: PokemonSet, role: 'attacker' | 'target' | null, chosen?: string): BattleForme | undefined {
+    return this.formes(set).find((forme) => forme.name === chosen) ?? this.defaultForme(set, role);
+  }
+
+  private pokemon(set: PokemonSet, role: 'attacker' | 'target', side: CalcSide): Pokemon {
+    const forme = this.forme(set, role, side.forme);
+    const ability = forme ? (forme.ability ?? set.ability) : set.ability;
     const options = {
       level: LEVEL,
       nature: set.nature || 'Serious',
@@ -244,7 +326,7 @@ export class DamageCalc {
       evs: set.evs,
       boosts: { ...side.boosts },
     };
-    const name = this.battleSpecies(set, role);
+    const name = this.battleSpecies(set, role, side.forme);
     const pokemon = new Pokemon(GEN, name, options);
     if (side.hp >= 100) return pokemon;
     return new Pokemon(GEN, name, { ...options, curHP: Math.max(1, Math.floor((pokemon.maxHP() * side.hp) / 100)) });
@@ -283,13 +365,18 @@ export class DamageCalc {
       priority: dexMove?.priority ?? 0,
       spread: false,
       alwaysCrit: false,
+      variant: null,
     };
   }
 
-  private move(name: string, attacker: Pokemon, target: Pokemon, field: Field, crit: boolean): MoveCalc {
+  private move(name: string, attacker: Pokemon, target: Pokemon, field: Field, crit: boolean, chosen: Readonly<Record<string, number>>): MoveCalc {
     const base = this.base(name);
     if (!GEN.moves.get(toID(name))) return base;
-    const move = new Move(GEN, name, { isCrit: crit });
+    const variants = moveVariants(name, attacker);
+    const index = variants.length ? variantIndex(name, variants, chosen[toId(name)], attacker) : -1;
+    const variant = variants[index];
+    const move = new Move(GEN, name, variantOptions(crit, variant));
+    if (variant) base.variant = { label: variant.label, index, count: variants.length };
     if (toId(name) === 'grassyglide' && field.hasTerrain('Grassy')) base.priority = 1;
     base.spread = field.gameType === 'Doubles' && SPREAD_TARGETS.has(move.target);
     // The library makes these critical hits by itself.
@@ -312,12 +399,12 @@ export class DamageCalc {
       hits: ko.n,
       chance: ko.chance ?? 0,
       koText: ko.text,
-      detail: once(() => ({ desc: describe(result, ko.text), notes: this.notes(move, attacker, target, field, crit) })),
+      detail: once(() => ({ desc: describe(result, ko.text), notes: [...(variant?.note ? [variant.note] : []), ...this.notes(move, attacker, target, field, crit, variant)] })),
     };
   }
 
   /** What else the player should know about the hit. */
-  private notes(move: Move, attacker: Pokemon, target: Pokemon, field: Field, crit: boolean): string[] {
+  private notes(move: Move, attacker: Pokemon, target: Pokemon, field: Field, crit: boolean, variant: MoveVariant | undefined): string[] {
     const notes: string[] = [];
     if (field.gameType === 'Doubles' && SPREAD_TARGETS.has(move.target)) notes.push('Spread move: ×0.75 in Doubles');
     if (toId(move.name) === 'grassyglide' && field.hasTerrain('Grassy')) notes.push('+1 priority on Grassy Terrain');
@@ -327,7 +414,7 @@ export class DamageCalc {
     if (move.category === 'Physical' && toId(target.ability ?? '') === 'intimidate' && attacker.boosts.atk === 0 && !UNINTIMIDATED.has(toId(attacker.ability ?? ''))) {
       const lowered = attacker.clone();
       lowered.boosts.atk = -1;
-      const again = new Move(GEN, move.name, { isCrit: crit });
+      const again = new Move(GEN, move.name, variantOptions(crit, variant));
       const result = calculate(GEN, lowered, target, again, field);
       const [min, max] = result.range();
       const hp = target.maxHP();
@@ -389,4 +476,101 @@ function describe(result: Result, ko: string): string {
 /** 78.7, 94, 100 */
 export function percent(value: number): string {
   return String(Math.round(value * 10) / 10);
+}
+
+/** Aegislash and Palafin: the formes they switch between in battle, with their short names. */
+const SWITCHING_FORMES: Readonly<Record<string, readonly (readonly [string, string])[]>> = {
+  aegislash: [
+    ['Aegislash-Shield', 'Shield'],
+    ['Aegislash-Blade', 'Blade'],
+  ],
+  palafin: [
+    ['Palafin', 'Zero'],
+    ['Palafin-Hero', 'Hero'],
+  ],
+};
+
+/** "Charizard-Mega-Y" → "Mega Y", "Garchomp-Mega" → "Mega". */
+function megaLabel(name: string): string {
+  const match = /Mega(?:-([A-Z]))?$/.exec(name);
+  return match ? (match[1] ? `Mega ${match[1]}` : 'Mega') : name;
+}
+
+/** Moves whose power doubles when something happened first: what happened, said in the detail box. */
+const DOUBLED: Readonly<Record<string, string>> = {
+  stompingtantrum: 'its last move failed',
+  temperflare: 'its last move failed',
+  round: 'its partner used Round first',
+};
+
+/** Power that grows with each ally fainted (Last Respects) or each hit taken (Rage Fist): the most counted. */
+const COUNTED: Readonly<Record<string, { most: number; what: string }>> = {
+  lastrespects: { most: 3, what: 'fainted' },
+  ragefist: { most: 6, what: 'hits taken' },
+};
+
+/**
+ * The ways a variable move can hit, for the Calcs tab to choose from: a multi-hit move's number of
+ * hits, Beat Up's party members, a doubled move's ×1 and ×2, Last Respects' and Rage Fist's counts.
+ * Empty for any other move.
+ */
+export function moveVariants(name: string, attacker?: Pokemon): readonly MoveVariant[] {
+  const id = toId(name);
+  const data = GEN.moves.get(toID(name));
+  if (!data) return [];
+  const doubled = DOUBLED[id];
+  if (doubled) {
+    return [
+      { label: '×1', note: '', basePower: data.basePower },
+      { label: '×2', note: `${data.name}: ${data.basePower * 2} BP (${doubled})`, basePower: data.basePower * 2 },
+    ];
+  }
+  const counted = COUNTED[id];
+  if (counted) {
+    return Array.from({ length: counted.most + 1 }, (_, n) => ({
+      label: `×${n + 1}`,
+      note: n ? `${data.name}: ${data.basePower * (n + 1)} BP (${n} ${counted.what})` : '',
+      basePower: data.basePower * (n + 1),
+    }));
+  }
+  if (id === 'beatup') {
+    // Each hit is a party member's (5 + its base Attack / 10): the attacker's own stands in for all.
+    const power = 5 + Math.floor((attacker?.species.baseStats.atk ?? 100) / 10);
+    return Array.from({ length: 4 }, (_, n) => ({
+      label: `${n + 1} hit${n ? 's' : ''}`,
+      note: `Beat Up: one hit per party member able to fight, each counted at ${power} BP (the attacker's)`,
+      hits: n + 1,
+      basePower: power,
+    }));
+  }
+  const multihit = data.multihit;
+  if (Array.isArray(multihit)) {
+    const [least, most] = multihit as [number, number];
+    return Array.from({ length: most - least + 1 }, (_, n) => ({ label: `${least + n} hits`, note: '', hits: least + n }));
+  }
+  if (typeof multihit === 'number' && multihit > 2 && data.multiaccuracy) {
+    // Triple Axel, Population Bomb: each hit can miss and end it.
+    return Array.from({ length: multihit }, (_, n) => ({ label: `${n + 1} hit${n ? 's' : ''}`, note: '', hits: n + 1 }));
+  }
+  return [];
+}
+
+/** The variant chosen, or the default one: as many hits as the library counts (Skill Link's five), else the last for Beat Up, the first for the rest. */
+function variantIndex(name: string, variants: readonly MoveVariant[], chosen: number | undefined, attacker: Pokemon): number {
+  if (chosen !== undefined && chosen >= 0 && chosen < variants.length) return chosen;
+  const id = toId(name);
+  if (id === 'beatup') return variants.length - 1;
+  if (variants[0].hits !== undefined) {
+    const hits = new Move(GEN, name, { ability: attacker.ability, item: attacker.item }).hits;
+    const index = variants.findIndex((variant) => variant.hits === hits);
+    return index >= 0 ? index : variants.length - 1;
+  }
+  return 0;
+}
+
+/** The library's options for a move: the critical hit, and the variant's hits and power (Beat Up's: as many hits of that power). */
+function variantOptions(crit: boolean, variant: MoveVariant | undefined): ConstructorParameters<typeof Move>[2] {
+  if (!variant) return { isCrit: crit };
+  const overrides = variant.basePower === undefined ? undefined : { basePower: variant.basePower, ...(variant.hits && variant.basePower ? { multihit: variant.hits } : {}) };
+  return { isCrit: crit, hits: variant.hits, overrides };
 }

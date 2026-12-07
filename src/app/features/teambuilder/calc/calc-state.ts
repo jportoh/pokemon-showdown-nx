@@ -12,7 +12,7 @@ export function freshSide(): CalcSide {
 
 /** Doubles for VGC, Singles for Battle Stadium Singles. */
 export function freshField(format: string): CalcField {
-  return { doubles: format.includes('vgc'), weather: 'auto', terrain: 'auto', crit: false, trickRoom: false, yours: freshSide(), rival: freshSide() };
+  return { doubles: format.includes('vgc'), weather: 'auto', terrain: 'auto', crit: false, trickRoom: false, yours: freshSide(), rival: freshSide(), variants: {} };
 }
 
 /**
@@ -43,6 +43,28 @@ export class CalcState {
   setCustom(set: RivalSet): void {
     this.customs.update((customs) => ({ ...customs, [toId(set.species)]: set }));
     this.rival.set(set);
+  }
+
+  /** The field as it starts, keeping the formes and the moves' variants chosen (they're the Pokémon's, not the field's). */
+  reset(format: string): void {
+    const field = this.field();
+    const fresh = freshField(format);
+    this.field.set(field ? { ...fresh, yours: { ...fresh.yours, forme: field.yours.forme }, rival: { ...fresh.rival, forme: field.rival.forme }, variants: field.variants } : fresh);
+  }
+
+  /** The forme chosen for your Pokémon or the rival (CalcSide.forme). */
+  forme(side: 'yours' | 'rival'): string | undefined {
+    return this.field()?.[side].forme;
+  }
+
+  setForme(side: 'yours' | 'rival', format: string, forme: string): void {
+    this.fieldFor(format);
+    this.update((field) => ({ ...field, [side]: { ...field[side], forme } }));
+  }
+
+  /** A variable move's variant (moveVariants), by its index. */
+  setVariant(move: string, index: number): void {
+    this.update((field) => ({ ...field, variants: { ...field.variants, [toId(move)]: index } }));
   }
 
   update(change: (field: CalcField) => CalcField): void {

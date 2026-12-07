@@ -205,6 +205,89 @@ describe('DamageCalc', () => {
     expect(failures).toEqual([]);
   });
 
+  describe("Reg M-D's attacking abilities count (bug L120: the library's Champions mechanics lacked them)", () => {
+    const incineroar = set('Incineroar', []);
+
+    it("Transistor powers Regieleki's Electric moves by 1.3", () => {
+      const withIt = moveOf(set('Regieleki', ['Thunderbolt'], { ability: 'Transistor' }), incineroar, 'Thunderbolt');
+      const without = moveOf(set('Regieleki', ['Thunderbolt'], { ability: 'Levitate' }), incineroar, 'Thunderbolt');
+      expect(withIt.max / without.max).toBeCloseTo(1.3, 1);
+      expect(withIt.detail().desc).toContain('Transistor');
+    });
+
+    it("Dragon's Maw powers Regidrago's Dragon moves by 1.5", () => {
+      const withIt = moveOf(set('Regidrago', ['Dragon Energy'], { ability: "Dragon's Maw" }), incineroar, 'Dragon Energy');
+      const without = moveOf(set('Regidrago', ['Dragon Energy'], { ability: 'Levitate' }), incineroar, 'Dragon Energy');
+      expect(withIt.max / without.max).toBeCloseTo(1.5, 1);
+      expect(withIt.detail().desc).toContain("Dragon's Maw");
+    });
+  });
+
+  describe('variable moves can be set (L121)', () => {
+    const incineroar = set('Incineroar', []);
+    const on = (variants: Record<string, number>) => field(VGC, (f) => (f.variants = variants));
+
+    it('a multi-hit move counts the hits chosen, three by default', () => {
+      const breloom = set('Breloom', ['Bullet Seed'], { ability: 'Technician' });
+      const three = moveOf(breloom, incineroar, 'Bullet Seed');
+      const five = moveOf(breloom, incineroar, 'Bullet Seed', on({ bulletseed: 3 }));
+      expect(three.variant).toEqual({ label: '3 hits', index: 1, count: 4 });
+      expect(five.variant?.label).toBe('5 hits');
+      expect(five.max / three.max).toBeCloseTo(5 / 3, 1);
+    });
+
+    it('Skill Link starts on five hits', () => {
+      const cloyster = set('Cloyster', ['Icicle Spear'], { ability: 'Skill Link' });
+      expect(moveOf(cloyster, incineroar, 'Icicle Spear').variant?.label).toBe('5 hits');
+    });
+
+    it('Stomping Tantrum doubles, Last Respects grows with the fainted', () => {
+      const garchomp = set('Garchomp', ['Stomping Tantrum']);
+      const once = moveOf(garchomp, incineroar, 'Stomping Tantrum');
+      const twice = moveOf(garchomp, incineroar, 'Stomping Tantrum', on({ stompingtantrum: 1 }));
+      expect(twice.max / once.max).toBeCloseTo(2, 1);
+      expect(twice.detail().notes[0]).toContain('150 BP');
+      const houndstone = set('Houndstone', ['Last Respects']);
+      const none = moveOf(houndstone, incineroar, 'Last Respects');
+      const three = moveOf(houndstone, incineroar, 'Last Respects', on({ lastrespects: 3 }));
+      expect(three.variant?.label).toBe('×4');
+      expect(three.max / none.max).toBeCloseTo(4, 0);
+    });
+
+    it('Beat Up hits once per party member, four by default', () => {
+      const beat = moveOf(set('Kingambit', ['Beat Up']), incineroar, 'Beat Up');
+      expect(beat.variant?.label).toBe('4 hits');
+      expect(beat.max).toBeGreaterThan(0);
+    });
+
+    it('other moves have no variants', () => {
+      expect(moveOf(set('Garchomp', ['Earthquake']), incineroar, 'Earthquake').variant).toBeNull();
+    });
+  });
+
+  describe('formes can be chosen (L122)', () => {
+    it('lists a Mega species’ base forme and its Megas', () => {
+      expect(calc.formes(set('Charizard', [])).map((f) => f.label)).toEqual(['Base', 'Mega X', 'Mega Y']);
+      expect(calc.formes(set('Incineroar', []))).toEqual([]);
+    });
+
+    it('battles in the forme chosen, whatever it holds', () => {
+      const zard = set('Charizard', ['Heat Wave'], { item: 'Charizardite X' });
+      const sun = calc.calculate(zard, set('Incineroar', []), 'yours', field(VGC, (f) => (f.yours.forme = 'Charizard-Mega-Y')));
+      expect(sun.weather?.source).toContain('Drought');
+      expect(calc.battleSpecies(zard, 'attacker', 'Charizard')).toBe('Charizard');
+      expect(calc.battleSpecies(zard, 'attacker', 'Garchomp-Mega')).toBe('Charizard-Mega-X');
+    });
+
+    it('Aegislash and Palafin switch between their formes', () => {
+      const aegislash = set('Aegislash', []);
+      expect(calc.formes(aegislash).map((f) => f.label)).toEqual(['Shield', 'Blade']);
+      expect(calc.battleSpecies(aegislash, 'target', 'Aegislash-Blade')).toBe('Aegislash-Blade');
+      expect(calc.defaultForme(set('Palafin', []), 'attacker')?.name).toBe('Palafin-Hero');
+      expect(calc.defaultForme(set('Palafin', []), null)?.name).toBe('Palafin');
+    });
+  });
+
   it('every common set takes a hit without failing', () => {
     const attacker = set('Garchomp', ['Earthquake', 'Dragon Claw'], {
       nature: 'Jolly',
