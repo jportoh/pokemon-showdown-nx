@@ -60,7 +60,7 @@ Champions rules worth knowing:
 
 | File | Role |
 | --- | --- |
-| `damage-calc.ts` | Wraps [`@smogon/calc`](https://github.com/smogon/damage-calc) with Champions mechanics: a Mega Stone holder battles as its Mega, Aegislash's formes, immune moves, weather and terrain set by abilities |
+| `damage-calc.ts` | Wraps [`@smogon/calc`](https://github.com/smogon/damage-calc) with Champions mechanics: each Pokémon's battle formes (its Megas, Aegislash's Shield and Blade, Palafin's Hero), chosen on the Stats and Calcs tabs or by default (the Mega its stone makes); variable moves' variants (hits, ×2, Last Respects' fainted); immune moves; weather and terrain set by abilities. The library's Champions mechanics lacked Transistor and Dragon's Maw: `patches/@smogon+calc+0.12.0.patch` adds them (patch-package, run on `npm install`); drop it once a release has them |
 | `berry-ko.ts` | The KO chance on a target holding a Sitrus (or Oran) Berry, which `@smogon/calc` doesn't count |
 | `rival-sets.ts` | The sets a rival can have: your edited one, common sets (`calc-sets.json`), your own teams' Pokémon, generic spreads |
 | `calc-state.ts` | The rival, its edited set per species, the direction and the field, kept while the teambuilder is open |

@@ -15,7 +15,8 @@ import { Gender, HeroView, SPECIES_ID } from './hero-view';
 import { MOVE_FIELDS, SetChoosers } from './set-choosers';
 import { DetailsField, SetRowsView, cardId } from './set-rows-view';
 import { SpriteStage } from './sprite-stage';
-import { StatsView } from './stats-view';
+import { StatsView, formeStats } from './stats-view';
+import { DamageCalc } from '@features/teambuilder/calc/damage-calc';
 import { CalcsView } from './calcs-view';
 import { BESIDE_COMPACT_X, EDIT_BODY_BOTTOM, EDIT_BODY_Y, EDIT_RIGHT, LegendEntry, TOP, WHITE, controlsLegend, keyPill, keyPillButton, keyPillWidth, shortcutButton, tabStrip } from './tb-draw';
 
@@ -42,6 +43,7 @@ const FIELD_NAMES: Record<DetailsField, string> = { species: 'Species', item: 'I
 export class SetEditorView {
   private readonly store = inject(TeamStore);
   private readonly calcState = inject(CalcState);
+  private readonly calc = inject(DamageCalc);
   private readonly dex = inject(ChampionsDex);
   private readonly chooser: ChooserView;
   private readonly hero: HeroView;
@@ -257,6 +259,7 @@ export class SetEditorView {
         set: pokemon,
         baseStats: (this.mega() ?? this.species())?.baseStats,
         note: this.choosers.megaSummary(),
+        ...formeStats(this.calc, this.calcState, pokemon, 'yours', this.team()?.format ?? '', this.choosers.megaSummary()),
         points: (evs) => this.update({ evs }),
         nature: (nature) => this.update({ nature }),
       });
@@ -453,6 +456,8 @@ export class SetEditorView {
     }
     const entries: LegendEntry[] = [];
     if (this.calcs.onRival) entries.push({ keys: ['A'], text: 'Change rival' }, { keys: ['◀▶'], text: 'Its sets' });
+    if (this.calcs.onVariableMove) entries.push({ keys: ['◀▶'], text: 'How it hits' });
+    if (this.calcs.onForme) entries.push({ keys: ['A'], text: 'Forme' });
     entries.push({ keys: [ROLE_KEYS.editRival.label], text: 'Edit rival' });
     entries.push({ keys: [ROLE_KEYS.calcsField.label], text: 'Field' });
     if ((this.team()?.sets.length ?? 0) > 1) entries.push({ keys: ['ZL', 'ZR'], text: 'Pokémon' });

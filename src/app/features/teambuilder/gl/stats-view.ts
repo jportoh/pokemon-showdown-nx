@@ -5,6 +5,8 @@ import { Box, UiContext, fitStyle, label } from '@core/gl/ui/retro-kit';
 import { drawKeyButton, menuFocus, menuModal } from '@core/gl/ui/menu-kit';
 import { MAX_STAT_POINTS, MAX_TOTAL_STAT_POINTS, NATURES, STAT_IDS, STAT_NAMES, calcStat, totalStatPoints } from '@features/teambuilder/data/game-rules';
 import { PokemonSet, StatId, StatSpread } from '@features/teambuilder/models/team';
+import { CalcState } from '@features/teambuilder/calc/calc-state';
+import { DamageCalc } from '@features/teambuilder/calc/damage-calc';
 import { DOWN, LEFT, RIGHT, UP, arrow, menuCard } from './tb-draw';
 
 const FULL_NAMES: Record<StatId, string> = { hp: 'HP', atk: 'Attack', def: 'Defense', spa: 'Sp. Atk', spd: 'Sp. Def', spe: 'Speed' };
@@ -27,6 +29,13 @@ const PAD = 5;
 const NATURE_W = 450;
 const NATURE_ID = 'stat-nature';
 const CELL_PREFIX = 'nature-';
+const FORME_ID = 'stat-forme';
+const FORME_W = 120;
+/** What a Pokémon that changes forme in battle does, beside its forme chip. */
+const SWITCHING_NOTES: Readonly<Record<string, string>> = {
+  aegislash: "Stance Change: Blade to attack, Shield with King's Shield",
+  palafin: 'Zero to Hero: Hero once it switches out',
+};
 
 function rowId(stat: StatId): string {
   return `stat-${stat}`;
@@ -43,6 +52,8 @@ export interface StatsModel {
   baseStats: StatTable | undefined;
   /** A line about the form it battles as ("Mega Evolves into…"), or ''. */
   note: string;
+  /** For a Pokémon of more than one forme: their short names, the one shown, and showing another. */
+  formes?: { labels: readonly string[]; index: number; show: (index: number) => void };
   points: (spread: StatSpread) => void;
   nature: (name: string) => void;
 }
@@ -183,11 +194,12 @@ export class StatsView {
     label(ctx, String(points), box.x + box.w - 20 - maxW, cy, { size: 27, bold: true }, p.ink, { align: 'right', fast: true });
   }
 
-  /** The points spent of the 66, as a number and a bar, and the line about the Mega under them. */
+  /** The points spent of the 66, as a number and a bar, and under them its forme chip and the line about its forme. */
   private drawPointsTotal(ctx: UiContext, box: Box, used: number): void {
     const p = ctx.palette;
     const note = this.model?.note;
-    const cy = box.y + (note ? 24 : box.h / 2);
+    const formes = this.model?.formes;
+    const cy = box.y + (note || formes ? 24 : box.h / 2);
     let x = box.x + 23;
     x += label(ctx, 'Stat points', x, cy, { size: 20 }, p.muted) + 14;
     x += label(ctx, String(used), x, cy, { size: 27, bold: true }, p.ink, { fast: true });
@@ -196,7 +208,26 @@ export class StatsView {
     const barW = Math.min(180, end - x);
     ctx.renderer.rect(x, cy - 6, barW, 12, { fill: p.segmentFree, radius: 6 });
     if (used) ctx.renderer.rect(x, cy - 6, Math.max(12, (barW * Math.min(used, MAX_TOTAL_STAT_POINTS)) / MAX_TOTAL_STAT_POINTS), 12, { fill: p.accent, radius: 6 });
-    if (note) label(ctx, note, box.x + 23, box.y + 49, fitStyle(ctx.text, note, { size: 16 }, end - box.x - 23, 14), p.muted, { maxWidth: end - box.x - 23 });
+    // The chip ends the line, over the rows: up from them reaches it, right from it the nature.
+    const noteEnd = formes ? end - FORME_W - 12 : end;
+    if (formes) this.drawFormeChip(ctx, { x: end - FORME_W, y: box.y + 36, w: FORME_W, h: 27 }, formes);
+    if (note) label(ctx, note, box.x + 23, box.y + 49, fitStyle(ctx.text, note, { size: 16 }, noteEnd - box.x - 23, 13), p.muted, { maxWidth: noteEnd - box.x - 23 });
+  }
+
+  /** ◀ Mega Y ▶: the forme whose stats are shown; A or a tap shows the next (a tap on an arrow, the one before or after). */
+  private drawFormeChip(ctx: UiContext, box: Box, formes: NonNullable<StatsModel['formes']>): void {
+    const p = ctx.palette;
+    const count = formes.labels.length;
+    const step = (by: 1 | -1) => formes.show((formes.index + by + count) % count);
+    const focused = ctx.focus.control({ id: FORME_ID, ...box, accept: () => step(1) });
+    ctx.focus.control({ id: `${FORME_ID}-less`, x: box.x - 4, y: box.y - 4, w: 28, h: box.h + 8, skip: true, keepFocus: true, accept: () => step(-1) });
+    ctx.focus.control({ id: `${FORME_ID}-more`, x: box.x + box.w - 24, y: box.y - 4, w: 28, h: box.h + 8, skip: true, keepFocus: true, accept: () => step(1) });
+    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.panel, stroke: focused ? p.accent : p.rim, border: focused ? 2 : 1, radius: box.h / 2 });
+    if (focused) menuFocus(ctx, box, box.h / 2);
+    const cy = box.y + box.h / 2;
+    arrow(ctx, LEFT, box.x + 8, cy - 6, 2, p.accentText);
+    arrow(ctx, RIGHT, box.x + box.w - 15, cy - 6, 2, p.accentText);
+    label(ctx, formes.labels[formes.index] ?? '', box.x + box.w / 2, cy, { size: 15, bold: true }, p.ink, { align: 'center', maxWidth: box.w - 34, fast: true });
   }
 
   /** The 32 points as segments: spent, still reachable (on the focused row), or out of reach. */
@@ -354,4 +385,32 @@ export class StatsView {
 function pointsOf(spread: StatSpread, stat: StatId): number {
   const value = spread[stat];
   return Number.isFinite(value) ? (value as number) : 0;
+}
+
+/**
+ * The Stats tab's model for a Pokémon of more than one forme (Mega, Aegislash's Blade and Shield…):
+ * the forme shown (the one chosen on its chip, shared with the Calcs tab's `side`, or the one it
+ * battles in by default), its stats and a line about it. Null for a Pokémon of one forme.
+ */
+export function formeStats(
+  calc: DamageCalc,
+  state: CalcState,
+  set: PokemonSet,
+  side: 'yours' | 'rival',
+  format: string,
+  megaNote: string,
+): Pick<StatsModel, 'baseStats' | 'note' | 'formes'> | null {
+  const formes = calc.formes(set);
+  const shown = calc.forme(set, null, state.forme(side));
+  if (formes.length < 2 || !shown) return null;
+  const switching = SWITCHING_NOTES[formes[0].name.toLowerCase().split('-')[0]];
+  const holdsStone = !!megaNote;
+  const note =
+    switching ??
+    (shown.mega ? (holdsStone && megaNote.includes(shown.name) ? megaNote : `${shown.ability} · needs its own Mega Stone`) : holdsStone ? 'Before Mega Evolving' : '');
+  return {
+    baseStats: shown.baseStats,
+    note,
+    formes: { labels: formes.map((forme) => forme.label), index: formes.findIndex((forme) => forme.name === shown.name), show: (index) => state.setForme(side, format, formes[index].name) },
+  };
 }
