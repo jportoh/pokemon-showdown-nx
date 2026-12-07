@@ -72,6 +72,14 @@ They run headless in jsdom, with no WebGL and no console, so they cover pure log
 battle state, damage calcs, validation, data helpers, the themes' contrast. A bug fix in that logic
 comes with a test that fails without it.
 
+The battle protocol is tested on real battles: `src/testing/battle-logs/` holds public replays' logs,
+and `battle-store.spec.ts` watches each to its end and checks the state against what the log says.
+A battle that shows something wrong: add its replay and a test for it.
+
+```bash
+node scripts/add-battle-fixture.mjs <replay id or URL> <name>   # chat dropped, players renamed
+```
+
 Then check your change in the app with the keyboard only (no mouse), in at least two themes, and with
 the L3 HUD open: no long frames when opening or using the screen you changed.
 

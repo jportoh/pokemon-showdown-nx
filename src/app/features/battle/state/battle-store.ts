@@ -428,6 +428,11 @@ export class BattleStore {
    * takes its stat stages and substitute (Shed Tail, only the substitute), as Showdown's client does.
    */
   private readonly passing = new Map<string, 'batonpass' | 'shedtail'>();
+  /**
+   * Each slot's last Pokémon switched in, as it was known before it came out (null: never seen before).
+   * If it was Zoroark in disguise (`|replace|`), what it did goes to Zoroark and it goes back to this.
+   */
+  private readonly beforeSwitchIn = new Map<string, BattlePokemon | null>();
   /** The switch line whose withdrawal has just played, so applying it again brings the new Pokémon. */
   private withdrawn: string | null = null;
   /** Set while a request waits for the log that should follow it. */
@@ -628,6 +633,7 @@ export class BattleStore {
     this.genSignal.set(9);
     this.withdrawn = null;
     this.passing.clear();
+    this.beforeSwitchIn.clear();
     this.blinkedHits.clear();
     this.critSlots.clear();
     this.timerSignal.set(null);
@@ -1730,11 +1736,16 @@ export class BattleStore {
       cameIn: 0,
       lastMove: '',
     };
+    const slotId = `${side}${'ab'[slot]}`;
     // Stat stages, volatile conditions and the substitute go with switching out, unless they're passed on.
-    const pass = this.passing.get(`${side}${'ab'[slot]}`);
-    this.passing.delete(`${side}${'ab'[slot]}`);
+    const pass = this.passing.get(slotId);
+    this.passing.delete(slotId);
     const leaving = pass ? this.sidesSignal()[side].active[slot] : null;
+    // Illusion broken: the disguise on the field was this Pokémon all along.
     const replaced = replacing ? this.sidesSignal()[side].active[slot] : null;
+    const disguise = replaced && replaced.ident !== key ? replaced : null;
+    const beforeDisguise = disguise ? this.beforeSwitchIn.get(slotId) : undefined;
+    if (!replacing) this.beforeSwitchIn.set(slotId, known ?? null);
     const pokemon: BattlePokemon = {
       ...base,
       ...parseDetails(details, this.dex),
@@ -1759,14 +1770,19 @@ export class BattleStore {
             lastMove: replaced.lastMove,
           }
         : {}),
+      // The moves it used and the items it showed in disguise are its own.
+      ...(disguise ? disguisedReveals(base, disguise, beforeDisguise ?? null) : {}),
     };
-    this.updateSide(side, (s) => ({
-      ...s,
-      active: s.active.map((p, i) => (i === slot ? pokemon : p)),
-      pokemon: known
-        ? s.pokemon.map((p) => (p.ident === key ? pokemon : p))
-        : [...s.pokemon, pokemon],
-    }));
+    this.updateSide(side, (s) => {
+      let list = known ? s.pokemon.map((p) => (p.ident === key ? pokemon : p)) : [...s.pokemon, pokemon];
+      // The Pokémon it looked like goes back to what was known of it: never seen, it's not listed.
+      if (disguise) {
+        list = beforeDisguise
+          ? list.map((p) => (p.ident === disguise.ident ? beforeDisguise : p))
+          : list.filter((p) => p.ident !== disguise.ident);
+      }
+      return { ...s, active: s.active.map((p, i) => (i === slot ? pokemon : p)), pokemon: list };
+    });
     return pokemon;
   }
 
@@ -1851,6 +1867,21 @@ export class BattleStore {
   private updateSide(id: SideId, change: (side: BattleSide) => BattleSide): void {
     this.sidesSignal.update((sides) => ({ ...sides, [id]: change(sides[id]) }));
   }
+}
+
+/**
+ * What Zoroark revealed while it looked like `disguise`: the moves the disguise used since it came out
+ * (those it had before were the real one's) and an item shown or lost meanwhile.
+ */
+function disguisedReveals(
+  zoroark: BattlePokemon,
+  disguise: BattlePokemon,
+  before: BattlePokemon | null,
+): Pick<BattlePokemon, 'moves' | 'item' | 'lostItem'> {
+  const ownMoves = new Set(before?.moves ?? []);
+  const moves = [...zoroark.moves, ...disguise.moves.filter((move) => !ownMoves.has(move) && !zoroark.moves.includes(move))];
+  const itemChanged = disguise.item !== (before?.item ?? '') || disguise.lostItem !== (before?.lostItem ?? '');
+  return itemChanged ? { moves, item: disguise.item, lostItem: disguise.lostItem } : { moves, item: zoroark.item, lostItem: zoroark.lostItem };
 }
 
 /** "Charizard-Mega-Y" → "Mega Charizard Y"; the base species' name before the forme is known. */
