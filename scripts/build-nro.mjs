@@ -153,15 +153,24 @@ function probeBytes(seed) {
 }
 const AUTHOR = 'pokemon-showdown-nx';
 
-/** Which feature crashes the app on sleep and wake? `--sleep-probe=ws|wsplain|audio|pad` (native/poc/sleep-probe.ts). */
+/**
+ * Which feature crashes the app on sleep and wake? `--sleep-probe=ws|wsplain|audio|pad` (native/poc/sleep-probe.ts).
+ * `--sleep-socket=user|system` adds an nxjs.ini with that `[socket] service_type` (the engine's libnx
+ * socket service, bsd:u or bsd:s): does a socket survive sleep on the other one?
+ */
 function sleepProbe(mode) {
   if (!['ws', 'wsplain', 'audio', 'pad'].includes(mode)) throw new Error(`Unknown sleep probe "${mode}" (ws, wsplain, audio, pad)`);
+  const socket = option('sleep-socket');
+  if (socket && !['user', 'system'].includes(socket)) throw new Error(`Unknown socket service "${socket}" (user, system)`);
+  const name = socket ? `${mode}-${socket}` : mode;
   return {
-    output: `psb-sleep-${mode}.nro`,
-    title: `PSB Sleep Probe (${mode})`,
+    output: `psb-sleep-${name}.nro`,
+    title: `PSB Sleep Probe (${name})`,
+    // nxjs.ini sits at the RomFS root. The unknown key is only there to prove, in sdmc:/switch/nxjs-debug.log, that it was read.
+    ini: socket ? `[socket]\nservice_type = ${socket}\nprobe_marker = 1\n` : null,
     version: '0.0.1',
     titleId: 0x05f5d0c0de000002n,
-    entry: () => ({ entryPoints: [path.join(root, 'native/poc/sleep-probe.ts')], define: { __SLEEP_MODE__: JSON.stringify(mode) } }),
+    entry: () => ({ entryPoints: [path.join(root, 'native/poc/sleep-probe.ts')], define: { __SLEEP_MODE__: JSON.stringify(mode), __SLEEP_LABEL__: JSON.stringify(name) } }),
     files: () => [],
   };
 }
@@ -225,6 +234,7 @@ async function main() {
   } else {
     romfs['main.js'] = new Blob([await bundle(target.entry(), bundledShowdownDefine(files))]);
   }
+  if (target.ini) romfs['nxjs.ini'] = new Blob([target.ini]);
 
   const nacp = new NACP((await base.nacp.arrayBuffer()).slice(0));
   const suffix = engineName === DEFAULT_ENGINE ? '' : engineFile ? path.basename(engineFile, '.nro') : engineName;
