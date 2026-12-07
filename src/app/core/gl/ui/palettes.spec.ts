@@ -16,21 +16,32 @@ function contrast(a: string, b: string): number {
 const AA = 4.5;
 
 const PAIRS: readonly [PaletteRole | 'white', PaletteRole][] = [
-  ...(['ink', 'muted'] as const).flatMap((text) => (['bg', 'panel', 'select', 'bar'] as const).map((fill) => [text, fill] as [PaletteRole, PaletteRole])),
+  ...(['ink', 'muted'] as const).flatMap((text) =>
+    (['bg', 'panel', 'select', 'bar'] as const).map(
+      (fill) => [text, fill] as [PaletteRole, PaletteRole],
+    ),
+  ),
   ['white', 'accent'],
-  ...(['accentText', 'danger', 'teal'] as const).flatMap((text) => (['bg', 'panel', 'bar'] as const).map((fill) => [text, fill] as [PaletteRole, PaletteRole])),
+  ...(['accentText', 'danger', 'teal'] as const).flatMap((text) =>
+    (['bg', 'panel', 'bar'] as const).map((fill) => [text, fill] as [PaletteRole, PaletteRole]),
+  ),
 ];
 
 const CASES = (Object.keys(THEME_HEX) as Appearance[]).flatMap((appearance) =>
-  (Object.keys(THEME_HEX[appearance]) as ThemeId[]).flatMap((theme) => PAIRS.map(([text, fill]) => ({ appearance, theme, text, fill }))),
+  (Object.keys(THEME_HEX[appearance]) as ThemeId[]).flatMap((theme) =>
+    PAIRS.map(([text, fill]) => ({ appearance, theme, text, fill })),
+  ),
 );
 
 describe('theme palettes', () => {
-  it.each(CASES)('$appearance $theme: $text on $fill is AA', ({ appearance, theme, text, fill }) => {
-    const palette = paletteHex(appearance, theme);
-    const ink = text === 'white' ? '#ffffff' : palette[text];
-    expect(contrast(ink, palette[fill])).toBeGreaterThanOrEqual(AA);
-  });
+  it.each(CASES)(
+    '$appearance $theme: $text on $fill is AA',
+    ({ appearance, theme, text, fill }) => {
+      const palette = paletteHex(appearance, theme);
+      const ink = text === 'white' ? '#ffffff' : palette[text];
+      expect(contrast(ink, palette[fill])).toBeGreaterThanOrEqual(AA);
+    },
+  );
 
   it('falls back to Zafiro for an unknown theme', () => {
     expect(paletteHex('dark', 'nope' as ThemeId).bg).toBe(THEME_HEX.dark.zafiro.bg);
