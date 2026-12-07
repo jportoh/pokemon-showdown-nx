@@ -113,7 +113,7 @@ export class TeamValidation {
  * "Your team was rejected for the following reasons:||||- Incineroar can't learn Spore.||- …".
  * Anything else (e.g. too many validations in a short time) is shown as it is.
  */
-function parsePopup(text: string): ValidationResult {
+export function parsePopup(text: string): ValidationResult {
   const lines = text
     .split('||')
     .map((line) => line.trim())
