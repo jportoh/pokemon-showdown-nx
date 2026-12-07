@@ -14,6 +14,7 @@ import { UiContext, keysLegend, label } from '@core/gl/ui/retro-kit';
 import { CanvasAction } from '@core/input/keyboard-navigation';
 import { APPEARANCES, AppSettings, SOUNDTRACKS, SoundtrackId, THEMES, VOLUME_STEP } from '@core/settings/app-settings';
 import { codeSource } from '@core/runtime/code-source';
+import { UpdateChannelKind, readUpdateChannel, setBetaUpdates } from '@core/runtime/update-channel';
 import { SavedLogin } from '@features/connection/saved-login';
 import { ShowdownLogin } from '@features/connection/showdown-login';
 import { HOME_MENU_ITEMS } from '@features/home/state/home-menu';
@@ -36,7 +37,8 @@ type SettingId =
   | 'autoLogin'
   | 'history'
   | 'replays'
-  | 'appVersion';
+  | 'appVersion'
+  | 'betaUpdates';
 
 interface SettingRow {
   id: SettingId;
@@ -61,7 +63,7 @@ const GROUPS: readonly { title: string; icon: PixelIconName; colours: PixelIconN
   { title: 'SOUND', icon: 'chats', colours: 'chats', art: 'primarina', rows: ['soundtrack', 'musicVolume', 'soundVolume'] },
   { title: 'BATTLES', icon: 'battle', colours: 'battle', art: 'garchomp', rows: ['battleFormat', 'teamFormat', 'allowSpectators', 'saveReplays'] },
   { title: 'ACCOUNT', icon: 'teambuilder', colours: 'random', art: 'lucario', rows: ['rememberName', 'autoLogin'] },
-  { title: 'MORE', icon: 'replays', colours: 'teambuilder', art: 'rotom', rows: ['history', 'replays', 'appVersion'] },
+  { title: 'MORE', icon: 'replays', colours: 'teambuilder', art: 'rotom', rows: ['history', 'replays', 'appVersion', 'betaUpdates'] },
 ];
 const GROUP = { x: 40, y: 98, w: 420, h: 94, step: 106 };
 const PANEL = { x: 500, y: 98, w: 732, h: 518 };
@@ -101,6 +103,15 @@ export class SettingsScene {
   private readonly focus = new CanvasFocus();
   /** The group whose settings the panel shows: the focused one, or the one last focused. */
   private readonly shown = signal(0);
+
+  /** The update channel (null off the console). The beta one is hidden: four taps on the app version turn it on. */
+  private readonly channel = signal<UpdateChannelKind | null>(readUpdateChannel());
+  /** The beta switch shows while the beta channel is on, and stays for this visit once it's been turned off. */
+  private readonly betaShown = signal(this.channel() === 'beta');
+  /** What the version row says after a tap ("2 more taps…"); null before any. */
+  private readonly versionHint = signal<string | null>(null);
+  /** The taps on the version row in a row (each within VERSION_TAP_MS of the last). */
+  private versionTaps = { count: 0, at: 0 };
 
   private readonly rows = computed((): SettingRow[] => {
     const settings = this.appSettings.settings();
@@ -238,7 +249,22 @@ export class SettingsScene {
         value: 'Open',
         kind: 'link',
       },
-      versionRow(),
+      versionRow(this.channel(), this.versionHint()),
+      ...(this.betaShown()
+        ? [
+            {
+              id: 'betaUpdates',
+              label: 'Beta updates',
+              detail:
+                this.channel() === 'beta'
+                  ? 'Test versions before everyone else. They may have bugs.'
+                  : 'Stable versions only, from the next one that comes out.',
+              value: this.channel() === 'beta' ? 'On' : 'Off',
+              kind: 'toggle',
+              on: this.channel() === 'beta',
+            } satisfies SettingRow,
+          ]
+        : []),
     ];
   });
 
@@ -316,6 +342,10 @@ export class SettingsScene {
   }
 
   private activate(row: SettingRow): void {
+    if (row.id === 'appVersion') {
+      this.tapVersion();
+      return;
+    }
     if (row.kind === 'action') {
       return;
     }
@@ -326,6 +356,41 @@ export class SettingsScene {
       return;
     }
     this.change(row, 1, true);
+  }
+
+  /**
+   * A tap (or A) on the app version: four in a row turn the beta channel on, as Android's developer
+   * options; from the second, the row counts down.
+   */
+  private tapVersion(): void {
+    const channel = this.channel();
+    if (channel === null || channel === 'test') return;
+    if (channel === 'beta') {
+      this.versionHint.set('Beta updates are already on.');
+      return;
+    }
+    const now = performance.now();
+    const count = now - this.versionTaps.at <= VERSION_TAP_MS ? this.versionTaps.count + 1 : 1;
+    this.versionTaps = { count, at: now };
+    if (count < VERSION_TAPS) {
+      const left = VERSION_TAPS - count;
+      // A first tap (or one too late, which starts again) says nothing: the channel stays hidden.
+      this.versionHint.set(count >= 2 ? `${left} more tap${left === 1 ? '' : 's'} to turn on beta updates.` : null);
+      return;
+    }
+    this.versionTaps = { count: 0, at: 0 };
+    this.setBeta(true);
+  }
+
+  /** The beta channel on or off (the file the update gate reads), and what the rows say. */
+  private setBeta(on: boolean): void {
+    if (!setBetaUpdates(on)) {
+      this.versionHint.set("Couldn't change the update channel on the SD card.");
+      return;
+    }
+    this.channel.set(on ? 'beta' : 'stable');
+    this.betaShown.set(true);
+    this.versionHint.set(on ? 'Beta updates on: test versions install from the next start.' : null);
   }
 
   /** Fades out, then opens `path` (the menu focuses the Settings button). */
@@ -384,6 +449,9 @@ export class SettingsScene {
         break;
       case 'autoLogin':
         this.login.setAutoLogin(!settings.autoLogin);
+        break;
+      case 'betaUpdates':
+        this.setBeta(this.channel() !== 'beta');
         break;
       default:
         return false;
@@ -492,10 +560,9 @@ export class SettingsScene {
     if (icon) renderer.image(icon, x + 26, y + 16, 1.5, [1, 1, 1, alpha]);
     label(ctx, group.title, x + 72, y + 34, { size: 26, bold: true }, withAlpha(p.ink, alpha));
     const rows = this.rows();
-    group.rows.forEach((id, i) => {
-      const row = rows.find((r) => r.id === id);
-      if (row) this.drawRow(ctx, row, ROW.y + i * ROW.step, this.eased(`row-${id}`, ease), alpha);
-    });
+    // A hidden row (the beta switch, until it's found) leaves no gap.
+    const shownRows = group.rows.flatMap((id) => rows.find((r) => r.id === id) ?? []);
+    shownRows.forEach((row, i) => this.drawRow(ctx, row, ROW.y + i * ROW.step, this.eased(`row-${row.id}`, ease), alpha));
   }
 
   /** One setting: its name and detail, its control at the right. Left/right change it; left on a switch goes back to the groups. */
@@ -599,19 +666,29 @@ export class SettingsScene {
 }
 
 
+/** Taps on the app version that turn the beta channel on, each within VERSION_TAP_MS of the last. */
+const VERSION_TAPS = 4;
+const VERSION_TAP_MS = 2000;
+
 /**
  * The app's version (MORE): which code runs (the .nro's or an online update). The update gate
- * installs each new version before the app starts (docs/updates.md), so there's nothing to do here.
+ * installs each new version before the app starts (docs/updates.md), so there's nothing to do here,
+ * but for four taps that turn the beta channel on (it looks inert: the channel is hidden). `hint`:
+ * what the last tap said.
  */
-function versionRow(): SettingRow {
+function versionRow(channel: UpdateChannelKind | null, hint: string | null): SettingRow {
   const code = codeSource();
   const row = { id: 'appVersion', label: 'App version', kind: 'action', disabled: true } as const;
   if (!code) return { ...row, value: 'Web', detail: 'The web version is always the latest.' };
+  if (hint) return { ...row, value: code.version, detail: hint };
+  if (channel === 'test') return { ...row, value: code.version, detail: 'On a test update channel (update-channel.txt on the SD card).' };
   if (code.offline) return { ...row, value: code.version, detail: `Offline: ${code.offlineReason ?? 'not checked'}. Open the app again to update.` };
+  // A beta (x.y.z-beta.n) says so, on either channel: one turned off stays until a newer release.
+  const latest = code.version.includes('-') ? 'A beta' : 'The latest';
   return {
     ...row,
     value: code.version,
-    detail: code.source === 'update' ? `The latest, an online update over the .nro's ${code.builtInVersion}.` : "The latest: the .nro's own version.",
+    detail: code.source === 'update' ? `${latest}, an online update over the .nro's ${code.builtInVersion}.` : `${latest}: the .nro's own version.`,
   };
 }
 

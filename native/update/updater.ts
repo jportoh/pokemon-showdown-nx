@@ -1,6 +1,6 @@
 import { compareVersions, isAssetPath, PACK_FILE, UPDATE_DIR, writeState, type UpdateState } from './boot-state';
 import { ownNroPath, readNroState, SWITCH_DIR, versionOfName, writeNroState } from './nro-files';
-import { CHANNEL_OVERRIDE_PATH, manifestUrl, siblingUrl, UPDATE_PUBLIC_KEY } from './update-config';
+import { CHANNEL_PATH, channelOf, manifestUrls, siblingUrl, UPDATE_PUBLIC_KEY } from './update-config';
 import {
   AssetIndex,
   downloadChecked,
@@ -27,6 +27,8 @@ interface Manifest {
   pack?: PackInfo;
   /** The release's .nro (pokemon-showdown-v<version>.nro), for a .nro whose loader can't run this code. */
   nro?: PackInfo;
+  /** Where the release's files are (https, ending in /), when the manifest is a copy away from them (the beta channel's). */
+  base?: string;
 }
 
 /** What the gate shows while the updater works. */
@@ -77,17 +79,13 @@ const MAX_NRO_BYTES = 1024 * 1024 * 1024;
 export async function checkAndUpdate(api: UpdateFiles, local: LocalCode, retryFailed: boolean, progress: (step: UpdateProgress) => void): Promise<UpdateResult> {
   progress({ kind: 'checking' });
   const begun = performance.now();
-  const override = readText(api, CHANNEL_OVERRIDE_PATH);
-  const manifestAt = manifestUrl(override);
-  if (override) log(`test channel: ${manifestAt}`);
-  const [manifestBytes, signatureText] = await Promise.all([
-    withTimeout(fetchBytes(manifestAt), MANIFEST_TIMEOUT_MS, 'version check'),
-    withTimeout(fetchBytes(`${manifestAt}.sig`), MANIFEST_TIMEOUT_MS, 'version check').then((bytes) => new TextDecoder().decode(bytes).trim()),
-  ]);
-  if (!(await verifySignature(manifestBytes, signatureText))) throw new Error('the version file has no valid signature');
-  const manifest = parseManifest(manifestBytes);
+  const channel = channelOf(readText(api, CHANNEL_PATH));
+  if (channel.kind !== 'stable') log(`${channel.kind} channel${channel.kind === 'test' ? `: ${channel.url}` : ''}`);
+  const { manifest, manifestAt } = await newestManifest(manifestUrls(channel));
   log(`latest ${manifest.version} (this console has ${local.version}, ${(performance.now() - begun).toFixed(0)} ms)`);
   if (compareVersions(manifest.version, local.version) <= 0) return { kind: 'up-to-date', latest: manifest.version };
+  /** A file of the manifest's release. */
+  const fileUrl = (file: string): string => siblingUrl(manifestAt, file, manifest.base);
 
   const state = local.state;
   if (state?.version === manifest.version && state.assetsId === local.assetsId && state.failed && !retryFailed) {
@@ -95,14 +93,14 @@ export async function checkAndUpdate(api: UpdateFiles, local: LocalCode, retryFa
   }
 
   // Can it run on this .nro? Its asset list says what its code expects.
-  const indexBytes = await withTimeout(fetchBytes(siblingUrl(manifestAt, manifest.index.file)), MANIFEST_TIMEOUT_MS, 'asset list');
+  const indexBytes = await withTimeout(fetchBytes(fileUrl(manifest.index.file)), MANIFEST_TIMEOUT_MS, 'asset list');
   if (indexBytes.byteLength !== manifest.index.size || (await sha256(indexBytes)) !== manifest.index.sha256) throw new Error("the asset list doesn't match its manifest");
   const target = parseIndex(indexBytes, manifest);
   const reason = incompatibility(ownAssetIndex(api), target, manifest.pack);
   if (reason) {
     log(`${manifest.version} needs a new .nro: ${reason}`);
     if (!manifest.nro) return { kind: 'needs-nro', version: manifest.version, reason };
-    const path = await downloadNro(api, manifestAt, manifest, manifest.nro, progress);
+    const path = await downloadNro(api, fileUrl, manifest, manifest.nro, progress);
     return { kind: 'nro-downloaded', version: manifest.version, path };
   }
 
@@ -117,7 +115,7 @@ export async function checkAndUpdate(api: UpdateFiles, local: LocalCode, retryFa
     if (api.statSync(packPath)?.size !== pack.size) {
       const partial = `${packPath}.part`;
       try {
-        await withTimeout(downloadChecked(api, siblingUrl(manifestAt, pack.file), partial, pack, report), PACK_TIMEOUT_MS, 'asset pack');
+        await withTimeout(downloadChecked(api, fileUrl(pack.file), partial, pack, report), PACK_TIMEOUT_MS, 'asset pack');
         removeQuietly(api, packPath);
         api.renameSync(partial, packPath);
       } finally {
@@ -133,7 +131,7 @@ export async function checkAndUpdate(api: UpdateFiles, local: LocalCode, retryFa
   }
   const done = pack?.size ?? 0;
   const bundle = await withTimeout(
-    fetchBytes(siblingUrl(manifestAt, manifest.file), (received) => report(done + received)),
+    fetchBytes(fileUrl(manifest.file), (received) => report(done + received)),
     BUNDLE_TIMEOUT_MS,
     'code download',
   );
@@ -146,11 +144,36 @@ export async function checkAndUpdate(api: UpdateFiles, local: LocalCode, retryFa
 }
 
 /**
+ * The newest of the channel's manifests, each with its signature checked: the latest release's and,
+ * on the beta channel, the newest beta's. One that can't be read is left out (there may be no beta
+ * yet); if none can, the first one's reason is thrown.
+ */
+async function newestManifest(urls: readonly string[]): Promise<{ manifest: Manifest; manifestAt: string }> {
+  const results = await Promise.allSettled(urls.map(async (url) => ({ manifest: await readManifest(url), manifestAt: url })));
+  const read = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+  if (read.length === 0) throw (results[0] as PromiseRejectedResult).reason;
+  results.forEach((result, i) => {
+    if (result.status === 'rejected') log(`left out ${urls[i]}: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`);
+  });
+  return read.reduce((newest, next) => (compareVersions(next.manifest.version, newest.manifest.version) > 0 ? next : newest));
+}
+
+/** A manifest, its signature checked. */
+async function readManifest(url: string): Promise<Manifest> {
+  const [manifestBytes, signatureText] = await Promise.all([
+    withTimeout(fetchBytes(url), MANIFEST_TIMEOUT_MS, 'version check'),
+    withTimeout(fetchBytes(`${url}.sig`), MANIFEST_TIMEOUT_MS, 'version check').then((bytes) => new TextDecoder().decode(bytes).trim()),
+  ]);
+  if (!(await verifySignature(manifestBytes, signatureText))) throw new Error('the version file has no valid signature');
+  return parseManifest(manifestBytes);
+}
+
+/**
  * Downloads the release's .nro to sdmc:/switch/pokemon-showdown-v<version>.nro (as .part, each block
  * checked, renamed when complete: the Homebrew Menu never lists half of one) and notes it in
  * nro.json with the path the forwarder opens (this .nro's, unless it's a versioned one itself).
  */
-async function downloadNro(api: UpdateFiles, manifestAt: string, manifest: Manifest, nro: PackInfo, progress: (step: UpdateProgress) => void): Promise<string> {
+async function downloadNro(api: UpdateFiles, fileUrl: (file: string) => string, manifest: Manifest, nro: PackInfo, progress: (step: UpdateProgress) => void): Promise<string> {
   const path = `${SWITCH_DIR}${nro.file}`;
   if (api.statSync(path)?.size !== nro.size) {
     const partial = `${path}.part`;
@@ -158,7 +181,7 @@ async function downloadNro(api: UpdateFiles, manifestAt: string, manifest: Manif
     const report = (received: number) => progress({ kind: 'downloading-nro', version: manifest.version, received, total: nro.size });
     report(0);
     try {
-      await withTimeout(downloadChecked(api, siblingUrl(manifestAt, nro.file), partial, nro, report), PACK_TIMEOUT_MS, 'new .nro');
+      await withTimeout(downloadChecked(api, fileUrl(nro.file), partial, nro, report), PACK_TIMEOUT_MS, 'new .nro');
       removeQuietly(api, path);
       api.renameSync(partial, path);
     } finally {
@@ -232,7 +255,8 @@ function parseManifest(bytes: ArrayBuffer): Manifest {
         Array.isArray(pack.blocks) &&
         pack.blocks.length === Math.ceil(pack.size / pack.blockSize) &&
         pack.blocks.every((block) => typeof block === 'string' && SHA.test(block)))) &&
-    (value.nro === undefined || (value.nro.file === `pokemon-showdown-v${value.version}.nro` && validBlocks(value.nro, MAX_NRO_BYTES)));
+    (value.nro === undefined || (value.nro.file === `pokemon-showdown-v${value.version}.nro` && validBlocks(value.nro, MAX_NRO_BYTES))) &&
+    (value.base === undefined || (typeof value.base === 'string' && /^https:\/\/\S+\/$/.test(value.base)));
   if (!valid) throw new Error('the version file is not valid');
   return value as Manifest;
 }
