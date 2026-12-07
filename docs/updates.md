@@ -127,10 +127,36 @@ app is opened again.
 
 Each step goes to `native.log` (`[update]`, the gate's own lines as `[ loader]`).
 
-For testing, a URL in `sdmc:/switch/pokemon-showdown-nx/update-channel.txt` replaces the latest
-release's manifest: a pre-release's, or a PC on the local network serving a test build over plain
-http (`node scripts/serve-update.mjs <folder>`). It still needs a valid signature, and the signed
-manifest holds the hashes of everything it points to, so http doesn't weaken it.
+## Update channels
+
+`sdmc:/switch/pokemon-showdown-nx/update-channel.txt` says which updates a console takes
+(`native/update/update-config.ts`):
+
+- **No file: stable.** The latest release's manifest (`releases/latest/download/update.json`).
+  Pre-releases are never "latest".
+- **`beta`: the beta channel.** The latest release's manifest and the newest beta's
+  (`releases/download/beta/update.json`), and the newer of the two installs; one that can't be read
+  is left out (there may be no beta yet). A release built from a tested beta is newer than the beta,
+  so it reaches the beta channel too. The channel is hidden: in Settings › More, four taps on the
+  app version (each within 2 s) write the file, and a **Beta updates** switch shows while it's on
+  (turning it off removes the file). A beta installed stays until a newer release comes out: an
+  update never goes back to an older version.
+- **A URL: a test channel.** It replaces the latest release's manifest: a pre-release's, or a PC on
+  the local network serving a test build over plain http (`node scripts/serve-update.mjs <folder>`).
+  Settings never overwrites it.
+
+Every manifest needs a valid signature, and the signed manifest holds the hashes of everything it
+points to, so http doesn't weaken a test channel.
+
+CI publishes a beta tag (`vX.Y.Z-beta.N`) as a pre-release with its files, like a release, and copies
+its `update.json` and `update.json.sig` to the `beta` pre-release (created the first time), the
+channel's fixed place. The copy's files stay in the beta's own release: a tag build's manifest names
+its release's folder in `base` (signed), and the updater fetches the release's files from there
+(`siblingUrl`), else next to the manifest.
+
+Asset packs are worked out over the baseline and the **releases** after it, not the betas: a beta
+tester on a beta's own `.nro` (one that needed a new engine) has a release's `.nro` once that beta is
+released, built from the same code.
 
 ## A new .nro
 

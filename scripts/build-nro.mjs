@@ -315,6 +315,8 @@ async function writeUpdate(app, index, assets) {
     engine: index.engine,
     assetsId: index.assetsId,
     index: { file: indexFile, size: indexBytes.length, sha256: sha256(indexBytes) },
+    // A tag build names its release's folder: the beta channel's copy of this manifest (CI) finds the files there.
+    ...(process.env.GITHUB_REF_TYPE === 'tag' ? { base: `https://github.com/${REPO}/releases/download/${process.env.GITHUB_REF_NAME}/` } : {}),
   };
   if (packed.length) {
     const pack = buildPack(packed, assets);
@@ -404,10 +406,11 @@ async function laterReleases(baseline, version) {
   return Promise.all(versions.map(releaseAssets));
 }
 
+/** Negative when a is older; a beta (x.y.z-beta.n) is older than its release. Betas aren't compared with each other here. */
 function compareVersions(a, b) {
-  const [x, y] = [a, b].map((v) => v.split('.').map(Number));
+  const [x, y] = [a, b].map((v) => v.split('-')[0].split('.').map(Number));
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
-  return 0;
+  return (a.includes('-') ? 0 : 1) - (b.includes('-') ? 0 : 1);
 }
 
 /** Angular's production build, run after the native shims (they must exist before any app code). */

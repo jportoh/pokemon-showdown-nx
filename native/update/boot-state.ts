@@ -113,7 +113,10 @@ export function writeState(state: UpdateState): void {
   }
 }
 
-/** Compares two semver versions: negative when a is older than b. A pre-release (-x) is older. */
+/**
+ * Compares two semver versions: negative when a is older than b. A pre-release (-x) is older than its
+ * release, and its parts compare as semver says: numbers as numbers (beta.2 < beta.10), and before words.
+ */
 export function compareVersions(a: string, b: string): number {
   const [coreA, preA = ''] = a.split('+')[0].split(/-(.*)/s);
   const [coreB, preB = ''] = b.split('+')[0].split(/-(.*)/s);
@@ -126,7 +129,19 @@ export function compareVersions(a: string, b: string): number {
   if (preA === preB) return 0;
   if (!preA) return 1;
   if (!preB) return -1;
-  return preA < preB ? -1 : 1;
+  const idsA = preA.split('.');
+  const idsB = preB.split('.');
+  for (let i = 0; i < Math.max(idsA.length, idsB.length); i++) {
+    const [x, y] = [idsA[i], idsB[i]];
+    if (x === undefined) return -1;
+    if (y === undefined) return 1;
+    if (x === y) continue;
+    const [numX, numY] = [/^\d+$/.test(x), /^\d+$/.test(y)];
+    if (numX && numY) return Number(x) - Number(y);
+    if (numX !== numY) return numX ? -1 : 1;
+    return x < y ? -1 : 1;
+  }
+  return 0;
 }
 
 export function bootLog(line: string): void {

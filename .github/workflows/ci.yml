@@ -60,8 +60,9 @@ jobs:
         run: node scripts/sign-update.mjs --check
 
       # The online update (docs/updates.md): the app's code bundle and its manifest, signed with the
-      # UPDATE_SIGNING_KEY secret. The app finds them at releases/latest/download/update.json and
-      # fetches the bundle from the tag v<version>, so the tag must match package.json.
+      # UPDATE_SIGNING_KEY secret. The app finds them at releases/latest/download/update.json (a beta's
+      # at releases/download/beta/update.json) and fetches the bundle from the tag v<version>, so the
+      # tag must match package.json.
       - name: Sign the online update
         if: github.ref_type == 'tag'
         env:
@@ -71,8 +72,19 @@ jobs:
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then echo "Tag $GITHUB_REF_NAME doesn't match package.json ($version)"; exit 1; fi
           node scripts/sign-update.mjs
 
+      # A release (v1.2.3) is the latest: every player installs it. A beta (v1.2.3-beta.1) is a
+      # pre-release, never the latest: only the consoles on the beta channel take it, through the copy
+      # of its manifest on the `beta` pre-release (made the first time); its files stay in its own.
       - name: Publish the release
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "${{ steps.nro.outputs.file }}" dist/nro/update/* --verify-tag --generate-notes
+        run: |
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            gh release create "$GITHUB_REF_NAME" "${{ steps.nro.outputs.file }}" dist/nro/update/* --verify-tag --generate-notes --prerelease --latest=false
+            gh release view beta >/dev/null 2>&1 || gh release create beta --prerelease --latest=false --target main --title "Beta channel" \
+              --notes "Not a version: the newest beta's update manifest, for the consoles on the beta channel (Settings: tap the app version four times). Each beta is its own pre-release."
+            gh release upload beta dist/nro/update/update.json dist/nro/update/update.json.sig --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${{ steps.nro.outputs.file }}" dist/nro/update/* --verify-tag --generate-notes --latest
+          fi
