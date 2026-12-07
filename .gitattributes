@@ -1,0 +1,2 @@
+# patch-package diffs must keep their LF line endings to apply.
+patches/*.patch -text
