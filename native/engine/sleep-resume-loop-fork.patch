@@ -1,0 +1,50 @@
+--- a/source/main.cc
++++ b/source/main.cc
+@@ -188,6 +188,24 @@
+ static uv_loop_t *g_loop = NULL;
+ static bool g_loop_initialized = false;
+ static bool g_socket_initialized = false;
++
++// Sleep/resume fix (from natureglass/nx.js_extended c5eed58b, branch nxjs-extended).
++// On Switch sleep the bsdsocket layer is torn down, invalidating ALL sockets,
++// including libuv's async self-wakeup pipe, which on this platform is a loopback
++// socketpair created once at loop init. After resume, the first uv_async_send()
++// writes to that dead fd and libuv aborts / the process faults. On resume, call
++// uv_loop_fork() (it recreates the self-pipe) from the loop thread.
++static volatile bool g_need_loop_fork = false;
++static AppletHookCookie g_applet_hook_cookie;
++
++static void nx_applet_hook_cb(AppletHookType hook, void *param) {
++	(void)param;
++	if (hook == AppletHookType_OnResume ||
++	    (hook == AppletHookType_OnFocusState &&
++	     appletGetFocusState() == AppletFocusState_InFocus)) {
++		g_need_loop_fork = true;
++	}
++}
+ static bool g_pl_initialized = false;
+ static bool g_romfs_nxjs_mounted = false;
+ static bool g_romfs_app_mounted = false;
+@@ -1898,8 +1916,22 @@
+ 		// loop for applet message processing; its return value is only honored as
+ 		// an exit signal when NOT driving a GPU surface (legacy framebuffer apps
+ 		// rely on it to detect an OS-initiated close).
++		// Sleep/resume fix: get the Resume message and flag the loop to recreate libuv's async self-pipe.
++		appletSetRestartMessageEnabled(true);
++		appletHook(&g_applet_hook_cookie, nx_applet_hook_cb, nullptr);
++
+ 		while (is_running) {
+ 			bool applet_active = appletMainLoop();
++			// Sleep/resume fix: after appletMainLoop() delivered the resume and before
++			// uv_run / the frame handler can queue new async work.
++			if (g_need_loop_fork) {
++				g_need_loop_fork = false;
++				int frk = uv_loop_fork(&loop);
++				if (frk != 0) {
++					fprintf(stderr, "[nx] uv_loop_fork failed: %d\n", frk);
++					fflush(stderr);
++				}
++			}
+ 			// When the screen is GPU-backed, EGL owns the NWindow and
+ 			// appletMainLoop() can return false immediately, which would end the
+ 			// loop at frame 1 before a clean exit (leaking V8's svcMapMemory

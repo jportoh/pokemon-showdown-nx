@@ -12,6 +12,23 @@ The `.nro` runs on [nx.js_extended](https://github.com/natureglass/nx.js_extende
 `Switch.*` file API. It has no DOM and no HTML/CSS layout; the app only needs a canvas anyway, and
 `native/app/dom-shim.ts` gives Angular the little DOM it asks for (see phase 1 below).
 
+### Our own engine build
+
+The app runs on its own build of the engine, not the release as published: v1.0.0-beta.6 plus the
+patches in `native/engine/` (`ENGINES.beta6sleepfix` in `scripts/build-nro.mjs`).
+`.github/workflows/engine.yml` builds it in the container beta.6's own CI used: a pull request that
+touches the patches builds `nxjs.nro` as an artifact (try it with `--engine-file=<path>`), and a
+manual run from `main` with `publish` publishes it as a pre-release (`engine-…`, never "latest").
+Pin a new build in `ENGINES` with its sha256; a new engine needs a new baseline
+([updates.md](updates.md#baselines-and-asset-packs)).
+
+- `sleep-resume-loop-fork.patch`: survives sleep with sockets open (#115). From nx.js_extended's
+  unreleased `nxjs-extended` branch (c5eed58b): on Switch sleep the system's socket service drops
+  every socket, among them libuv's async self-pipe (a loopback socketpair on the Switch), and the
+  first async operation after wake wrote to it and killed the app, sometimes taking the console's
+  `bsdsocket` service down too (a full reboot). On resume the engine calls `uv_loop_fork()`, which
+  makes a new one. Drop the patch once an nx.js_extended release has the fix.
+
 ## Building it
 
 ```bash
@@ -238,7 +255,8 @@ or once everything else has loaded, and the loading screen waits for it.
   1280×720 even when the screen is set to 1920×1080 before `getContext` (`native/poc/res-probe.ts`:
   `drawingBuffer 1280x720`). Docked, the console scales that 720p image to the TV. Real 1080p needs a
   change in the engine's C code.
-- **Sleep closes the app.** If a socket is open when the console sleeps, the engine dies when it
+- **Sleep closed the app** (fixed by our engine build, see [The engine](#our-own-engine-build); the
+  app's WebSocket drops on sleep and reconnects on wake). If a socket was open when the console slept, the engine died when it
   wakes, before any JavaScript runs again. The app always has its Showdown WebSocket open, so it
   closes on wake. `native/poc/sleep-probe.ts` isolates the cause: with
   `node scripts/build-nro.mjs --sleep-probe=ws|wsplain|audio|pad`, the WebSocket builds (`wss://` and plain
@@ -247,11 +265,10 @@ or once everything else has loaded, and the loading screen waits for it.
   - `2345-0008`: libnx `NotInitialized` in the engine's controller polling (HID shared memory gone).
   - `2168-0002`: a data abort in native code.
 
-  The engine gives no notice before sleeping, so the app can't close its socket first. Until the
-  engine is fixed: leave the app with HOME before putting the
-  console to sleep. **Pending:** report it to natureglass/nx.js_extended, with the minimal repro
-  (the `ws` sleep probe), the results by feature and the crash reports, and ask for a "going to
-  sleep" event as an alternative: with one, the app could close its socket and reconnect on wake.
+  The engine gives no notice before sleeping, so the app couldn't close its socket first. Test s2
+  (2026-12-07) found the console's own `bsdsocket` service aborting on wake and the console
+  restarting; no `nxjs.ini` `[socket]` setting helped (`--sleep-socket=user|system|libnx|minimal`).
+  The engine patch did (test s4: the `ws` probe through three sleeps, reconnecting each time).
 
 ## Online updates probe (test u1, 2026-11-23)
 

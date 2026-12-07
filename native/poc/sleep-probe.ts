@@ -12,6 +12,8 @@
 // heartbeat every 5 s and a line for each long pause between frames (the sleep) and each event.
 
 declare const __SLEEP_MODE__: 'ws' | 'wsplain' | 'audio' | 'pad';
+/** The build's name: the mode, plus the socket service its nxjs.ini picks (ws-system, ws-user). */
+declare const __SLEEP_LABEL__: string;
 
 interface SleepSwitch {
   appendFileSync(path: string, data: string): void;
@@ -30,7 +32,7 @@ function write(line: string): void {
   }
 }
 
-write(`---- sleep probe: ${MODE} ----`);
+write(`---- sleep probe: ${__SLEEP_LABEL__} ----`);
 globalThis.addEventListener('error', (event) => write(`error: ${String((event as ErrorEvent).error ?? (event as ErrorEvent).message)}`));
 globalThis.addEventListener('unhandledrejection', (event) => write(`unhandled: ${String((event as PromiseRejectionEvent).reason)}`));
 
@@ -103,7 +105,10 @@ const frame = (time: number) => {
   }
   readPads();
   if (gl) {
-    const [r, g, b] = colours[MODE];
+    // The socket-preset builds have their own colours, to tell them apart on screen.
+    const preset = __SLEEP_LABEL__.split('-')[1] ?? '';
+    const presetColours: Record<string, [number, number, number]> = { system: [1, 0.85, 0.2], user: [1, 1, 1], libnx: [0.2, 0.9, 0.9], minimal: [1, 0.3, 0.7] };
+    const [r, g, b] = presetColours[preset] ?? colours[MODE];
     gl.disable(gl.SCISSOR_TEST);
     gl.clearColor(r * 0.25, g * 0.25, b * 0.25, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);

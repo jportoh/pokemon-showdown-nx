@@ -210,6 +210,10 @@ Do it when the engine or the loader's generation changes (the build refuses a pa
 with another engine fingerprint), and when the packs grow big. Players on an older `.nro` are told
 to get the new one. v0.6.0 is one: loader generation 2 (the gate, packs read in place).
 
+A new engine reaches the beta channel first, so the **beta** that brings it is the baseline
+(`"v0.8.0-beta.2"`), and its release is the next one (`"v0.8.0"`): stable players get that `.nro`.
+Between the engine change and that PR, builds that aren't a tag's build without a pack.
+
 **Sprites for a new regulation:** `npm run update:sprites` only appends: the sheets already made stay
 byte for byte as they are and the new species go on new sheets, so a pack carries just those.
 `npm run update:sprites -- --repack` packs everything again (every sheet changes): only for a new

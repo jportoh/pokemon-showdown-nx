@@ -53,7 +53,9 @@ Show the PRs and the proposed `x.y.z-beta.n`, and wait for the user's OK or anot
 
 ## 4B. Tag name
 
-`v<x.y.z-beta.n>`. No baseline for a beta (a baseline is always a release).
+`v<x.y.z-beta.n>`.
+
+**A new engine.** If the engine fingerprint changed since the baseline (the same check as 2P step 4: `DEFAULT_ENGINE`, the `ENGINES` entries or `LOADER_GENERATION` in `git diff <baseline-tag>..origin/main -- scripts/build-nro.mjs`), this beta must be the baseline: set `"tag": "v<x.y.z-beta.n>"` in `native/baseline.json` in the beta PR (CI refuses the tag build otherwise). Say so when proposing the version: beta consoles download the whole new `.nro` (about 170 MB) and open it once from the Homebrew Menu. Otherwise a beta never changes the baseline.
 
 ## 2P. What gets promoted
 
@@ -63,6 +65,8 @@ Show the PRs and the proposed `x.y.z-beta.n`, and wait for the user's OK or anot
 4. **Baseline.** The current one is `tag` in `native/baseline.json`. Recommend a new one when either is true, and ask:
    - The engine fingerprint changed since the baseline tag: `git diff <baseline-tag>..origin/main -- scripts/build-nro.mjs` touches `DEFAULT_ENGINE`, the `ENGINES` entries or `LOADER_GENERATION`. CI refuses to build a pack over a baseline with another engine, so a missed baseline fails the tag build.
    - The latest release's pack is big: `gh release view <last release> --json assets` and the `assets-*.pack` asset is over 50 MB (50,000,000 bytes).
+
+   - The baseline is a beta (`v<x.y.z>-beta.<n>`): it brought a new engine. Stable players are still on the old one, so the release **must** be the new baseline: set it without asking, and say so.
 
    With `--baseline`, don't ask. Otherwise, without either signal, keep the baseline and don't mention it. A new baseline means every player's app downloads the whole new `.nro` (about 170 MB) instead of a pack, and they open it once from the Homebrew Menu: say so when asking.
 
