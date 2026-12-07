@@ -157,7 +157,7 @@ const AUTHOR = 'pokemon-showdown-nx';
  * Which feature crashes the app on sleep and wake? `--sleep-probe=ws|wsplain|audio|pad` (native/poc/sleep-probe.ts).
  * `--sleep-socket=<preset>` adds an nxjs.ini with that `[socket]` configuration (SLEEP_SOCKETS): does a
  * socket survive sleep with it? On test s2 (2026-12-07) `user` and `system` both died, and the console's
- * own bsdsocket service aborted on wake (with `system`, the whole console restarted).
+ * own bsdsocket service aborted on wake and the whole console restarted with both.
  */
 const SLEEP_SOCKETS = {
   user: 'service_type = user',
