@@ -1,0 +1,104 @@
+# Builds the nx.js_extended engine (nxjs.nro) from a pinned upstream commit plus our patches in
+# native/engine/, and publishes it as a pre-release asset that scripts/build-nro.mjs's ENGINES can pin.
+# Run by hand (Actions › Engine › Run workflow). See docs/native.md, "Our own engine build".
+name: Engine
+
+on:
+  # A pull request that touches the patches builds them (the artifact can be tried on a console);
+  # publishing is by hand, from main.
+  pull_request:
+    paths:
+      - native/engine/**
+      - .github/workflows/engine.yml
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the build as the release named below (otherwise only a build artifact)
+        type: boolean
+        default: false
+      tag:
+        description: Release tag for the build
+        default: engine-v1.0.0-beta.6-sleepfix
+
+permissions:
+  contents: write
+
+env:
+  # nx.js_extended v1.0.0-beta.6 (its main branch, 2026-07-08).
+  UPSTREAM: natureglass/nx.js_extended
+  UPSTREAM_SHA: f41fb5506a2da21337d6c9b41f14c69ae2e1418f
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # The image beta.6's own CI builds in: devkitPro, and V8, Skia and the rest built for the Switch.
+    container: ghcr.io/tootallnate/pacman-packages@sha256:92880d77878639768fe3696800104d68de1dfec65802bf7915689dd7bd718e53
+    steps:
+      - name: Checkout our patches
+        uses: actions/checkout@v6
+        with:
+          path: ours
+
+      - name: Checkout the engine
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ env.UPSTREAM }}
+          ref: ${{ env.UPSTREAM_SHA }}
+          path: engine
+
+      - name: Apply our patches
+        working-directory: engine
+        run: |
+          for patch in ../ours/native/engine/*.patch; do
+            echo "Applying $patch"
+            git apply --verbose "$patch"
+          done
+
+      - name: Setup Node.js 22.x
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22.x
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: engine/package.json
+
+      - name: Install dependencies
+        working-directory: engine
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the runtime
+        working-directory: engine
+        run: |
+          pnpm build --filter @nx.js/runtime
+          pnpm bundle
+          node packages/runtime/check-def-names.mjs
+
+      - name: Build nxjs.nro
+        working-directory: engine
+        run: |
+          make V=1
+          sha256sum nxjs.nro
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nxjs.nro
+          path: engine/nxjs.nro
+
+  publish:
+    needs: build
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: nxjs.nro
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release create "$TAG" nxjs.nro --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "Engine: nx.js_extended beta.6 + sleep fix" \
+            --notes "nx.js_extended ${UPSTREAM_SHA:0:8} (v1.0.0-beta.6) built with native/engine/*.patch. Not an app release: scripts/build-nro.mjs's ENGINES pins it. sha256 $(sha256sum nxjs.nro | cut -d' ' -f1)"
