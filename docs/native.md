@@ -115,7 +115,11 @@ included) after the native entry, `native/app/main.ts`, which first installs:
 
 - **`native-log.ts`**: errors, unhandled rejections and `console.error` (Angular's error handler)
   go to `sdmc:/switch/pokemon-showdown-nx/native.log`. There are no developer tools, and
-  nothing printed shows once WebGL owns the screen.
+  nothing printed shows once WebGL owns the screen. The app adds its own lines (`nativeTrace`):
+  the version running (`[app]`), the screens (`[nav]`), the connection's attempts and drops
+  (`[net]`). Players attach it to bug reports (Settings › Report a problem), so it stays small:
+  past 256 KB, or on a start with it half full, it starts over and the previous one is kept as
+  `native.old.log`.
 - **`dom-shim.ts`**: a minimal DOM for Angular: a node tree (elements, text, comments) with
   attributes, classes, inline styles, events and simple selectors (`tag`, `#id`, `.class`,
   `[attr="value"]`); a document with `<base href="/">` and `<app-root>`; `location` and `history`

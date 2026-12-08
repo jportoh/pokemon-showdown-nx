@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { codeSource } from '@core/runtime/code-source';
 import { nativeTrace } from '@core/runtime/native-trace';
 import { GlStageHost } from '@core/gl/gl-stage-host';
 import { BattleSession } from '@features/battle/state/battle-session';
@@ -21,6 +22,13 @@ export class App {
   constructor() {
     const router = inject(Router);
     const session = inject(BattleSession);
+    // Which version runs, first in the console's native log: bug reports carry it (#123).
+    const code = codeSource();
+    if (code) {
+      const from = code.source === 'update' ? `online update over the .nro's ${code.builtInVersion}` : "the .nro's own";
+      const notes = [code.offline ? `offline: ${code.offlineReason ?? 'not checked'}` : '', code.fallbackFrom ? `${code.fallbackFrom.version} didn't start` : ''].filter(Boolean);
+      nativeTrace(`[app] version ${code.version} (${from}${notes.length ? `; ${notes.join('; ')}` : ''})`);
+    }
     // The screens gone through, in the console's native log: what was open when it closed (bugs L86).
     router.events.subscribe((event) => event instanceof NavigationEnd && nativeTrace(`[nav] ${event.urlAfterRedirects}`));
     // Nothing connects until the player asks (on the home screen), or asked in Settings to log in
