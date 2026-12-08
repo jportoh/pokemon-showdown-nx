@@ -3,6 +3,8 @@
 
 import './boot-start';
 import './native-log';
+// Before anything heavy: from the Album there's no WebGL2, and the app stops there.
+import './applet-guard';
 import './net-diagnostics';
 import './bundled-showdown';
 import './touch-bridge';

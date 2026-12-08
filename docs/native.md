@@ -48,7 +48,12 @@ R while launching a game). In applet mode (from the Album) there isn't enough me
 driver and `getContext('webgl2')` returns null. A forwarder installed on the HOME menu always runs in
 application mode (see phase 3). Opened in applet mode, the update gate finds no WebGL2 and shows a 2D
 screen instead (`native/loader/applet-screen.ts`, in `node scripts/gate-preview.mjs` as `applet`)
-that says how to open it in application mode; A closes the app.
+that says how to open it in application mode; A closes the app. The app bundle checks too, as its
+first step (`native/app/applet-guard.ts`): a `.nro` older than 0.9.0 has a gate without that
+screen and would run an online update anyway, which runs out of memory and crashes the console's
+homebrew loader on exit. The guard takes the screen's WebGL2 context (the renderer gets that one),
+and without it shows the same screen, gives the update's start back (a start from the Album says
+nothing about the code) and closes the app before anything else runs.
 
 The app keeps its data (teams, settings, a saved login) as JSON files in
 `sdmc:/switch/pokemon-showdown-nx/` (`core/persistence/device-storage.ts`), next to its error log

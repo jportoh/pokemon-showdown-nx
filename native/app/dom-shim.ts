@@ -8,6 +8,7 @@
 //
 // Imported before the app, so it must not depend on anything the app defines.
 
+import { screenGl } from './applet-guard';
 import { patchUploads } from './gl-uploads';
 import { nativeStats, timed } from './native-stats';
 
@@ -454,11 +455,10 @@ function selectorMatches(element: ShimElement, selector: string): boolean {
 // Canvases
 // ---------------------------------------------------------------------------------------------
 
-interface NxScreen {
-  getContext(id: 'webgl2', options?: WebGLContextAttributes): WebGL2RenderingContext | null;
-}
-
-/** The screen's WebGL context can be taken once; every canvas that asks for WebGL gets that one. */
+/**
+ * The screen's WebGL context can be taken once; every canvas that asks for WebGL gets that one
+ * (applet-guard.ts takes it, before the app starts), its uploads patched on the first ask.
+ */
 let screenContext: WebGL2RenderingContext | null = null;
 
 /**
@@ -501,10 +501,10 @@ class ShimCanvas extends ShimElement {
     return this.surface ? this.current() : null;
   }
 
-  getContext(id: string, options?: WebGLContextAttributes): unknown {
+  getContext(id: string): unknown {
     if (id === 'webgl2' || id === 'webgl' || id === 'experimental-webgl') {
       if (!screenContext) {
-        screenContext = (globalThis.screen as unknown as NxScreen).getContext('webgl2', options);
+        screenContext = screenGl;
         if (screenContext) patchUploads(screenContext, (source) => (source instanceof ShimCanvas ? source.backingContext : undefined));
       }
       return screenContext;
