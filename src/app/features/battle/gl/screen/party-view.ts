@@ -3,6 +3,7 @@ import { ChampionsDex } from '@core/dex/champions-dex';
 import { withAlpha } from '@core/gl/gl-renderer';
 import { BattleChoices } from '@features/battle/state/battle-choices';
 import { BattleStore } from '@features/battle/state/battle-store';
+import { pressed } from '@core/gl/ui/retro-kit';
 import { ScreenContext, drawKeys, write } from './screen-context';
 import { CARD_H, CARD_W, drawTeamCard, ownCard } from './team-card';
 
@@ -69,7 +70,7 @@ export class PartyView {
     for (const entry of this.cards()) {
       const box = { x: entry.x, y: entry.y, w: CARD_W, h: CARD_H };
       const focused = ctx.focus.control({ id: entry.id, ...box, accept: () => this.pick(entry) });
-      drawTeamCard(ctx, entry.x, entry.y, entry.card, { side: 'p1', dim: !entry.allowed, focused });
+      pressed(ctx, entry.id, box, () => drawTeamCard(ctx, entry.x, entry.y, entry.card, { side: 'p1', dim: !entry.allowed, focused }));
     }
   }
 

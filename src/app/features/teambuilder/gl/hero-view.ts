@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { ChampionsDex, DexMega, DexSpecies } from '@core/dex/champions-dex';
 import { CanvasKeyboard } from '@core/gl/ui/canvas-keyboard';
-import { Box, UiContext, fitStyle, label } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, fitStyle, label, pressed } from '@core/gl/ui/retro-kit';
 import { menuFocus } from '@core/gl/ui/menu-kit';
 import { STAT_IDS } from '@features/teambuilder/data/game-rules';
 import { MAX_MOVES, PokemonSet } from '@features/teambuilder/models/team';
@@ -136,8 +136,10 @@ export class HeroView {
       accept: model.openSpecies,
       move: (direction) => direction === 'right' && ctx.focus.has(ITEM_ID) && (ctx.focus.focus(ITEM_ID), true),
     });
-    drawHeroName(ctx, box, form, set);
-    if (focused) menuFocus(ctx, speciesBox, 14);
+    pressed(ctx, SPECIES_ID, speciesBox, () => {
+      drawHeroName(ctx, box, form, set);
+      if (focused) menuFocus(ctx, speciesBox, 14);
+    });
     drawHeroTypes(ctx, box, form, set);
 
     const fieldW = (box.w - 48 - 12) / 2;
@@ -163,10 +165,12 @@ export class HeroView {
           },
         }),
     });
-    field(ctx, box, focused, !set);
-    label(ctx, 'Nickname', box.x + 14, box.y + 18, { size: 16 }, p.muted);
-    label(ctx, set?.name || 'None', box.x + 14, box.y + 44, { size: 22 }, set?.name ? p.ink : p.muted, { maxWidth: box.w - 28 });
-    if (focused) menuFocus(ctx, box, 14);
+    pressed(ctx, NICKNAME_ID, box, () => {
+      field(ctx, box, focused, !set);
+      label(ctx, 'Nickname', box.x + 14, box.y + 18, { size: 16 }, p.muted);
+      label(ctx, set?.name || 'None', box.x + 14, box.y + 44, { size: 22 }, set?.name ? p.ink : p.muted, { maxWidth: box.w - 28 });
+      if (focused) menuFocus(ctx, box, 14);
+    });
   }
 
   private drawGender(ctx: UiContext, box: Box, model: HeroModel): void {
@@ -179,10 +183,12 @@ export class HeroView {
       model.gender(genders[(index + 1) % genders.length]);
     };
     const focused = canChange && ctx.focus.control({ id: GENDER_ID, ...box, accept: next });
-    field(ctx, box, focused, !canChange);
-    label(ctx, 'Gender', box.x + 14, box.y + 18, { size: 16 }, p.muted);
-    label(ctx, genderName(model), box.x + 14, box.y + 44, { size: 22 }, p.ink, { maxWidth: box.w - 28 });
-    if (focused) menuFocus(ctx, box, 14);
+    pressed(ctx, GENDER_ID, box, () => {
+      field(ctx, box, focused, !canChange);
+      label(ctx, 'Gender', box.x + 14, box.y + 18, { size: 16 }, p.muted);
+      label(ctx, genderName(model), box.x + 14, box.y + 44, { size: 22 }, p.ink, { maxWidth: box.w - 28 });
+      if (focused) menuFocus(ctx, box, 14);
+    });
   }
 
   private drawCompact(ctx: UiContext, box: Box, model: HeroModel): void {

@@ -2,6 +2,7 @@ import { PressKey, pillKeys } from '@core/input/console-keys';
 import { Align, CanvasFocus, drawText, pillTarget } from '../canvas-ui';
 import { GlRenderer, Rgba, Texture, withAlpha } from '../gl-renderer';
 import { GlSprites } from '../gl-sprites';
+import { drawPressed, pressIn as pressInView } from '../press-mark';
 import { TextStyle, TextTextures } from '../gl-textures';
 import { Palette } from './gl-theme';
 
@@ -40,6 +41,25 @@ export function label(
   return drawText(ctx.renderer, ctx.text, value, x, cy, style, color, options);
 }
 
+/**
+ * Draws the control `id` (or any of `ids`) pressed while it's just been pressed, by A or a tap: a
+ * little smaller and lower for a moment, as the home menu's options. Every pressable thing of the
+ * kit draws itself through it; a screen's own controls do the same.
+ */
+export function pressed(ctx: Pick<UiContext, 'renderer' | 'focus'>, id: string | readonly string[], box: Box, draw: () => void): void {
+  drawPressed(ctx.renderer, box, pressAmount(ctx.focus, id), draw);
+}
+
+/** How far in the control `id` (or the most of `ids`) is being pressed, 0 to 1. */
+function pressAmount(focus: CanvasFocus, id: string | readonly string[]): number {
+  return typeof id === 'string' ? focus.pressAmount(id) : Math.max(0, ...id.map((one) => focus.pressAmount(one)));
+}
+
+/** pressed() for drawing that doesn't fit in a callback: what's drawn until the returned function is called comes out pressed. */
+export function pressIn(ctx: Pick<UiContext, 'renderer' | 'focus'>, id: string | readonly string[], box: Box): () => void {
+  return pressInView(ctx.renderer, box, pressAmount(ctx.focus, id));
+}
+
 /** The focus ring (yellow, amber in light), just inside the box. */
 export function focusRing(ctx: UiContext, box: Box, radius = 6): void {
   ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: [0, 0, 0, 0], stroke: ctx.palette.focus, radius, border: 3 });
@@ -76,13 +96,18 @@ export function keysLegend(
   let x = right;
   [...keys].reverse().forEach(([key, text], i) => {
     const end = x;
-    x -= ctx.text.measure(text, { size });
-    label(ctx, text, x, cy, { size }, options.color ?? ctx.palette.ink);
+    const textX = x - ctx.text.measure(text, { size });
     const width = Math.max(36, ctx.text.measure(key, { size: 14, bold: true }) + 14);
-    x -= 8 + width;
-    pill(ctx, key, x, cy, 28);
-    const box = pillKeys(key).length > 1 ? { x: x - 4, y: cy - 14, w: width + 8, h: 28 } : { x: x - 6, y: cy - 14, w: end - x + 12, h: 28 };
-    pillTarget(ctx, `keys-${Math.round(cy)}-${i}`, box, key);
+    x = textX - 8 - width;
+    const pillX = x;
+    const count = pillKeys(key).length;
+    const box = count > 1 ? { x: x - 4, y: cy - 14, w: width + 8, h: 28 } : { x: x - 6, y: cy - 14, w: end - x + 12, h: 28 };
+    const id = `keys-${Math.round(cy)}-${i}`;
+    pressed(ctx, count > 1 ? Array.from({ length: count }, (_, k) => `${id}-${k}`) : id, box, () => {
+      label(ctx, text, textX, cy, { size }, options.color ?? ctx.palette.ink);
+      pill(ctx, key, pillX, cy, 28);
+    });
+    pillTarget(ctx, id, box, key);
     x -= 24;
   });
   return x;
@@ -107,15 +132,17 @@ export function button(ctx: UiContext, id: string, box: Box, text: string, optio
   const fill = options.disabled ? p.disabledFill : options.primary ? p.accent : p.button;
   const border = options.disabled ? p.disabledBorder : options.primary ? p.bar : p.outline;
   const ink = options.disabled ? p.disabledInk : options.primary ? WHITE : p.ink;
-  ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill, stroke: border, radius: 6, border: 2 });
-  const size = options.size ?? 18;
-  if (options.shortcut) {
-    const width = pill(ctx, options.shortcut, box.x + 10, box.y + box.h / 2);
-    label(ctx, text, box.x + 10 + width + (box.w - 20 - width) / 2, box.y + box.h / 2, { size, bold: true }, ink, { align: 'center', maxWidth: box.w - width - 24 });
-  } else {
-    label(ctx, text, box.x + box.w / 2, box.y + box.h / 2, { size, bold: true }, ink, { align: 'center', maxWidth: box.w - 16 });
-  }
-  if (focused) focusRing(ctx, box);
+  pressed(ctx, id, box, () => {
+    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill, stroke: border, radius: 6, border: 2 });
+    const size = options.size ?? 18;
+    if (options.shortcut) {
+      const width = pill(ctx, options.shortcut, box.x + 10, box.y + box.h / 2);
+      label(ctx, text, box.x + 10 + width + (box.w - 20 - width) / 2, box.y + box.h / 2, { size, bold: true }, ink, { align: 'center', maxWidth: box.w - width - 24 });
+    } else {
+      label(ctx, text, box.x + box.w / 2, box.y + box.h / 2, { size, bold: true }, ink, { align: 'center', maxWidth: box.w - 16 });
+    }
+    if (focused) focusRing(ctx, box);
+  });
   return focused;
 }
 
@@ -135,14 +162,16 @@ export function stepper(ctx: UiContext, id: string, box: Box, name: string, valu
       return true;
     },
   });
-  ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.button, stroke: p.outline, radius: 6, border: 2 });
-  label(ctx, name, box.x + 16, box.y + box.h / 2, { size: 18, bold: true }, p.ink, { maxWidth: box.w * 0.45 });
-  const valueRight = box.x + box.w - 16;
-  label(ctx, '▶', valueRight, box.y + box.h / 2, { size: 14 }, focused ? p.accentText : p.muted, { align: 'right' });
-  const valueWidth = box.w * 0.5 - 60;
-  label(ctx, value, valueRight - 28 - valueWidth / 2, box.y + box.h / 2, { size: 18 }, p.ink, { align: 'center', maxWidth: valueWidth });
-  label(ctx, '◀', valueRight - valueWidth - 40, box.y + box.h / 2, { size: 14 }, focused ? p.accentText : p.muted);
-  if (focused) focusRing(ctx, box);
+  pressed(ctx, id, box, () => {
+    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.button, stroke: p.outline, radius: 6, border: 2 });
+    label(ctx, name, box.x + 16, box.y + box.h / 2, { size: 18, bold: true }, p.ink, { maxWidth: box.w * 0.45 });
+    const valueRight = box.x + box.w - 16;
+    label(ctx, '▶', valueRight, box.y + box.h / 2, { size: 14 }, focused ? p.accentText : p.muted, { align: 'right' });
+    const valueWidth = box.w * 0.5 - 60;
+    label(ctx, value, valueRight - 28 - valueWidth / 2, box.y + box.h / 2, { size: 18 }, p.ink, { align: 'center', maxWidth: valueWidth });
+    label(ctx, '◀', valueRight - valueWidth - 40, box.y + box.h / 2, { size: 14 }, focused ? p.accentText : p.muted);
+    if (focused) focusRing(ctx, box);
+  });
   return focused;
 }
 
@@ -155,9 +184,11 @@ export function tabs(ctx: UiContext, id: string, box: Box, names: readonly strin
     const tab = { x: box.x + i * (width + gap), y: box.y, w: width, h: box.h };
     const focused = ctx.focus.control({ id: `${id}-${i}`, ...tab, accept: () => select(i) });
     const on = i === active;
-    ctx.renderer.rect(tab.x, tab.y, tab.w, tab.h, { fill: on ? p.select : p.button, stroke: on ? p.accentText : p.outline, radius: 6, border: 2 });
-    label(ctx, name, tab.x + tab.w / 2, tab.y + tab.h / 2, { size: 18, bold: true }, on ? p.ink : p.muted, { align: 'center', maxWidth: tab.w - 12 });
-    if (focused) focusRing(ctx, tab);
+    pressed(ctx, `${id}-${i}`, tab, () => {
+      ctx.renderer.rect(tab.x, tab.y, tab.w, tab.h, { fill: on ? p.select : p.button, stroke: on ? p.accentText : p.outline, radius: 6, border: 2 });
+      label(ctx, name, tab.x + tab.w / 2, tab.y + tab.h / 2, { size: 18, bold: true }, on ? p.ink : p.muted, { align: 'center', maxWidth: tab.w - 12 });
+      if (focused) focusRing(ctx, tab);
+    });
   });
 }
 
@@ -168,11 +199,13 @@ export function tabs(ctx: UiContext, id: string, box: Box, names: readonly strin
 export function textField(ctx: UiContext, id: string, box: Box, value: string, options: { placeholder?: string; masked?: boolean; edit: () => void }): boolean {
   const p = ctx.palette;
   const focused = ctx.focus.control({ id, ...box, accept: options.edit });
-  ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.input, stroke: p.outline, radius: 6, border: 2 });
-  const shown = options.masked ? '•'.repeat(value.length) : value;
-  if (shown) label(ctx, shown, box.x + 12, box.y + box.h / 2, { size: 18 }, p.ink, { maxWidth: box.w - 24, fast: true });
-  else label(ctx, options.placeholder ?? '', box.x + 12, box.y + box.h / 2, { size: 18 }, p.muted, { maxWidth: box.w - 24 });
-  if (focused) focusRing(ctx, box);
+  pressed(ctx, id, box, () => {
+    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.input, stroke: p.outline, radius: 6, border: 2 });
+    const shown = options.masked ? '•'.repeat(value.length) : value;
+    if (shown) label(ctx, shown, box.x + 12, box.y + box.h / 2, { size: 18 }, p.ink, { maxWidth: box.w - 24, fast: true });
+    else label(ctx, options.placeholder ?? '', box.x + 12, box.y + box.h / 2, { size: 18 }, p.muted, { maxWidth: box.w - 24 });
+    if (focused) focusRing(ctx, box);
+  });
   return focused;
 }
 
@@ -277,18 +310,18 @@ export class ListView {
           return false;
         },
       });
-      drawRow({ box, index, focused });
+      pressed(ctx, `${this.id}-${index}`, box, () => drawRow({ box, index, focused }));
     }
     // Arrows when there's more above or below: tapped, a page that way.
     if (!this.arrows) return;
     const p = ctx.palette;
     const below = y + this.visible * (this.rowHeight + this.gap) + 4;
     if (this.start > 0) {
-      label(ctx, '▲', x + width - 14, y - 12, { size: 14 }, p.muted, { align: 'center' });
+      pressed(ctx, `${this.id}-up`, { x: x + width - 24, y: y - 22, w: 20, h: 20 }, () => label(ctx, '▲', x + width - 14, y - 12, { size: 14 }, p.muted, { align: 'center' }));
       ctx.focus.control({ id: `${this.id}-up`, x: x + width - 50, y: y - 34, w: 72, h: 44, skip: true, accept: () => this.page(-1, count, ctx.focus) });
     }
     if (end < count) {
-      label(ctx, '▼', x + width - 14, below, { size: 14 }, p.muted, { align: 'center' });
+      pressed(ctx, `${this.id}-down`, { x: x + width - 24, y: below - 10, w: 20, h: 20 }, () => label(ctx, '▼', x + width - 14, below, { size: 14 }, p.muted, { align: 'center' }));
       ctx.focus.control({ id: `${this.id}-down`, x: x + width - 50, y: below - 22, w: 72, h: 44, skip: true, accept: () => this.page(1, count, ctx.focus) });
     }
   }
@@ -313,8 +346,10 @@ export function fitStyle(text: Pick<TextTextures, 'measure'>, value: string, sty
 export function arrowButton(ctx: UiContext, id: string, box: Box, arrow: string, enabled: boolean, accept: () => void): void {
   const p = ctx.palette;
   const focused = enabled && ctx.focus.control({ id, ...box, skip: true, accept });
-  ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: enabled ? (focused ? p.select : p.button) : withAlpha(p.button, 0.4), stroke: enabled ? p.outline : withAlpha(p.outline, 0.4), radius: 8, border: 2 });
-  label(ctx, arrow, box.x + box.w / 2, box.y + box.h / 2, { size: 18, bold: true }, enabled ? p.ink : withAlpha(p.ink, 0.35), { align: 'center' });
+  pressed(ctx, id, box, () => {
+    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: enabled ? (focused ? p.select : p.button) : withAlpha(p.button, 0.4), stroke: enabled ? p.outline : withAlpha(p.outline, 0.4), radius: 8, border: 2 });
+    label(ctx, arrow, box.x + box.w / 2, box.y + box.h / 2, { size: 18, bold: true }, enabled ? p.ink : withAlpha(p.ink, 0.35), { align: 'center' });
+  });
 }
 
 /**

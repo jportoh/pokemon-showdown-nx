@@ -3,7 +3,7 @@ import { ChampionsDex } from '@core/dex/champions-dex';
 import { CanvasFocus } from '@core/gl/canvas-ui';
 import { Rgba, mixRgba, withAlpha } from '@core/gl/gl-renderer';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
-import { Box, UiContext, label } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, label, pressed } from '@core/gl/ui/retro-kit';
 
 import { MAX_TEAM_SIZE, Team } from '@features/teambuilder/models/team';
 import { formatLabel } from '@shared/data/formats';
@@ -247,8 +247,7 @@ export class TeamGridView {
         held = () => this.drawHeld(ctx, drawn, team);
         continue;
       }
-      if (team) this.drawTeam(ctx, drawn, team, focused);
-      else this.drawNew(ctx, drawn, focused);
+      pressed(ctx, teamCardId(index), drawn, () => (team ? this.drawTeam(ctx, drawn, team, focused) : this.drawNew(ctx, drawn, focused)));
       fadeIn(ctx, drawn, shown);
     }
     held?.();

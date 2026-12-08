@@ -3,7 +3,7 @@ import { Rgba, rgba, withAlpha } from '@core/gl/gl-renderer';
 import { STAGE_H, STAGE_W } from '@core/gl/gl-stage';
 import { pillTarget, textSkeleton } from '@core/gl/canvas-ui';
 import { PAGE_BAR_H } from '@core/gl/ui/page-bar';
-import { Box, UiContext, label } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, label, pressIn, pressed } from '@core/gl/ui/retro-kit';
 import { menuFocus } from '@core/gl/ui/menu-kit';
 import { TextStyle } from '@core/gl/gl-textures';
 import { maskOf } from '@core/gl/ui/masks';
@@ -108,11 +108,13 @@ export function typePills(ctx: UiContext, types: readonly string[], x: number, y
 export function searchBox(ctx: UiContext, id: string, box: Box, query: string, placeholder: string, range: string, edit: () => void): void {
   const p = ctx.palette;
   const focused = ctx.focus.control({ id, ...box, accept: edit });
+  const release = pressIn(ctx, id, box);
   ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.input, stroke: focused ? p.accentText : p.rim, border: focused ? 3 : 2, radius: 14 });
   const cy = box.y + box.h / 2;
   const left = box.x + 26 + keyPill(ctx, ROLE_KEYS.search.label, box.x + 14, cy);
   const rangeW = label(ctx, range, box.x + box.w - 16, cy, { size: 17 }, p.muted, { align: 'right' });
   label(ctx, query || placeholder, left, cy, { size: 20 }, query ? p.ink : p.muted, { maxWidth: box.x + box.w - 28 - rangeW - left, fast: !!query });
+  release();
 }
 
 /** A coloured pill with white text (a type, a move's category), `height` high; returns its width. */
@@ -220,8 +222,11 @@ export function tabStrip(ctx: UiContext, tabs: readonly TabSpec[], keys: boolean
     const box = { x, y, w: TAB_W, h: TAB_H };
     const focused = !tab.disabled && ctx.focus.control({ id: tab.id, ...box, accept: tab.accept, skip: true });
     // Round tabs as the menu's buttons: the one shown lit and ringed in the accent.
-    renderer.rect(x, y + 4, TAB_W, TAB_H - 8, { fill: tab.on ? p.select : focused ? p.button : p.panel, stroke: tab.on ? p.accentText : p.rim, radius: (TAB_H - 8) / 2, border: tab.on ? 3 : 1 });
-    label(ctx, tab.text, x + TAB_W / 2, cy + 1, { size: 20, bold: true }, tab.on ? p.ink : tab.disabled ? p.rim : p.muted, { align: 'center', maxWidth: TAB_W - 16 });
+    const tabX = x;
+    pressed(ctx, tab.id, box, () => {
+      renderer.rect(tabX, y + 4, TAB_W, TAB_H - 8, { fill: tab.on ? p.select : focused ? p.button : p.panel, stroke: tab.on ? p.accentText : p.rim, radius: (TAB_H - 8) / 2, border: tab.on ? 3 : 1 });
+      label(ctx, tab.text, tabX + TAB_W / 2, cy + 1, { size: 20, bold: true }, tab.on ? p.ink : tab.disabled ? p.rim : p.muted, { align: 'center', maxWidth: TAB_W - 16 });
+    });
     x += TAB_W + 8;
   }
   if (keys) x += 2 + keyPillButton(ctx, 'tabs-r', 'R', x + 2, cy);
@@ -297,6 +302,7 @@ export function shortcutButton(
 ): void {
   const p = ctx.palette;
   const focused = !options.disabled && ctx.focus.control({ id, ...box, accept: options.accept, skip: true });
+  const release = pressIn(ctx, id, box);
   const fill = options.disabled ? p.rim : options.primary ? p.accent : focused ? p.select : p.panel;
   const stroke = options.disabled ? p.rim : options.primary ? p.accentHover : focused ? p.accentText : p.rim;
   const held = options.held && options.held.progress > 0 ? options.held : null;
@@ -318,6 +324,7 @@ export function shortcutButton(
     maxWidth: box.x + box.w - 6 - textLeft,
   });
   if (focused) menuFocus(ctx, box);
+  release();
 }
 
 /** How far an entrance has come, 0 to 1 (easing out): `delay` ms after `since`, over `ms`. */

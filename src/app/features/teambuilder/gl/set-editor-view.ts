@@ -5,7 +5,7 @@ import { CanvasFocus } from '@core/gl/canvas-ui';
 import { HOLD_FILL, HoldAction } from '@core/gl/ui/hold-action';
 import { KeyboardNavigation } from '@core/input/keyboard-navigation';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
-import { UiContext, label } from '@core/gl/ui/retro-kit';
+import { UiContext, label, pressed } from '@core/gl/ui/retro-kit';
 import { MAX_TEAM_SIZE, PokemonSet, Team } from '@features/teambuilder/models/team';
 import { TeamStore } from '@features/teambuilder/state/team-store';
 import { CalcState } from '@features/teambuilder/calc/calc-state';
@@ -304,10 +304,12 @@ export class SetEditorView {
       const set = sets[i];
       if (set) ctx.focus.control({ id: `editor-slot-${i}`, ...box, accept: () => this.openSlot(i), skip: true });
       const edited = i === this.index();
-      ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: edited ? p.select : set ? p.button : [0, 0, 0, 0], stroke: edited ? p.accentText : p.rim, radius: 6, border: 2 });
-      const form = set ? (this.dex.mega(set.species, set.item) ?? this.dex.species(set.species)) : undefined;
-      const sprite = form ? ctx.images.sprite(form.sprite, false, ImagePriority.Screen) : null;
-      if (sprite) ctx.renderer.rect(box.x + 2, box.y + 2, SLOT - 4, SLOT - 4, { fill: WHITE, texture: sprite });
+      pressed(ctx, `editor-slot-${i}`, box, () => {
+        ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: edited ? p.select : set ? p.button : [0, 0, 0, 0], stroke: edited ? p.accentText : p.rim, radius: 6, border: 2 });
+        const form = set ? (this.dex.mega(set.species, set.item) ?? this.dex.species(set.species)) : undefined;
+        const sprite = form ? ctx.images.sprite(form.sprite, false, ImagePriority.Screen) : null;
+        if (sprite) ctx.renderer.rect(box.x + 2, box.y + 2, SLOT - 4, SLOT - 4, { fill: WHITE, texture: sprite });
+      });
     }
     if (!keys) return left;
     const zlW = keyPillWidth(ctx, 'ZL');
@@ -412,11 +414,13 @@ export class SetEditorView {
     const summaryW = Math.max(0, Math.min(ctx.text.measure(summary, { size: 17 }), EDIT_RIGHT - tabsEnd - 24 - fixedW));
     const box = { x: EDIT_RIGHT - fixedW - summaryW, y: HEADER_CY - 22, w: fixedW + summaryW, h: 44 };
     const focused = ctx.focus.control({ id: 'calcs-field', ...box, skip: true, keepFocus: true, accept: () => this.pressFieldOpen() });
-    ctx.renderer.rect(box.x, box.y + 1, box.w, box.h - 2, { fill: focused ? p.select : p.panel, stroke: p.rim, radius: 21, border: 1 });
-    let x = box.x + 12;
-    x += keyPill(ctx, key, x, HEADER_CY) + 10;
-    x += label(ctx, 'Field', x, HEADER_CY, style, p.ink) + 12;
-    label(ctx, summary, x, HEADER_CY, { size: 17 }, p.muted, { maxWidth: summaryW });
+    pressed(ctx, 'calcs-field', box, () => {
+      ctx.renderer.rect(box.x, box.y + 1, box.w, box.h - 2, { fill: focused ? p.select : p.panel, stroke: p.rim, radius: 21, border: 1 });
+      let x = box.x + 12;
+      x += keyPill(ctx, key, x, HEADER_CY) + 10;
+      x += label(ctx, 'Field', x, HEADER_CY, style, p.ink) + 12;
+      label(ctx, summary, x, HEADER_CY, { size: 17 }, p.muted, { maxWidth: summaryW });
+    });
   }
 
   /**

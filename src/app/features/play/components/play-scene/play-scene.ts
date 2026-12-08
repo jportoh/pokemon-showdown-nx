@@ -572,6 +572,7 @@ export class PlayScene {
     drawSlantedButton(ctx, {
       ...box,
       f: this.battleFocus,
+      press: ctx.focus.pressAmount('battle'),
       alpha: enabled ? 1 : 0.6,
       title: this.searching() ? 'CANCEL' : 'BATTLE!',
       titleSize: 42,
@@ -612,6 +613,7 @@ export class PlayScene {
     drawSlantedButton(ctx, {
       ...box,
       f: this.challengeFocus,
+      press: ctx.focus.pressAmount('challenge'),
       alpha: enabled ? 1 : 0.6,
       title,
       titleSize: 22,

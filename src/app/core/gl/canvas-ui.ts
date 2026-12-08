@@ -3,6 +3,7 @@ import { CanvasAction } from '@core/input/keyboard-navigation';
 import { GlRenderer, Rgba, rgba, withAlpha } from './gl-renderer';
 import { TEXT_PAD, TextStyle, TextTextures } from './gl-textures';
 import type { GlyphAtlas } from './glyph-atlas';
+import { pressMark } from './press-mark';
 
 export type Align = 'left' | 'center' | 'right';
 
@@ -201,6 +202,7 @@ export class CanvasFocus {
   accept(): boolean {
     const control = this.controls.find((c) => c.id === this.focused);
     if (!control?.accept) return false;
+    pressMark.mark(this, control.id);
     control.accept();
     return true;
   }
@@ -211,6 +213,7 @@ export class CanvasFocus {
     if (!control) return false;
     if (!control.keepFocus) this.focused = control.id;
     if (!control.accept) return false;
+    pressMark.mark(this, control.id);
     this.clicking = true;
     try {
       control.accept();
@@ -218,6 +221,11 @@ export class CanvasFocus {
       this.clicking = false;
     }
     return true;
+  }
+
+  /** How far in the control `id` is being pressed, 0 to 1 (just pressed, by A or a tap): to draw it so (drawPressed). */
+  pressAmount(id: string): number {
+    return pressMark.amount(this, id);
   }
 
   /** The control drawn last (on top) under a point. */

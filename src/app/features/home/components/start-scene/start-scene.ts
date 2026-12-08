@@ -371,6 +371,7 @@ export class StartScene {
         ...box,
         x: box.x + slide * (1 + i * 0.3),
         f: this.eased(door.id, ease),
+        press: this.focus.pressAmount(door.id),
         alpha,
         title: door.title,
         titleSize: 34,
@@ -439,6 +440,7 @@ export class StartScene {
     drawSlantedButton(ctx, {
       ...box,
       f: this.eased('form-submit', ease),
+      press: this.focus.pressAmount('form-submit'),
       alpha: alpha * (ready || this.canRetry() ? 1 : 0.5),
       title: this.canRetry() ? 'TRY AGAIN NOW' : this.login.state().loggingIn ? 'LOGGING IN…' : 'LOG IN',
       titleSize: 30,
@@ -465,6 +467,7 @@ export class StartScene {
     drawSlantedButton(ctx, {
       ...box,
       f: this.eased('welcome-continue', ease),
+      press: this.focus.pressAmount('welcome-continue'),
       alpha: alpha * (this.canSubmit() || this.canRetry() ? 1 : 0.5),
       title: this.canRetry() ? 'TRY AGAIN NOW' : this.login.state().loggingIn ? 'LOGGING IN…' : `CONTINUE AS ${this.remembered.toUpperCase()}`,
       titleSize: 30,

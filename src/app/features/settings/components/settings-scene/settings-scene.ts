@@ -10,7 +10,7 @@ import { GlTheme, themeSwatch } from '@core/gl/ui/gl-theme';
 import { Chip, drawGround, drawSlantedButton, drawSprite } from '@core/gl/ui/menu-kit';
 import { PageBar } from '@core/gl/ui/page-bar';
 import { PixelIconName } from '@core/gl/ui/pixel-icons';
-import { UiContext, keysLegend, label } from '@core/gl/ui/retro-kit';
+import { UiContext, keysLegend, label, pressed } from '@core/gl/ui/retro-kit';
 import { CanvasAction } from '@core/input/keyboard-navigation';
 import { APPEARANCES, AppSettings, SOUNDTRACKS, SoundtrackId, THEMES, VOLUME_STEP } from '@core/settings/app-settings';
 import { codeSource } from '@core/runtime/code-source';
@@ -502,6 +502,7 @@ export class SettingsScene {
         ...box,
         x: box.x + nudge - (1 - arrive) * 60,
         f: this.eased(id, ease, inRows && i === shown ? 0.35 : 0),
+        press: this.focus.pressAmount(id),
         alpha: arrive,
         title: group.title,
         titleSize: 24,
@@ -562,7 +563,12 @@ export class SettingsScene {
     const rows = this.rows();
     // A hidden row (the beta switch, until it's found) leaves no gap.
     const shownRows = group.rows.flatMap((id) => rows.find((r) => r.id === id) ?? []);
-    shownRows.forEach((row, i) => this.drawRow(ctx, row, ROW.y + i * ROW.step, this.eased(`row-${row.id}`, ease), alpha));
+    shownRows.forEach((row, i) => {
+      const y = ROW.y + i * ROW.step;
+      const id = `row-${row.id}`;
+      // The row sinks for a press on it, or on one of its arrows.
+      pressed(ctx, [id, `${id}-less`, `${id}-more`], { x: ROW.x, y, w: ROW.w, h: ROW.h }, () => this.drawRow(ctx, row, y, this.eased(id, ease), alpha));
+    });
   }
 
   /** One setting: its name and detail, its control at the right. Left/right change it; left on a switch goes back to the groups. */

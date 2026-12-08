@@ -2,7 +2,7 @@ import { CanvasAction } from '@core/input/keyboard-navigation';
 import { CanvasFocus } from '../canvas-ui';
 import { ImagePriority } from '../sprite-bitmaps';
 import { drawKeyButton, menuModal } from './menu-kit';
-import { Box, UiContext, arrowButton, label } from './retro-kit';
+import { Box, UiContext, arrowButton, label, pressed } from './retro-kit';
 import { maskOf } from './masks';
 
 /** One choice in the picker. */
@@ -154,14 +154,16 @@ export class OptionPickerView {
         move: (direction) => this.step(index, direction),
       });
       const chosen = option.id === this.selected;
-      // The menu's rows: the focused one ringed in the accent, the one picked so far lit.
-      if (chosen || focused) renderer.rect(box.x, box.y, box.w, box.h, { fill: p.select, stroke: p.accentText, border: focused ? 3 : 0, radius: 14 });
-      if (chosen) renderer.image(cursor, box.x + 12, box.y + (box.h - 28) / 2, 4, p.accentText);
-      label(ctx, option.title, box.x + 44, y + this.layout.titleCy, { size: 24, bold: true }, p.ink, { maxWidth: this.layout.titleWidth });
-      label(ctx, option.detail, box.x + 44, y + this.layout.detailCy, { size: 16 }, p.muted, { maxWidth: this.layout.titleWidth });
-      (option.sprites ?? []).forEach((sprite, i) => {
-        const texture = ctx.images.sprite(sprite, false, ImagePriority.Screen);
-        if (texture) renderer.rect(box.x + SPRITES_LEFT + i * SPRITE_STEP, y, SPRITE_SIZE, SPRITE_SIZE, { fill: [1, 1, 1, 1], texture });
+      pressed({ renderer, focus: this.focus }, this.optionId(option.id), box, () => {
+        // The menu's rows: the focused one ringed in the accent, the one picked so far lit.
+        if (chosen || focused) renderer.rect(box.x, box.y, box.w, box.h, { fill: p.select, stroke: p.accentText, border: focused ? 3 : 0, radius: 14 });
+        if (chosen) renderer.image(cursor, box.x + 12, box.y + (box.h - 28) / 2, 4, p.accentText);
+        label(ctx, option.title, box.x + 44, y + this.layout.titleCy, { size: 24, bold: true }, p.ink, { maxWidth: this.layout.titleWidth });
+        label(ctx, option.detail, box.x + 44, y + this.layout.detailCy, { size: 16 }, p.muted, { maxWidth: this.layout.titleWidth });
+        (option.sprites ?? []).forEach((sprite, i) => {
+          const texture = ctx.images.sprite(sprite, false, ImagePriority.Screen);
+          if (texture) renderer.rect(box.x + SPRITES_LEFT + i * SPRITE_STEP, y, SPRITE_SIZE, SPRITE_SIZE, { fill: [1, 1, 1, 1], texture });
+        });
       });
     }
   }

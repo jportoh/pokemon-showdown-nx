@@ -4,6 +4,7 @@ import { Palette } from '@core/gl/ui/gl-theme';
 import { BATTLE_SHORTCUTS, ROLE_KEYS } from '@core/input/console-keys';
 import { pillTarget } from '@core/gl/canvas-ui';
 import { BattleStore, timerSecondsLeft } from '@features/battle/state/battle-store';
+import { pressIn } from '@core/gl/ui/retro-kit';
 import { INK, ScreenContext, hint, keyChip, write } from './screen-context';
 
 /** The timer turns red with this little left of the turn (the last minute). */
@@ -145,6 +146,7 @@ export class HeaderView {
       const low = running && seconds !== null && seconds <= LOW_SECONDS;
       const box = { x: BADGE.x, y: 7, w: BADGE.w, h: 30 };
       if (canToggle) ctx.focus.control({ id: 'header-timer', ...box, accept: toggle, skip: true });
+      const release = pressIn(ctx, 'header-timer', box);
       renderer.rect(box.x, box.y, box.w, box.h, { fill: low ? p.danger : p.rim, radius: 15 });
       const ink = low ? p.contrast : running ? p.ink : p.muted;
       // A clock whose hand ticks every second while it runs; two pause bars while it's stopped.
@@ -160,6 +162,7 @@ export class HeaderView {
       }
       const text = seconds === null ? 'On' : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
       write(ctx, text, box.x + 36, cy, { size: 15, bold: true }, ink);
+      release();
       return;
     }
     if (canToggle && !this.store.result()) {

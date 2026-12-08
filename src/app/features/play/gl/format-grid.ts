@@ -2,7 +2,7 @@ import { pillTarget } from '@core/gl/canvas-ui';
 import { Texture, mixRgba, withAlpha } from '@core/gl/gl-renderer';
 import { STAGE_W } from '@core/gl/gl-stage';
 import { SLANT } from '@core/gl/ui/menu-kit';
-import { Box, UiContext, label, paragraph, pill } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, label, paragraph, pill, pressIn, pressed } from '@core/gl/ui/retro-kit';
 import { battlePlate } from '@features/play/gl/format-carousel';
 import { PlayableFormat } from '@shared/data/formats';
 
@@ -189,11 +189,11 @@ export class FormatGridView {
       // A finger can't scroll: the bar's halves page the grid (its ▲ ▼ ends say so).
       const half = VIEW.h / 2;
       if (this.target > 0) {
-        label(ctx, '▲', STAGE_W - 12, VIEW.y - 2, { size: 12 }, p.muted, { align: 'center' });
+        pressed(ctx, 'grid-page-up', { x: STAGE_W - 20, y: VIEW.y - 10, w: 16, h: 16 }, () => label(ctx, '▲', STAGE_W - 12, VIEW.y - 2, { size: 12 }, p.muted, { align: 'center' }));
         ctx.focus.control({ id: 'grid-page-up', x: STAGE_W - 34, y: VIEW.y, w: 34, h: half, skip: true, accept: () => this.page(ctx, -1) });
       }
       if (this.target < maxScroll) {
-        label(ctx, '▼', STAGE_W - 12, VIEW.y + VIEW.h + 2, { size: 12 }, p.muted, { align: 'center' });
+        pressed(ctx, 'grid-page-down', { x: STAGE_W - 20, y: VIEW.y + VIEW.h - 6, w: 16, h: 16 }, () => label(ctx, '▼', STAGE_W - 12, VIEW.y + VIEW.h + 2, { size: 12 }, p.muted, { align: 'center' }));
         ctx.focus.control({ id: 'grid-page-down', x: STAGE_W - 34, y: VIEW.y + half, w: 34, h: half, skip: true, accept: () => this.page(ctx, 1) });
       }
     }
@@ -264,6 +264,7 @@ export class FormatGridView {
     });
     if (!shown) return;
     const box: Box = { x: tile.x, y: screenY, w: TILE_W, h: TILE_H };
+    const release = pressIn(ctx, tile.id, box);
     const alpha = usable ? 1 : tile.soon ? 0.55 : 0.45;
     const lift = focused ? 3 : 0;
     const y = box.y - lift;
@@ -308,5 +309,6 @@ export class FormatGridView {
       renderer.rect(cx - 4, y + box.h - 24, 8, 8, { fill: p.accentText, radius: 4 });
     }
     if (focused) renderer.rect(box.x, y, box.w, box.h, { fill: [0, 0, 0, 0], stroke: p.accentText, border: 4, radius: 12, skew: SLANT });
+    release();
   }
 }

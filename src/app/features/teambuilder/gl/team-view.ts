@@ -5,7 +5,7 @@ import { withAlpha } from '@core/gl/gl-renderer';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
 import { CanvasKeyboard } from '@core/gl/ui/canvas-keyboard';
 import { HOLD_FILL, HoldAction } from '@core/gl/ui/hold-action';
-import { Box, UiContext, fitStyle, label } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, fitStyle, label, pressed } from '@core/gl/ui/retro-kit';
 import { menuFocus } from '@core/gl/ui/menu-kit';
 import { KeyboardNavigation } from '@core/input/keyboard-navigation';
 import { MAX_MOVES, MAX_TEAM_SIZE, PokemonSet, Team } from '@features/teambuilder/models/team';
@@ -156,8 +156,7 @@ export class TeamView {
       const isFocused = reachable && ctx.focus.control({ id: slotId(i), ...box, accept: () => actions.edit(i) });
       const shown = entrance(now, this.enteredAt, i * STAGGER_MS);
       const drawn = { ...box, x: box.x + (1 - shown) * SLIDE * this.from };
-      if (set) this.drawRow(ctx, drawn, set, isFocused);
-      else this.drawEmpty(ctx, drawn, reachable, isFocused);
+      pressed(ctx, slotId(i), drawn, () => (set ? this.drawRow(ctx, drawn, set, isFocused) : this.drawEmpty(ctx, drawn, reachable, isFocused)));
       fadeIn(ctx, drawn, shown);
     }
   }
@@ -198,13 +197,15 @@ export class TeamView {
   private chip(ctx: UiContext, id: string, box: Box, name: string, value: string, accept: () => void, steps = false): void {
     const p = ctx.palette;
     const focused = ctx.focus.control({ id, ...box, accept });
-    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.panel, stroke: p.rim, radius: 14, border: 1 });
-    const cy = box.y + box.h / 2;
-    const valueX = box.x + 14 + (name ? label(ctx, name, box.x + 14, cy, { size: 17 }, p.muted) + 10 : 0);
-    const right = box.x + box.w - (steps ? 30 : 14);
-    label(ctx, value, valueX, cy, fitStyle(ctx.text, value, { size: 18 }, right - valueX, 14), p.ink, { maxWidth: right - valueX });
-    if (steps) arrow(ctx, RIGHT, box.x + box.w - 20, cy - 7, 2, p.muted);
-    if (focused) menuFocus(ctx, box, 14);
+    pressed(ctx, id, box, () => {
+      ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.panel, stroke: p.rim, radius: 14, border: 1 });
+      const cy = box.y + box.h / 2;
+      const valueX = box.x + 14 + (name ? label(ctx, name, box.x + 14, cy, { size: 17 }, p.muted) + 10 : 0);
+      const right = box.x + box.w - (steps ? 30 : 14);
+      label(ctx, value, valueX, cy, fitStyle(ctx.text, value, { size: 18 }, right - valueX, 14), p.ink, { maxWidth: right - valueX });
+      if (steps) arrow(ctx, RIGHT, box.x + box.w - 20, cy - 7, 2, p.muted);
+      if (focused) menuFocus(ctx, box, 14);
+    });
   }
 
   /**
