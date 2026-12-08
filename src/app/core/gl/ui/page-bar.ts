@@ -7,7 +7,7 @@ import { Texture } from '../gl-renderer';
 import { STAGE_W } from '../gl-stage';
 import { iconTexture } from '../gl-textures';
 import { STATUS_DOTS, drawKeyButton } from './menu-kit';
-import { UiContext, focusRing, label, pill } from './retro-kit';
+import { UiContext, focusRing, label, pill, pressed } from './retro-kit';
 
 /** The bar over every page, 76px high. */
 export const PAGE_BAR_H = 76;
@@ -98,10 +98,12 @@ export class PageBar {
     if (!crumbs) {
       const back = { x: 360, y: 20, w: 112, h: 36 };
       const focused = ctx.focus.control({ id: 'bar-back', ...back, accept: page.back, skip: true });
-      renderer.rect(back.x, back.y, back.w, back.h, { fill: focused ? p.select : p.button, stroke: p.outline, radius: 6, border: 2 });
-      const width = pill(ctx, 'B', back.x + 8, back.y + back.h / 2);
-      label(ctx, 'Back', back.x + 8 + width + (back.w - 16 - width) / 2, back.y + back.h / 2, { size: 18, bold: true }, p.ink, { align: 'center' });
-      if (focused) focusRing(ctx, back);
+      pressed(ctx, 'bar-back', back, () => {
+        renderer.rect(back.x, back.y, back.w, back.h, { fill: focused ? p.select : p.button, stroke: p.outline, radius: 6, border: 2 });
+        const width = pill(ctx, 'B', back.x + 8, back.y + back.h / 2);
+        label(ctx, 'Back', back.x + 8 + width + (back.w - 16 - width) / 2, back.y + back.h / 2, { size: 18, bold: true }, p.ink, { align: 'center' });
+        if (focused) focusRing(ctx, back);
+      });
     }
 
     const right = page.trailing ? page.trailing(ctx, 1256, 38) : this.drawStatus(ctx, 1256, 38);

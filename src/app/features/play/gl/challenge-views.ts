@@ -6,7 +6,7 @@ import { mixRgba, withAlpha } from '@core/gl/gl-renderer';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
 import { CanvasKeyboard } from '@core/gl/ui/canvas-keyboard';
 import { drawChip, drawField, drawRoundButton, drawSlantedButton, menuModal, menuPanel } from '@core/gl/ui/menu-kit';
-import { Box, UiContext, label, paragraph, pill } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, label, paragraph, pill, pressed } from '@core/gl/ui/retro-kit';
 import { Challenge, ShowdownChallenges } from '@features/connection/showdown-challenges';
 import { packTeam } from '@features/teambuilder/data/packed-team';
 import { MAX_TEAM_SIZE, Team } from '@features/teambuilder/models/team';
@@ -139,7 +139,7 @@ export class ChallengePopupView {
       const box = { x: left + 6, y: buttonsY, w: inner - 12, h: 68 };
       const focused = ctx.focus.control({ id: 'popup-accept', ...box, accept: () => this.challenges.accept(challenge, team ? packTeam(team.sets) : null) });
       this.acceptFocus += ((focused ? 1 : 0) - this.acceptFocus) * 0.25;
-      drawSlantedButton(ctx, { ...box, f: this.acceptFocus, alpha: 1, title: 'ACCEPT', titleSize: 30, plate: p.accent, primary: true });
+      drawSlantedButton(ctx, { ...box, f: this.acceptFocus, press: ctx.focus.pressAmount('popup-accept'), alpha: 1, title: 'ACCEPT', titleSize: 30, plate: p.accent, primary: true });
     }
     const half = (inner - 16) / 2;
     drawRoundButton(ctx, 'popup-reject', { x: left, y: buttonsY + 84, w: half, h: 52 }, 'Reject', () => this.challenges.reject(challenge));
@@ -169,7 +169,7 @@ export class ChallengePopupView {
         skip: true,
         accept: () => this.cycle(model, key.by),
       });
-      pill(ctx, key.key, key.x, cy, 26);
+      pressed(ctx, key.id, { x: key.x, y: cy - 13, w: 36, h: 26 }, () => pill(ctx, key.key, key.x, cy, 26));
     }
   }
 
@@ -267,7 +267,7 @@ export class ChallengeFormView {
     const send = { x: x + 6, y: y + 214, w: 440, h: 60 };
     const focused = ctx.focus.control({ id: 'form-send', ...send, accept: () => this.submit(format, team, close) });
     this.sendFocus += ((focused ? 1 : 0) - this.sendFocus) * 0.25;
-    drawSlantedButton(ctx, { ...send, f: this.sendFocus, alpha: 1, title: 'SEND CHALLENGE', titleSize: 24, plate: p.accent, primary: true });
+    drawSlantedButton(ctx, { ...send, f: this.sendFocus, press: ctx.focus.pressAmount('form-send'), alpha: 1, title: 'SEND CHALLENGE', titleSize: 24, plate: p.accent, primary: true });
     drawRoundButton(ctx, 'form-cancel', { x: x + 472, y: y + 218, w: 248, h: 52 }, 'Cancel', close);
   }
 

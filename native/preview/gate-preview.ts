@@ -40,6 +40,12 @@ async function main(): Promise<void> {
   });
   const canvas = document.querySelector('canvas')!;
   Object.defineProperty(globalThis, 'screen', { configurable: true, value: canvas });
+  // Opened from the Album (applet mode): the 2D screen the gate shows instead of its own.
+  if (params.get('view') === 'applet') {
+    const { showAppletScreen } = await import('../loader/applet-screen');
+    void showAppletScreen('Version 0.6.0').then(() => (document.title = 'closed'));
+    return;
+  }
   // After the stand-ins: GateScreen reads them as it loads.
   const { GateScreen } = await import('../loader/gate-screen');
   const screen = new GateScreen('Version 0.6.0');

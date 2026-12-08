@@ -1,7 +1,7 @@
 import { StatTable } from '@core/dex/champions-dex';
 import { CanvasFocus } from '@core/gl/canvas-ui';
 import { withAlpha } from '@core/gl/gl-renderer';
-import { Box, UiContext, label } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, label, pressIn, pressed } from '@core/gl/ui/retro-kit';
 import { drawKeyButton, menuFocus, menuModal } from '@core/gl/ui/menu-kit';
 import { MAX_STAT_POINTS, MAX_TOTAL_STAT_POINTS, NATURES, STAT_IDS, STAT_NAMES, calcStat, totalStatPoints } from '@features/teambuilder/data/game-rules';
 import { PokemonSet, StatId, StatSpread } from '@features/teambuilder/models/team';
@@ -169,6 +169,7 @@ export class StatsView {
     });
     // A click on its arrows (web) focuses them: the row still counts as focused.
     const active = focused || this.focusedStat() === stat;
+    const release = pressIn(ctx, rowId(stat), box);
     if (active) {
       ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.select, radius: 14 });
       menuFocus(ctx, box, 14);
@@ -192,6 +193,7 @@ export class StatsView {
     this.gauge(ctx, bar, points, active ? this.reachable(stat) : 0);
     const maxW = label(ctx, '/32', box.x + box.w - 16, cy + 3, { size: 18 }, p.muted, { align: 'right' });
     label(ctx, String(points), box.x + box.w - 20 - maxW, cy, { size: 27, bold: true }, p.ink, { align: 'right', fast: true }); // fits: a number
+    release();
   }
 
   /** The points spent of the 66, as a number and a bar, and under them its forme chip and the line about its forme. */
@@ -222,12 +224,14 @@ export class StatsView {
     const focused = ctx.focus.control({ id: FORME_ID, ...box, accept: () => step(1) });
     ctx.focus.control({ id: `${FORME_ID}-less`, x: box.x - 4, y: box.y - 4, w: 28, h: box.h + 8, skip: true, keepFocus: true, accept: () => step(-1) });
     ctx.focus.control({ id: `${FORME_ID}-more`, x: box.x + box.w - 24, y: box.y - 4, w: 28, h: box.h + 8, skip: true, keepFocus: true, accept: () => step(1) });
-    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.panel, stroke: focused ? p.accent : p.rim, border: focused ? 2 : 1, radius: box.h / 2 });
-    if (focused) menuFocus(ctx, box, box.h / 2);
-    const cy = box.y + box.h / 2;
-    arrow(ctx, LEFT, box.x + 8, cy - 6, 2, p.accentText);
-    arrow(ctx, RIGHT, box.x + box.w - 15, cy - 6, 2, p.accentText);
-    label(ctx, formes.labels[formes.index] ?? '', box.x + box.w / 2, cy, { size: 15, bold: true }, p.ink, { align: 'center', maxWidth: box.w - 34, fast: true });
+    pressed(ctx, [FORME_ID, `${FORME_ID}-less`, `${FORME_ID}-more`], box, () => {
+      ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.panel, stroke: focused ? p.accent : p.rim, border: focused ? 2 : 1, radius: box.h / 2 });
+      if (focused) menuFocus(ctx, box, box.h / 2);
+      const cy = box.y + box.h / 2;
+      arrow(ctx, LEFT, box.x + 8, cy - 6, 2, p.accentText);
+      arrow(ctx, RIGHT, box.x + box.w - 15, cy - 6, 2, p.accentText);
+      label(ctx, formes.labels[formes.index] ?? '', box.x + box.w / 2, cy, { size: 15, bold: true }, p.ink, { align: 'center', maxWidth: box.w - 34, fast: true });
+    });
   }
 
   /** The 32 points as segments: spent, still reachable (on the focused row), or out of reach. */
@@ -246,6 +250,7 @@ export class StatsView {
   private drawNatureButton(ctx: UiContext, box: Box): void {
     const p = ctx.palette;
     const focused = ctx.focus.control({ id: NATURE_ID, ...box, accept: () => this.openNatures() });
+    const release = pressIn(ctx, NATURE_ID, box);
     ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.input, stroke: p.rim, border: 2, radius: 14 });
     const name = this.natureName();
     const nature = NATURES.find((n) => n.name === name);
@@ -261,6 +266,7 @@ export class StatsView {
       }
     } else label(ctx, 'Neutral', x, cy, { size: 18 }, p.muted);
     if (focused) menuFocus(ctx, box, 14);
+    release();
   }
 
   /** The natures' grid in a modal; beside it, the stats the focused one would leave. B (or its button, for a finger) keeps it. */
@@ -289,9 +295,11 @@ export class StatsView {
       const chosen = cell.name === current;
       // The neutral ones are outlined only: they can be picked, and change nothing.
       const fill = focused ? p.select : withAlpha(p.panel, cell.neutral ? 0 : 1);
-      ctx.renderer.rect(cellBox.x, cellBox.y, cellBox.w, cellBox.h, { fill, stroke: chosen ? p.accentText : cell.neutral ? p.segmentFree : p.rim, radius: 14, border: chosen || cell.neutral ? 2 : 1 });
-      label(ctx, cell.name, cellBox.x + cellW / 2, cellBox.y + cellH / 2, { size: 22, bold: chosen }, cell.neutral && !chosen ? p.muted : p.ink, { align: 'center', maxWidth: cellW - 12 });
-      if (focused) menuFocus(ctx, cellBox, 14);
+      pressed(ctx, cellId(cell.name), cellBox, () => {
+        ctx.renderer.rect(cellBox.x, cellBox.y, cellBox.w, cellBox.h, { fill, stroke: chosen ? p.accentText : cell.neutral ? p.segmentFree : p.rim, radius: 14, border: chosen || cell.neutral ? 2 : 1 });
+        label(ctx, cell.name, cellBox.x + cellW / 2, cellBox.y + cellH / 2, { size: 22, bold: chosen }, cell.neutral && !chosen ? p.muted : p.ink, { align: 'center', maxWidth: cellW - 12 });
+        if (focused) menuFocus(ctx, cellBox, 14);
+      });
     }
     this.drawNatureStats(ctx, { x: left + gridW + 30, y: box.y + 24, w: box.w - gridW - 94, h: box.h - 48 });
   }
@@ -329,7 +337,7 @@ export class StatsView {
     // Drawn small, but a finger's size to tap (44 square round it).
     // The focus stays on the row, so the legend's ◀▶ go on working on it.
     const focused = ctx.focus.control({ id, x: box.x - (44 - box.w) / 2, y: box.y - (44 - box.h) / 2, w: 44, h: 44, accept, skip: true, keepFocus: true });
-    arrow(ctx, rows, box.x + 4, box.y + 2, 4, focused ? ctx.palette.accentText : ctx.palette.ink);
+    pressed(ctx, id, box, () => arrow(ctx, rows, box.x + 4, box.y + 2, 4, focused ? ctx.palette.accentText : ctx.palette.ink));
   }
 
   /** The stat whose row has the focus (or whose arrow was clicked), or null. */

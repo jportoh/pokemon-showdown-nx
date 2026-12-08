@@ -11,7 +11,7 @@ import { ImagePriority } from '../sprite-bitmaps';
 import { SLANT, drawGround, drawKeyButton, menuModal, menuPanel } from './menu-kit';
 import { OptionPickerView, PickerOption } from './option-picker';
 import { PageBar, PageBarInfo } from './page-bar';
-import { ListView, UiContext, keysLegend, label } from './retro-kit';
+import { ListView, UiContext, keysLegend, label, pressed } from './retro-kit';
 
 /** One row of the list: its title on the left, a detail (rating, age…) further right. */
 export interface FormatListRow {
@@ -320,18 +320,20 @@ export class FormatListScreen {
     const { renderer } = ctx;
     const selector = { x: 44, y: TOP, w: 470, h: 64 };
     const focused = ctx.focus.control({ id: 'format', ...selector, accept: () => this.openPicker() });
-    renderer.rect(selector.x, selector.y + 10, selector.w, selector.h, { fill: [0, 0, 0, 0.14], radius: 14, softness: 18, skew: SLANT });
-    renderer.rect(selector.x, selector.y, selector.w, selector.h, {
-      fill: focused ? p.select : p.panel,
-      fillEnd: mixRgba(focused ? p.select : p.panel, p.hero, 0.6),
-      stroke: focused ? p.accentText : p.rim,
-      border: focused ? 4 : 1,
-      radius: 14,
-      skew: SLANT,
+    pressed(ctx, 'format', selector, () => {
+      renderer.rect(selector.x, selector.y + 10, selector.w, selector.h, { fill: [0, 0, 0, 0.14], radius: 14, softness: 18, skew: SLANT });
+      renderer.rect(selector.x, selector.y, selector.w, selector.h, {
+        fill: focused ? p.select : p.panel,
+        fillEnd: mixRgba(focused ? p.select : p.panel, p.hero, 0.6),
+        stroke: focused ? p.accentText : p.rim,
+        border: focused ? 4 : 1,
+        radius: 14,
+        skew: SLANT,
+      });
+      label(ctx, 'FORMAT', selector.x + 30, selector.y + 32, { size: 13, bold: true }, p.muted);
+      label(ctx, this.model.formatLabel(), selector.x + 104, selector.y + 32, { size: 21, bold: true }, p.ink, { maxWidth: 300 });
+      label(ctx, '▼', selector.x + selector.w - 34, selector.y + 32, { size: 16, bold: true }, p.accentText, { align: 'center' });
     });
-    label(ctx, 'FORMAT', selector.x + 30, selector.y + 32, { size: 13, bold: true }, p.muted);
-    label(ctx, this.model.formatLabel(), selector.x + 104, selector.y + 32, { size: 21, bold: true }, p.ink, { maxWidth: 300 });
-    label(ctx, '▼', selector.x + selector.w - 34, selector.y + 32, { size: 16, bold: true }, p.accentText, { align: 'center' });
 
     // ZR's button does what ZR does: offline, it opens the login box.
     const logIn = this.overlay?.offline?.() ?? false;

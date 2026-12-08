@@ -46,7 +46,9 @@ needed.
 Copy the `.nro` to `sdmc:/switch/` and open it from the Homebrew Menu **in application mode** (hold
 R while launching a game). In applet mode (from the Album) there isn't enough memory for the GL
 driver and `getContext('webgl2')` returns null. A forwarder installed on the HOME menu always runs in
-application mode (see phase 3).
+application mode (see phase 3). Opened in applet mode, the update gate finds no WebGL2 and shows a 2D
+screen instead (`native/loader/applet-screen.ts`, in `node scripts/gate-preview.mjs` as `applet`)
+that says how to open it in application mode; A closes the app.
 
 The app keeps its data (teams, settings, a saved login) as JSON files in
 `sdmc:/switch/pokemon-showdown-nx/` (`core/persistence/device-storage.ts`), next to its error log
@@ -113,7 +115,11 @@ included) after the native entry, `native/app/main.ts`, which first installs:
 
 - **`native-log.ts`**: errors, unhandled rejections and `console.error` (Angular's error handler)
   go to `sdmc:/switch/pokemon-showdown-nx/native.log`. There are no developer tools, and
-  nothing printed shows once WebGL owns the screen.
+  nothing printed shows once WebGL owns the screen. The app adds its own lines (`nativeTrace`):
+  the version running (`[app]`), the screens (`[nav]`), the connection's attempts and drops
+  (`[net]`). Players attach it to bug reports (Settings › Report a problem), so it stays small:
+  past 256 KB, or on a start with it half full, it starts over and the previous one is kept as
+  `native.old.log`.
 - **`dom-shim.ts`**: a minimal DOM for Angular: a node tree (elements, text, comments) with
   attributes, classes, inline styles, events and simple selectors (`tag`, `#id`, `.class`,
   `[attr="value"]`); a document with `<base href="/">` and `<app-root>`; `location` and `history`

@@ -7,7 +7,7 @@ import { CanvasKeyboard } from '@core/gl/ui/canvas-keyboard';
 import { GlTheme } from '@core/gl/ui/gl-theme';
 import { Chip, drawChip, drawGround, drawKeyButton, drawSprite } from '@core/gl/ui/menu-kit';
 import { PageBar } from '@core/gl/ui/page-bar';
-import { Box, UiContext, keysLegend, label, paragraph, pill } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, keysLegend, label, paragraph, pill, pressIn } from '@core/gl/ui/retro-kit';
 import { ROLE_KEYS } from '@core/input/console-keys';
 import { CanvasAction, KeyboardNavigation } from '@core/input/keyboard-navigation';
 import { ServerStats, roomKey } from '@features/connection/server-stats';
@@ -304,6 +304,7 @@ export class ChatsScene {
           return true;
         },
       });
+      const release = pressIn(ctx, id, box);
       const f = this.eased(id, ease);
       const alpha = intro(k * 40);
       const a = (color: Rgba, extra = 1): Rgba => withAlpha(color, alpha * extra);
@@ -331,6 +332,7 @@ export class ChatsScene {
       label(ctx, room.title, x + 74, box.y + 22, { size: 21, bold: true }, a(offline ? p.muted : p.ink), { maxWidth: textW });
       label(ctx, this.roomDetail(room), x + 74, box.y + 46, { size: 14 }, a(p.muted), { maxWidth: textW, fast: true });
       if (chip) drawChip(ctx, chip, x + box.w - 16 - chipW, box.y + box.h / 2, alpha, 26);
+      release();
     }
     if (this.roomStart > 0) label(ctx, '▲', ROOM.x + ROOM.w - 12, ROOM.y - 12, { size: 16, bold: true }, p.accentText, { align: 'center' });
     if (end < CHAT_ROOMS.length) {
@@ -397,6 +399,7 @@ export class ChatsScene {
     const p = ctx.palette;
     const { renderer } = ctx;
     const focused = ctx.focus.control({ id: 'message', ...FIELD, accept: () => this.write() });
+    const release = pressIn(ctx, 'message', FIELD);
     renderer.rect(FIELD.x, FIELD.y, FIELD.w, FIELD.h, { fill: p.input, stroke: focused ? p.accentText : p.rim, border: focused ? 4 : 2, radius: 14 });
     const cy = FIELD.y + FIELD.h / 2;
     const key = ROLE_KEYS.chatWrite.label;
@@ -408,6 +411,7 @@ export class ChatsScene {
     const room = keyX - FIELD.x - 40;
     if (this.draft) label(ctx, this.draft, FIELD.x + 20, cy, { size: 20 }, p.ink, { maxWidth: room, fast: true });
     else label(ctx, `Say something in ${this.roomTitle()}`, FIELD.x + 20, cy, { size: 20 }, p.muted, { maxWidth: room });
+    release();
   }
 
   /** Before joining: the focused room big (its Pokémon, name, people and what it's about), and why there's no room yet. */

@@ -1,7 +1,7 @@
 import { Rgba, rgba, withAlpha } from '@core/gl/gl-renderer';
 import { TextStyle } from '@core/gl/gl-textures';
 import { menuFocus } from '@core/gl/ui/menu-kit';
-import { Box, UiContext, label } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, label, pressed } from '@core/gl/ui/retro-kit';
 import { ChatMessage, ChatUser } from '@features/lobby/models/chat';
 import { toId } from '@shared/utils/to-id';
 import { usernameColor } from '@shared/utils/username-color';
@@ -125,11 +125,11 @@ class LineList {
       this.anchor = this.follow && next === max ? null : (lines[next]?.key ?? null);
     };
     if (this.start > 0) {
-      label(ctx, '▲', box.x + box.w - 14, box.y + 14, { size: 14 }, p.accentText, { align: 'center' });
+      pressed(ctx, `${this.id}-up`, { x: box.x + box.w - 24, y: box.y + 4, w: 20, h: 20 }, () => label(ctx, '▲', box.x + box.w - 14, box.y + 14, { size: 14 }, p.accentText, { align: 'center' }));
       ctx.focus.control({ id: `${this.id}-up`, x: box.x + box.w - 44, y: box.y, w: 44, h: box.h / 2, skip: true, keepFocus: true, accept: () => page(-1) });
     }
     if (this.start < max) {
-      label(ctx, '▼', box.x + box.w - 14, box.y + box.h - 14, { size: 14 }, p.accentText, { align: 'center' });
+      pressed(ctx, `${this.id}-down`, { x: box.x + box.w - 24, y: box.y + box.h - 24, w: 20, h: 20 }, () => label(ctx, '▼', box.x + box.w - 14, box.y + box.h - 14, { size: 14 }, p.accentText, { align: 'center' }));
       ctx.focus.control({ id: `${this.id}-down`, x: box.x + box.w - 44, y: box.y + box.h / 2, w: 44, h: box.h / 2, skip: true, keepFocus: true, accept: () => page(1) });
     }
     if (focused) menuFocus(ctx, { x: box.x - 6, y: box.y - 6, w: box.w + 12, h: box.h + 12 });

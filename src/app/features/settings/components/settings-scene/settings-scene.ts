@@ -7,13 +7,14 @@ import { Rgba, Texture, mixRgba, rgba, withAlpha } from '@core/gl/gl-renderer';
 import { GlStage, STAGE_W, StageFrame } from '@core/gl/gl-stage';
 import { iconTexture, maskTexture } from '@core/gl/gl-textures';
 import { GlTheme, themeSwatch } from '@core/gl/ui/gl-theme';
-import { Chip, drawGround, drawSlantedButton, drawSprite } from '@core/gl/ui/menu-kit';
+import { Chip, drawGround, drawKeyButton, drawSlantedButton, drawSprite, menuModal } from '@core/gl/ui/menu-kit';
 import { PageBar } from '@core/gl/ui/page-bar';
 import { PixelIconName } from '@core/gl/ui/pixel-icons';
-import { UiContext, keysLegend, label } from '@core/gl/ui/retro-kit';
+import { UiContext, keysLegend, label, paragraph, pressed } from '@core/gl/ui/retro-kit';
 import { CanvasAction } from '@core/input/keyboard-navigation';
 import { APPEARANCES, AppSettings, SOUNDTRACKS, SoundtrackId, THEMES, VOLUME_STEP } from '@core/settings/app-settings';
 import { codeSource } from '@core/runtime/code-source';
+import { ISSUES_ADDRESS, LOG_FILE, bugReportUrl, qrRows } from '@core/runtime/report-link';
 import { UpdateChannelKind, readUpdateChannel, setBetaUpdates } from '@core/runtime/update-channel';
 import { SavedLogin } from '@features/connection/saved-login';
 import { ShowdownLogin } from '@features/connection/showdown-login';
@@ -38,6 +39,7 @@ type SettingId =
   | 'history'
   | 'replays'
   | 'appVersion'
+  | 'reportProblem'
   | 'betaUpdates';
 
 interface SettingRow {
@@ -63,7 +65,7 @@ const GROUPS: readonly { title: string; icon: PixelIconName; colours: PixelIconN
   { title: 'SOUND', icon: 'chats', colours: 'chats', art: 'primarina', rows: ['soundtrack', 'musicVolume', 'soundVolume'] },
   { title: 'BATTLES', icon: 'battle', colours: 'battle', art: 'garchomp', rows: ['battleFormat', 'teamFormat', 'allowSpectators', 'saveReplays'] },
   { title: 'ACCOUNT', icon: 'teambuilder', colours: 'random', art: 'lucario', rows: ['rememberName', 'autoLogin'] },
-  { title: 'MORE', icon: 'replays', colours: 'teambuilder', art: 'rotom', rows: ['history', 'replays', 'appVersion', 'betaUpdates'] },
+  { title: 'MORE', icon: 'replays', colours: 'teambuilder', art: 'rotom', rows: ['history', 'replays', 'appVersion', 'reportProblem', 'betaUpdates'] },
 ];
 const GROUP = { x: 40, y: 98, w: 420, h: 94, step: 106 };
 const PANEL = { x: 500, y: 98, w: 732, h: 518 };
@@ -77,6 +79,11 @@ const RIGHT_ROWS = ['x...', 'xx..', 'xxx.', 'xxxx', 'xxx.', 'xx..', 'x...'];
 
 /** The row focused when coming back from a page Settings opened (the battle history, the replays). */
 let returnRow: SettingId | null = null;
+
+/** Report a problem's box: the QR to the bug form on the left, what to do on the right. */
+const REPORT = { x: 190, y: 100, w: 900, h: 520 };
+const REPORT_QR_SCALE = 6;
+const REPORT_CLOSE_ID = 'report-close';
 
 /**
  * Settings, drawn on the stage in the menu's style: the groups (Look, Sound, Battles, Account, History)
@@ -250,6 +257,13 @@ export class SettingsScene {
         kind: 'link',
       },
       versionRow(this.channel(), this.versionHint()),
+      {
+        id: 'reportProblem',
+        label: 'Report a problem',
+        detail: 'Something wrong? How to tell us from your phone.',
+        value: 'Open',
+        kind: 'link',
+      },
       ...(this.betaShown()
         ? [
             {
@@ -292,6 +306,9 @@ export class SettingsScene {
   private readonly start = performance.now();
   private readonly focusAnim = new Map<string, number>();
   private leaving: { at: number; then: () => void } | null = null;
+  /** Report a problem's box is open, its QR made once (a texture, deleted with the page). */
+  private reportOpen = false;
+  private reportQr: { texture: Texture; size: number } | null = null;
 
   constructor() {
     const hide = this.stage.show({
@@ -317,7 +334,7 @@ export class SettingsScene {
     inject(DestroyRef).onDestroy(() => {
       hide();
       this.stage.whenReady(({ renderer }) => {
-        for (const texture of [this.leftArrow, this.rightArrow, ...this.icons.values()]) if (texture) renderer.deleteTexture(texture);
+        for (const texture of [this.leftArrow, this.rightArrow, this.reportQr?.texture ?? null, ...this.icons.values()]) if (texture) renderer.deleteTexture(texture);
       });
     });
   }
@@ -326,6 +343,11 @@ export class SettingsScene {
 
   private onAction(action: CanvasAction): boolean {
     if (this.leaving) return true;
+    if (this.reportOpen) {
+      // The box's only control is Close: B or A closes it, the rest does nothing under it.
+      if (action === 'back' || action === 'accept') this.closeReport();
+      return true;
+    }
     if (action === 'back') {
       // In a group's settings: back to the group; on the groups: back to the menu.
       if (this.focus.focused?.startsWith('row-')) this.focus.focus(`group-${this.shown()}`);
@@ -347,6 +369,11 @@ export class SettingsScene {
       return;
     }
     if (row.kind === 'action') {
+      return;
+    }
+    if (row.id === 'reportProblem') {
+      this.reportOpen = true;
+      this.focus.focus(REPORT_CLOSE_ID);
       return;
     }
     if (row.kind === 'link') {
@@ -502,6 +529,7 @@ export class SettingsScene {
         ...box,
         x: box.x + nudge - (1 - arrive) * 60,
         f: this.eased(id, ease, inRows && i === shown ? 0.35 : 0),
+        press: this.focus.pressAmount(id),
         alpha: arrive,
         title: group.title,
         titleSize: 24,
@@ -514,7 +542,9 @@ export class SettingsScene {
     });
 
     this.drawPanel(ctx, shown, ease, intro(120));
-    this.drawFooter(ctx);
+    // Report a problem's box has its own Close: the page's footer would only say what's under it.
+    if (this.reportOpen) this.drawReport(ctx);
+    else this.drawFooter(ctx);
 
     if (this.leaving) {
       const t = clamp01((now - this.leaving.at) / LEAVE_MS);
@@ -562,7 +592,12 @@ export class SettingsScene {
     const rows = this.rows();
     // A hidden row (the beta switch, until it's found) leaves no gap.
     const shownRows = group.rows.flatMap((id) => rows.find((r) => r.id === id) ?? []);
-    shownRows.forEach((row, i) => this.drawRow(ctx, row, ROW.y + i * ROW.step, this.eased(`row-${row.id}`, ease), alpha));
+    shownRows.forEach((row, i) => {
+      const y = ROW.y + i * ROW.step;
+      const id = `row-${row.id}`;
+      // The row sinks for a press on it, or on one of its arrows.
+      pressed(ctx, [id, `${id}-less`, `${id}-more`], { x: ROW.x, y, w: ROW.w, h: ROW.h }, () => this.drawRow(ctx, row, y, this.eased(id, ease), alpha));
+    });
   }
 
   /** One setting: its name and detail, its control at the right. Left/right change it; left on a switch goes back to the groups. */
@@ -655,6 +690,55 @@ export class SettingsScene {
     return [[row.kind === 'cycle' ? '◀▶' : 'A', row.kind === 'toggle' ? 'Turn on/off' : row.kind === 'link' ? 'Open' : 'Change']];
   }
 
+  private closeReport(): void {
+    this.reportOpen = false;
+    this.focus.focus('row-reportProblem');
+  }
+
+  /**
+   * Report a problem (#123): the console has no browser, so a QR takes the phone to the bug form (the
+   * version filled in), with the address written under it, and where the log to attach is.
+   */
+  private drawReport(ctx: UiContext): void {
+    const p = ctx.palette;
+    const { renderer } = ctx;
+    menuModal(ctx, REPORT);
+    const version = codeSource()?.version ?? null;
+    if (!this.reportQr) {
+      const rows = qrRows(bugReportUrl(version));
+      this.reportQr = { texture: maskTexture(renderer, rows), size: rows.length };
+    }
+    // The code on white with its quiet zone (4 modules), as a phone's camera wants it in either theme.
+    const side = this.reportQr.size * REPORT_QR_SCALE;
+    const quiet = 4 * REPORT_QR_SCALE;
+    const plate = { x: REPORT.x + 40, y: REPORT.y + 60, w: side + quiet * 2, h: side + quiet * 2 };
+    renderer.rect(plate.x, plate.y, plate.w, plate.h, { fill: [1, 1, 1, 1], radius: 12 });
+    renderer.image(this.reportQr.texture, plate.x + quiet, plate.y + quiet, REPORT_QR_SCALE, [0, 0, 0, 1]);
+
+    const left = plate.x + plate.w + 40;
+    const width = REPORT.x + REPORT.w - 40 - left;
+    label(ctx, 'Report a problem', left, REPORT.y + 72, { size: 30, bold: true }, p.ink, { maxWidth: width });
+    let top = REPORT.y + 110;
+    const say = (text: string, color: Rgba, lines: number): void => {
+      paragraph(ctx, text, left, top, width, 26, { size: 19 }, color, lines);
+      top += lines * 26 + 18;
+    };
+    say(`Scan the code with your phone: it opens the bug report form${version ? ` with your version (${version}) filled in` : ''}.`, p.ink, 2);
+    label(ctx, 'Or open this address:', left, top + 4, { size: 17 }, p.muted, { maxWidth: width });
+    label(ctx, ISSUES_ADDRESS, left, top + 32, { size: 19, bold: true }, p.accentText, { maxWidth: width });
+    top += 64;
+    if (version) {
+      say('Attach the log the app keeps on the SD card (it says what went wrong and when):', p.ink, 2);
+      label(ctx, LOG_FILE, left, top - 4, { size: 19, bold: true }, p.accentText, { maxWidth: width });
+      top += 34;
+      say('A screenshot (the capture button) and the steps to make it happen help too.', p.muted, 3);
+    } else {
+      say('Say what you did and what went wrong, and add a screenshot if you can.', p.ink, 3);
+    }
+    // Close under the code: the text has the whole column (the console's font is wider than a browser's).
+    drawKeyButton(ctx, REPORT_CLOSE_ID, { x: plate.x, y: REPORT.y + REPORT.h - 40 - 44, w: plate.w, h: 44 }, 'B', 'Close', () => this.closeReport(), false);
+  }
+
   /** Under the page: what the focused setting is for (or the group), and the buttons. */
   private drawFooter(ctx: UiContext): void {
     const p = ctx.palette;
@@ -685,6 +769,7 @@ function versionRow(channel: UpdateChannelKind | null, hint: string | null): Set
   if (hint) return { ...row, value: code.version, detail: hint };
   if (channel === 'test') return { ...row, value: code.version, detail: 'On a test update channel (update-channel.txt on the SD card).' };
   if (code.offline) return { ...row, value: code.version, detail: `Offline: ${code.offlineReason ?? 'not checked'}. Open the app again to update.` };
+  if (code.fallbackFrom) return { ...row, value: code.version, detail: `Version ${code.fallbackFrom.version} didn't start on this console: this one runs until a newer one comes out.` };
   // A beta (x.y.z-beta.n) says so, on either channel: one turned off stays until a newer release.
   const latest = code.version.includes('-') ? 'A beta' : 'The latest';
   return {

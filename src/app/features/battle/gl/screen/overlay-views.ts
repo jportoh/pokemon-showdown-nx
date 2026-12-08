@@ -5,6 +5,7 @@ import { BattleLogEntry } from '@features/battle/models/battle';
 import { BattleStore } from '@features/battle/state/battle-store';
 import { TextStyle } from '@core/gl/gl-textures';
 import { CARD, FaceSide, SLOTS, TOP, drawHalves, drawHero, drawIcon, heroFromRow, iconBox } from './face-off';
+import { pressed } from '@core/gl/ui/retro-kit';
 import { ScreenContext, drawKeys, write } from './screen-context';
 import { foeInk } from './header-view';
 
@@ -113,11 +114,11 @@ export class LogView {
     }
     // ▲ ▼ at the right; a finger taps that half of the right edge to scroll (the d-pad does too).
     if (start > 0) {
-      write(ctx, '▲', LOG_X + LOG_W - 16, LOG_Y + 16, { size: 16 }, p.accentText, 'center');
+      pressed(ctx, 'log-up', { x: LOG_X + LOG_W - 26, y: LOG_Y + 6, w: 20, h: 20 }, () => write(ctx, '▲', LOG_X + LOG_W - 16, LOG_Y + 16, { size: 16 }, p.accentText, 'center'));
       ctx.focus.control({ id: 'log-up', x: LOG_X + LOG_W - 48, y: LOG_Y, w: 48, h: LOG_H / 2, skip: true, keepFocus: true, accept: () => this.page('up', ctx) });
     }
     if (this.end !== null) {
-      write(ctx, '▼', LOG_X + LOG_W - 16, LOG_Y + LOG_H - 16, { size: 16 }, p.accentText, 'center');
+      pressed(ctx, 'log-down', { x: LOG_X + LOG_W - 26, y: LOG_Y + LOG_H - 26, w: 20, h: 20 }, () => write(ctx, '▼', LOG_X + LOG_W - 16, LOG_Y + LOG_H - 16, { size: 16 }, p.accentText, 'center'));
       ctx.focus.control({ id: 'log-down', x: LOG_X + LOG_W - 48, y: LOG_Y + LOG_H / 2, w: 48, h: LOG_H / 2, skip: true, keepFocus: true, accept: () => this.page('down', ctx) });
     }
   }

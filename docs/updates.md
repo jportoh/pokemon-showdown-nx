@@ -13,6 +13,8 @@ The engine features this relies on were checked on a console first
 release and installs it, on its own screen; then the app starts with it, in the same start (no
 restart). Nobody plays online with an older version: when the gate can't make sure (no connection,
 GitHub not answering, a version that needs a new `.nro`), the player can try again or play offline.
+The one exception is a newest version that doesn't start on a console: the previous version that
+did runs instead, online, until a newer one comes out ("Starting safely", below).
 
 **Status:** the loader (test u2) and asset packs (test u5) are confirmed on a console; the gate
 drawing before the app and handing the screen over was probed in test u6 (2026-11-25: the app gets
@@ -42,7 +44,7 @@ to run. A start goes:
    - it is **newer** than the `.nro`'s own code (semver), so installing a newer `.nro` makes it
      obsolete;
    - it hasn't **failed** before, and hasn't started `MAX_BOOT_ATTEMPTS` (2) times without
-     confirming;
+     confirming (otherwise the previous version it keeps runs instead, "Starting safely");
    - its pack is on the SD card.
 
    Then it reads the pack's table of contents and wraps `fetch` (`native/loader/asset-pack.ts`) so
@@ -83,8 +85,9 @@ clears, and the app takes the same context over. It reads A and B from the contr
   A Close, nothing else.
 - **Version x.y.z needs a new .nro** (a release without its `.nro` in the manifest): where to get
   it; A Check again, B Play offline.
-- **Version x.y.z didn't start**: an update that failed to start on this console (below); A Download
-  again, B Play offline with the newest code that works.
+- **Version x.y.z didn't start**: an update that failed to start on this console (below): the
+  version that works starts instead, online; A Continue, B Download again. Said once: the next starts
+  just run the version that works, and Settings (More › App version) says why.
 
 Offline runs the newest code the console has that can run, and Showdown stays unreached until the
 app is opened again.
@@ -94,14 +97,19 @@ app is opened again.
 - Each start of an update counts one attempt in `state.json`. Once Angular has bootstrapped
   (`src/main.ts` sets `psbAppBooted`) and 6 s pass with no uncaught error,
   `native/app/boot-confirm.ts` confirms it and the counter goes back to 0. A start that crashes,
-  freezes or kills the engine never confirms: after two, the loader marks it failed and the gate
-  offers to download it again.
+  freezes or kills the engine never confirms: after two, the loader marks it failed.
+- **The previous version is kept** (#121, `native/update/fallback.ts`): installing an update keeps the
+  one it replaces (its bundle and pack, as `previous` in `state.json`) when that one had started
+  well here; it goes once the new one is confirmed. When the new one fails, the loader runs the kept
+  one instead (with its own start counter), and the gate says so once (above). With nothing kept (a
+  first update, or the kept one failing too), the `.nro`'s own code runs, online too.
 - If the update's file can't be loaded (missing, a syntax error), the loader marks it failed and runs
-  `app.mjs` in the same start; if its pack can't be read, it's removed (the next gate downloads it).
+  the kept previous version, or `app.mjs`, in the same start; if its pack can't be read, it's removed
+  (the next gate downloads it).
 - If it fails after it started running (`native/app/boot-start.ts`, the bundle's first module, sets
   `psbBoot.evaluating`), part of it already ran, so a second copy on top isn't safe: the loader marks
   it failed and closes the app (`Switch.exit()` takes effect after the current task, so the loader
-  returns right after it).
+  returns right after it); the next start runs the kept previous version.
 
 ## The updater
 
@@ -123,7 +131,8 @@ app is opened again.
    (named after its hash) isn't downloaded again. It is never unpacked: writing v0.5.1's 5,744 small
    files to the SD card one by one took minutes.
 5. It downloads `app-<version>.mjs`, checks its size and sha256, writes it as `.part`, renames it,
-   points `state.json` at it and its pack, and removes the previous update's files.
+   points `state.json` at it and its pack, keeps the update it replaces when that one had started
+   well (above), and removes the files nothing needs any more.
 
 Each step goes to `native.log` (`[update]`, the gate's own lines as `[ loader]`).
 

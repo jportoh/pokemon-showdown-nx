@@ -1,7 +1,7 @@
 import { withAlpha } from '@core/gl/gl-renderer';
 import { CanvasFocus } from '@core/gl/canvas-ui';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
-import { Box, UiContext, label } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, label, pressIn } from '@core/gl/ui/retro-kit';
 import { drawChip, drawKeyButton, menuFocus, menuModal } from '@core/gl/ui/menu-kit';
 import { CalcMode } from '@features/teambuilder/calc/calc-state';
 import { CalcField, CalcOutcome, CalcSide, TerrainChoice, WeatherChoice } from '@features/teambuilder/calc/damage-calc';
@@ -197,6 +197,7 @@ export class FieldModal {
   private drawSetting(ctx: UiContext, box: Box, control: FieldControl): void {
     const p = ctx.palette;
     const focused = this.control(ctx, box, control);
+    const release = pressIn(ctx, [control.id, `${control.id}-less`, `${control.id}-more`], box);
     ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.panel, stroke: p.rim, border: 1, radius: 16 });
     const cx = box.x + box.w / 2;
     label(ctx, control.name, cx, box.y + 21, { size: 17 }, p.muted, { align: 'center', maxWidth: box.w - 96 });
@@ -206,23 +207,27 @@ export class FieldModal {
     }
     this.value(ctx, control, cx, box.y + 52, box.w - 16, 20);
     if (focused) menuFocus(ctx, box, 16);
+    release();
   }
 
   private drawCondition(ctx: UiContext, box: Box, control: FieldControl): void {
     const p = ctx.palette;
     const focused = this.control(ctx, box, control);
+    const release = pressIn(ctx, [control.id, `${control.id}-less`, `${control.id}-more`], box);
     const ink = control.changed ? WHITE : p.ink;
     ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: control.changed ? p.accent : focused ? p.select : p.button, radius: 12 });
     const cy = box.y + box.h / 2;
     const valueW = label(ctx, control.value, box.x + box.w - 14, cy, { size: 17 }, control.changed ? WHITE : p.muted, { align: 'right' }); // fits: a condition's short state
     label(ctx, control.name, box.x + 14, cy, { size: 18 }, ink, { maxWidth: box.w - valueW - 40 });
     if (focused) outline(ctx, box, 12);
+    release();
   }
 
   /** A stat's stages: a tap on its top half raises them, on its bottom half lowers them. */
   private drawStage(ctx: UiContext, box: Box, control: FieldControl): void {
     const p = ctx.palette;
     const focused = this.control(ctx, box, control);
+    const release = pressIn(ctx, [control.id, `${control.id}-less`, `${control.id}-more`], box);
     ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.button, radius: 12 });
     const cx = box.x + box.w / 2;
     label(ctx, control.name, cx, box.y + 16, { size: 16 }, p.muted, { align: 'center' }); // fits: a stat's short name
@@ -232,12 +237,14 @@ export class FieldModal {
     this.value(ctx, control, cx, box.y + 59, box.w - 8, 20, true);
     arrow(ctx, DOWN, cx - 7, box.y + 81, 2, p.ink);
     if (focused) outline(ctx, box, 12);
+    release();
   }
 
   private drawHp(ctx: UiContext, box: Box, hp: number, control: FieldControl, refill: () => void): void {
     const p = ctx.palette;
     // A lowers it, and starts over from full.
     const focused = this.control(ctx, box, control, () => (hp === HP_STEPS[0] ? refill() : control.step(-1)));
+    const release = pressIn(ctx, [control.id, `${control.id}-less`, `${control.id}-more`], box);
     if (focused) ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.select, radius: 12 });
     const cy = box.y + box.h / 2;
     label(ctx, control.name, box.x + 8, cy, { size: 16 }, p.muted); // fits: HP
@@ -250,6 +257,7 @@ export class FieldModal {
     this.tapStep(ctx, `${control.id}-less`, { x: box.x, y: box.y, w: bar.x - box.x + bar.w / 2, h: box.h }, control, -1);
     this.tapStep(ctx, `${control.id}-more`, { x: bar.x + bar.w / 2, y: box.y, w: box.x + box.w - bar.x - bar.w / 2, h: box.h }, control, 1);
     if (focused) outline(ctx, box, 12);
+    release();
   }
 
   /** A part of a control only a tap reaches: it focuses the control and steps it. */

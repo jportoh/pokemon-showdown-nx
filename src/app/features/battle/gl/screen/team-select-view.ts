@@ -10,6 +10,7 @@ import { BattleRequest, SideId } from '@features/battle/models/battle';
 import { BattleStore } from '@features/battle/state/battle-store';
 import { spriteId } from '@shared/utils/sprite-id';
 import { CARD, HeroSet, SLOTS, TOP, drawHalves, drawHero, drawIcon, drawSprite, easeOut, heroFromRow, iconBox } from './face-off';
+import { pressed } from '@core/gl/ui/retro-kit';
 import { INK, ScreenContext, hint, keyChip, write } from './screen-context';
 
 /** The four we bring along the foot: two leads, two in the back. */
@@ -190,7 +191,7 @@ export class TeamSelectView {
       });
       const place = order.indexOf(i);
       const badge = place === -1 ? null : { order: place + 1, lead: place < leads };
-      drawIcon(ctx, p, box, set, 'left', i === this.shownOwn.index, focused, badge, place === -1 && this.ready());
+      pressed(ctx, `pick-${i}`, box, () => drawIcon(ctx, p, box, set, 'left', i === this.shownOwn.index, focused, badge, place === -1 && this.ready()));
     });
     theirs.forEach((set, i) => {
       const box = iconBox('right', i);
@@ -201,7 +202,7 @@ export class TeamSelectView {
         accept: () => ctx.focus.focus(`pick-${this.shownOwn.index}`),
         move: (direction) => this.moveFromColumn(ctx, 'foe', i, direction),
       });
-      drawIcon(ctx, p, box, set, 'right', i === this.shownFoe.index, focused, null, false);
+      pressed(ctx, `foe-${i}`, box, () => drawIcon(ctx, p, box, set, 'right', i === this.shownFoe.index, focused, null, false));
     });
 
     const ownHero = own[this.shownOwn.index];
@@ -219,7 +220,7 @@ export class TeamSelectView {
       this.nudgeAt = ctx.now;
     }
     const focused = ctx.focus.control({ id: DONE_ID, ...DONE_BOX, accept: () => this.done(), move: (direction) => this.moveFromDone(ctx, direction) });
-    this.drawDone(ctx, ready, standing, focused);
+    pressed(ctx, DONE_ID, DONE_BOX, () => this.drawDone(ctx, ready, standing, focused));
     if (sheet) {
       const label = { sheet: 'Sheet', accept: 'Accept open TS', waiting: 'Waiting' }[sheet.button];
       const held = sheet.button === 'accept' ? { progress: sheet.held, color: ACCEPT_FILL } : undefined;

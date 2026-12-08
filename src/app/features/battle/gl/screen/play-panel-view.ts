@@ -7,6 +7,7 @@ import { Rgba, Texture, mixRgba, rgba, withAlpha } from '@core/gl/gl-renderer';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
 import { CATEGORY_ICON_H, CATEGORY_ICON_W, categoryIcon } from '@core/gl/ui/category-icons';
 import { SLANT } from '@core/gl/ui/menu-kit';
+import { pressIn, pressed } from '@core/gl/ui/retro-kit';
 import { BATTLE_SHORTCUTS } from '@core/input/console-keys';
 import { BAR_H, BAR_TOP, BOX_H, DOUBLES, FIELD_TOP, SINGLES } from '@features/battle/gl/field-layout';
 import { BattleChoices, TargetOption } from '@features/battle/state/battle-choices';
@@ -168,10 +169,12 @@ export class PlayPanelView {
     drawMessage(ctx, this.store.log(), { x: 28, w: SKIP.x - 28 - GAP });
     const focused = ctx.focus.control({ id: SKIP_ID, ...SKIP, accept: () => this.store.skipToEnd() });
     const p = ctx.palette;
-    ctx.renderer.rect(SKIP.x, SKIP.y, SKIP.w, SKIP.h, { fill: focused ? p.select : p.panel, stroke: focused ? p.accentText : p.rim, radius: SKIP.h / 2, border: focused ? 3 : 1 });
-    const keyW = keyChip(ctx, 'A', SKIP.x + 8, SKIP.y + SKIP.h / 2, 28);
-    write(ctx, 'Skip to end', SKIP.x + keyW + 18, SKIP.y + SKIP.h / 2, { size: 17, bold: true }, p.ink);
-    if (focused) ring(ctx, SKIP, SKIP.h / 2);
+    pressed(ctx, SKIP_ID, SKIP, () => {
+      ctx.renderer.rect(SKIP.x, SKIP.y, SKIP.w, SKIP.h, { fill: focused ? p.select : p.panel, stroke: focused ? p.accentText : p.rim, radius: SKIP.h / 2, border: focused ? 3 : 1 });
+      const keyW = keyChip(ctx, 'A', SKIP.x + 8, SKIP.y + SKIP.h / 2, 28);
+      write(ctx, 'Skip to end', SKIP.x + keyW + 18, SKIP.y + SKIP.h / 2, { size: 17, bold: true }, p.ink);
+      if (focused) ring(ctx, SKIP, SKIP.h / 2);
+    });
     return [SKIP_ID];
   }
 
@@ -301,6 +304,7 @@ export class PlayPanelView {
       const id = `move-${move.index}`;
       const focused = !move.disabled && ctx.focus.control({ id, ...box, accept: () => this.choices.chooseMove(move.index) });
       if (!move.disabled) picks.push(id);
+      const release = pressIn(ctx, id, box);
       const f = this.eased(ctx, id, focused);
       const y = this.slantedCard(ctx, box, move.color, f, move.disabled);
       const ink = move.disabled ? p.disabledInk : WHITE;
@@ -324,12 +328,14 @@ export class PlayPanelView {
       }
       if (move.power) write(ctx, move.power, x, rowY, { size: 16, bold: true }, ink);
       write(ctx, move.pp, box.x + box.w - 14 - LEAN, rowY, { size: 15, bold: true }, withAlpha(ink, move.disabled ? 1 : 0.9), 'right');
+      release();
     }
 
     // Switch, as tall as the moves: the party screen, our team as Poké Balls (the ones that could come in bright).
     const switches = this.choices.switchOptions().filter((option) => option.allowed).length;
     const switchBox = { x: SIDE_X + LEAN, y: MOVE_Y, w: SIDE_W - LEAN, h: MOVE_H };
     const switchFocused = ctx.focus.control({ id: 'switch', ...switchBox, accept: actions.openParty });
+    const releaseSwitch = pressIn(ctx, 'switch', switchBox);
     const f = this.eased(ctx, 'switch', switchFocused);
     const y = switchBox.y - 5 * f;
     renderer.rect(switchBox.x, y + 8, switchBox.w, switchBox.h, { fill: [0, 0, 0, 0.12 + 0.2 * f], radius: 14, softness: 16, skew: SLANT });
@@ -363,6 +369,7 @@ export class PlayPanelView {
     } else {
       write(ctx, trapped ? 'Trapped!' : 'None left', switchBox.x + 16, y + 58, { size: 15, bold: true }, trapped ? p.danger : p.muted, 'left', switchBox.w - 36);
     }
+    releaseSwitch();
 
     // Mega or Tera, only while it can: by the chooser's status box, on the field. R does it on the
     // controller; the button is for clicks.
@@ -393,6 +400,7 @@ export class PlayPanelView {
     const R = EMBLEM_R;
     const area = { x: cx - 74, y: cy - R - 14, w: 148, h: 2 * R + 50 };
     ctx.focus.control({ id: 'mega', ...area, accept: () => this.choices.toggleMega(), skip: true });
+    const release = pressIn(ctx, 'mega', area);
 
     // The aura, breathing.
     const breath = 0.5 + 0.5 * Math.sin(now / (on ? 180 : 420));
@@ -425,6 +433,7 @@ export class PlayPanelView {
     renderer.rect(left - 8, y - 13, width + 16, 26, { fill: [0.07, 0.04, 0.12, 0.78], radius: 13 });
     keyChip(ctx, 'R', left, y, 20, INK.white, rgba('#111111'));
     write(ctx, label, left + 28, y, font, on ? MEGA_PINK : INK.white);
+    release();
   }
 
   /** Where Mega's emblem is centred, left of the chooser's status box. */
@@ -472,6 +481,7 @@ export class PlayPanelView {
       const id = targetId(option.target);
       const focused = option.allowed && ctx.focus.control({ id, ...box, accept: () => this.choices.chooseTarget(option.target) });
       if (option.allowed) picks.push(id);
+      const release = pressIn(ctx, id, box);
       const f = this.eased(ctx, id, focused);
       const y = box.y - 4 * f;
       const fill = !option.allowed ? p.disabledFill : mixRgba(p.panel, p.select, Math.max(f, 0.4));
@@ -485,6 +495,7 @@ export class PlayPanelView {
       const sideW = ctx.text.measure(side, { size: 12, bold: true }) + 18;
       renderer.rect(box.x + 78, y + 44, sideW, 22, { fill: p.rim, radius: 11 });
       write(ctx, side, box.x + 78 + sideW / 2, y + 55, { size: 12, bold: true }, option.foe ? foeInk(p) : p.accentText, 'center');
+      release();
       x += box.w + 10;
     }
 
@@ -515,10 +526,12 @@ export class PlayPanelView {
     // Showdown's Cancel: while the opponent is still choosing, the choices can be made again (B too).
     const cancel = { x: RIGHT - 150, y: ROW_2 - 2, w: 150, h: 42 };
     const focused = ctx.focus.control({ id: 'cancel', ...cancel, accept: () => this.store.undo() });
-    ctx.renderer.rect(cancel.x, cancel.y, cancel.w, cancel.h, { fill: focused ? p.select : p.panel, stroke: focused ? p.accentText : p.rim, radius: 21, border: focused ? 3 : 1 });
-    const keyW = keyChip(ctx, 'B', cancel.x + 8, cancel.y + cancel.h / 2, 28);
-    write(ctx, 'Cancel', cancel.x + keyW + 18, cancel.y + cancel.h / 2, { size: 17, bold: true }, p.ink);
-    if (focused) ring(ctx, cancel, 21);
+    pressed(ctx, 'cancel', cancel, () => {
+      ctx.renderer.rect(cancel.x, cancel.y, cancel.w, cancel.h, { fill: focused ? p.select : p.panel, stroke: focused ? p.accentText : p.rim, radius: 21, border: focused ? 3 : 1 });
+      const keyW = keyChip(ctx, 'B', cancel.x + 8, cancel.y + cancel.h / 2, 28);
+      write(ctx, 'Cancel', cancel.x + keyW + 18, cancel.y + cancel.h / 2, { size: 17, bold: true }, p.ink);
+      if (focused) ring(ctx, cancel, 21);
+    });
     return ['cancel'];
   }
 }

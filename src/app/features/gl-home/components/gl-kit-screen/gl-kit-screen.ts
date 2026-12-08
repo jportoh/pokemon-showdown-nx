@@ -5,7 +5,7 @@ import { GlDiagnostics } from '@core/gl/gl-diagnostics';
 import { GlStage, StageFrame } from '@core/gl/gl-stage';
 import { CanvasKeyboard } from '@core/gl/ui/canvas-keyboard';
 import { GlTheme } from '@core/gl/ui/gl-theme';
-import { ListView, UiContext, button, focusRing, label, modal, pill, stepper, tabs, textField } from '@core/gl/ui/retro-kit';
+import { ListView, UiContext, button, focusRing, label, modal, pill, pressed, stepper, tabs, textField } from '@core/gl/ui/retro-kit';
 import { CanvasAction, KeyboardNavigation } from '@core/input/keyboard-navigation';
 import { AppSettings, THEMES } from '@core/settings/app-settings';
 import { itemName, itemsWithIcons } from '@core/dex/names';
@@ -194,12 +194,12 @@ export class GlKitScreen {
       const id = ids[first + i];
       const box = { x: 48 + (i % ITEM_COLUMNS) * 66, y: 172 + Math.floor(i / ITEM_COLUMNS) * 66, w: 60, h: 60 };
       const focused = ctx.focus.control({ id: `item-${i}`, ...box, accept: () => (this.picked = itemName(id)) });
-      ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.panel, stroke: p.outline, radius: 6, border: 1 });
-      ctx.images.drawItem(id, box.x + 6, box.y + 6, 48);
-      if (focused) {
-        focusRing(ctx, box);
-        this.pointedItem = itemName(id);
-      }
+      pressed(ctx, `item-${i}`, box, () => {
+        ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.panel, stroke: p.outline, radius: 6, border: 1 });
+        ctx.images.drawItem(id, box.x + 6, box.y + 6, 48);
+        if (focused) focusRing(ctx, box);
+      });
+      if (focused) this.pointedItem = itemName(id);
     }
     label(ctx, this.pointedItem, 48, 658, { size: 20, bold: true }, p.ink, { fast: true });
   }

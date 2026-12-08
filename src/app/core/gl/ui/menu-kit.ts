@@ -1,7 +1,8 @@
 import { Rgba, Texture, mixRgba, rgba, withAlpha } from '@core/gl/gl-renderer';
 import { TextStyle } from '@core/gl/gl-textures';
+import { drawPressed } from '@core/gl/press-mark';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
-import { UiContext, label } from '@core/gl/ui/retro-kit';
+import { UiContext, label, pressed } from '@core/gl/ui/retro-kit';
 
 /**
  * The pieces the home menu and the entry screen share, so both read as one place: the lit trainer
@@ -131,6 +132,8 @@ export interface SlantedButton {
   faded?: boolean;
   /** Being pressed: how lit up it is (0 to 1). */
   flash?: number;
+  /** Just pressed (CanvasFocus.pressAmount, 0 to 1): it sinks and lights up for a moment. */
+  press?: number;
   /** The accent fill and white title: the screen's main action. */
   primary?: boolean;
   /** The Pokémon drawn at its right, cut off by the button: given the box, their alpha and how much they've grown. */
@@ -140,6 +143,11 @@ export interface SlantedButton {
 /** A slanted button: its colour, its Pokémon, its icon and title along the slanted edge, its chips at the bottom. */
 export function drawSlantedButton(ctx: UiContext, b: SlantedButton): void {
   if (b.alpha <= 0.001) return;
+  const press = b.press ?? 0;
+  if (press > 0) {
+    drawPressed(ctx.renderer, b, press, () => drawSlantedButton(ctx, { ...b, press: 0, flash: Math.max(b.flash ?? 0, press) }));
+    return;
+  }
   const p = ctx.palette;
   const { renderer } = ctx;
   const { w, h, f, alpha } = b;
@@ -201,13 +209,15 @@ export function drawField(
   const p = ctx.palette;
   const focused = ctx.focus.control({ id, ...box, accept: options.edit });
   label(ctx, options.label, box.x + 4, box.y - 16, { size: 14, bold: true }, p.muted, { maxWidth: box.w - 8 });
-  ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.input, stroke: focused ? p.accentText : p.rim, border: focused ? 4 : 2, radius: 12 });
-  const shown = options.masked ? '•'.repeat(options.value.length) : options.value;
-  const cy = box.y + box.h / 2;
-  const style: TextStyle = { size: 22 };
-  if (shown) label(ctx, shown, box.x + 18, cy, style, p.ink, { maxWidth: box.w - 150, fast: true });
-  else label(ctx, options.placeholder, box.x + 18, cy, style, p.muted, { maxWidth: box.w - 150 });
-  if (focused) label(ctx, 'A to type', box.x + box.w - 18, cy, { size: 16 }, p.muted, { align: 'right' });
+  pressed(ctx, id, box, () => {
+    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.input, stroke: focused ? p.accentText : p.rim, border: focused ? 4 : 2, radius: 12 });
+    const shown = options.masked ? '•'.repeat(options.value.length) : options.value;
+    const cy = box.y + box.h / 2;
+    const style: TextStyle = { size: 22 };
+    if (shown) label(ctx, shown, box.x + 18, cy, style, p.ink, { maxWidth: box.w - 150, fast: true });
+    else label(ctx, options.placeholder, box.x + 18, cy, style, p.muted, { maxWidth: box.w - 150 });
+    if (focused) label(ctx, 'A to type', box.x + box.w - 18, cy, { size: 16 }, p.muted, { align: 'right' });
+  });
   return focused;
 }
 
@@ -216,10 +226,12 @@ export function drawSwitch(ctx: UiContext, id: string, x: number, y: number, tex
   const p = ctx.palette;
   const width = ctx.text.measure(text, { size: 19, bold: true }) + 100;
   const focused = ctx.focus.control({ id, x, y, w: width, h: 44, accept });
-  if (focused) ctx.renderer.rect(x, y, width, 44, { fill: p.select, stroke: p.accentText, border: 3, radius: 12 });
-  ctx.renderer.rect(x + 12, y + 7, 54, 30, { fill: on ? p.accent : p.rim, radius: 15 });
-  ctx.renderer.rect(x + (on ? 40 : 16), y + 11, 22, 22, { fill: [1, 1, 1, 1], radius: 11 });
-  label(ctx, text, x + 80, y + 22, { size: 19, bold: true }, p.ink); // fits: the switch is as wide as its text
+  pressed(ctx, id, { x, y, w: width, h: 44 }, () => {
+    if (focused) ctx.renderer.rect(x, y, width, 44, { fill: p.select, stroke: p.accentText, border: 3, radius: 12 });
+    ctx.renderer.rect(x + 12, y + 7, 54, 30, { fill: on ? p.accent : p.rim, radius: 15 });
+    ctx.renderer.rect(x + (on ? 40 : 16), y + 11, 22, 22, { fill: [1, 1, 1, 1], radius: 11 });
+    label(ctx, text, x + 80, y + 22, { size: 19, bold: true }, p.ink); // fits: the switch is as wide as its text
+  });
 }
 
 /**
@@ -260,22 +272,26 @@ export function drawKeyButton(
 ): void {
   const p = ctx.palette;
   const focused = !disabled && ctx.focus.control({ id, ...box, accept, skip });
-  ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: withAlpha(focused ? p.select : p.panel, disabled ? 0.5 : 1), stroke: focused ? p.accentText : p.rim, border: focused ? 3 : 1, radius: box.h / 2 });
-  const keyW = Math.max(28, ctx.text.measure(key, { size: 14, bold: true }) + 14);
-  ctx.renderer.rect(box.x + 12, box.y + box.h / 2 - 14, keyW, 28, { fill: p.select, radius: 6 });
-  label(ctx, key, box.x + 12 + keyW / 2, box.y + box.h / 2, { size: 14, bold: true }, p.ink, { align: 'center' }); // fits: a button's name
-  label(ctx, text, box.x + 20 + keyW, box.y + box.h / 2, { size: 18, bold: true }, disabled ? p.muted : p.ink, { maxWidth: box.w - keyW - 32 });
+  pressed(ctx, id, box, () => {
+    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: withAlpha(focused ? p.select : p.panel, disabled ? 0.5 : 1), stroke: focused ? p.accentText : p.rim, border: focused ? 3 : 1, radius: box.h / 2 });
+    const keyW = Math.max(28, ctx.text.measure(key, { size: 14, bold: true }) + 14);
+    ctx.renderer.rect(box.x + 12, box.y + box.h / 2 - 14, keyW, 28, { fill: p.select, radius: 6 });
+    label(ctx, key, box.x + 12 + keyW / 2, box.y + box.h / 2, { size: 14, bold: true }, p.ink, { align: 'center' }); // fits: a button's name
+    label(ctx, text, box.x + 20 + keyW, box.y + box.h / 2, { size: 18, bold: true }, disabled ? p.muted : p.ink, { maxWidth: box.w - keyW - 32 });
+  });
 }
 
 /** A round button with a short text (the entry screen's other ways in). */
 export function drawRoundButton(ctx: UiContext, id: string, box: { x: number; y: number; w: number; h: number }, text: string, accept: () => void): void {
   const p = ctx.palette;
   const focused = ctx.focus.control({ id, ...box, accept });
-  ctx.renderer.rect(box.x, box.y, box.w, box.h, {
-    fill: focused ? p.select : p.panel,
-    stroke: focused ? p.accentText : p.rim,
-    border: focused ? 3 : 1,
-    radius: box.h / 2,
+  pressed(ctx, id, box, () => {
+    ctx.renderer.rect(box.x, box.y, box.w, box.h, {
+      fill: focused ? p.select : p.panel,
+      stroke: focused ? p.accentText : p.rim,
+      border: focused ? 3 : 1,
+      radius: box.h / 2,
+    });
+    label(ctx, text, box.x + box.w / 2, box.y + box.h / 2, { size: 19, bold: true }, p.ink, { align: 'center', maxWidth: box.w - 24 });
   });
-  label(ctx, text, box.x + box.w / 2, box.y + box.h / 2, { size: 19, bold: true }, p.ink, { align: 'center', maxWidth: box.w - 24 });
 }

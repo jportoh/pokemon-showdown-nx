@@ -7,7 +7,7 @@ import { iconTexture, pixelTexture } from '@core/gl/gl-textures';
 import { GlTheme } from '@core/gl/ui/gl-theme';
 import { HOLD_FILL, HoldAction } from '@core/gl/ui/hold-action';
 import { PixelIconName } from '@core/gl/ui/pixel-icons';
-import { UiContext, label, pill } from '@core/gl/ui/retro-kit';
+import { UiContext, label, pill, pressed } from '@core/gl/ui/retro-kit';
 import { HOME_SETTINGS_KEY, ROLE_KEYS } from '@core/input/console-keys';
 import { codeSource } from '@core/runtime/code-source';
 import { CanvasAction, KeyboardNavigation } from '@core/input/keyboard-navigation';
@@ -624,9 +624,11 @@ export class HomeScene {
    */
   private footerButton(ctx: UiContext, id: string, x: number, y: number, w: number, key: string, text: string, accept: () => void, held = 0): void {
     ctx.focus.control({ id, x, y, w, h: 40, accept, skip: true });
-    if (held > 0) ctx.renderer.rect(x, y, w * Math.min(1, held), 40, { fill: HOLD_FILL, radius: Math.min(6, (w * held) / 2) });
-    const width = pill(ctx, key, x + 8, y + 20, 28);
-    label(ctx, text, x + 16 + width, y + 20, { size: 18 }, held > 0.5 ? [1, 1, 1, 1] : ctx.palette.ink, { maxWidth: w - width - 20 });
+    pressed(ctx, id, { x, y, w, h: 40 }, () => {
+      if (held > 0) ctx.renderer.rect(x, y, w * Math.min(1, held), 40, { fill: HOLD_FILL, radius: Math.min(6, (w * held) / 2) });
+      const width = pill(ctx, key, x + 8, y + 20, 28);
+      label(ctx, text, x + 16 + width, y + 20, { size: 18 }, held > 0.5 ? [1, 1, 1, 1] : ctx.palette.ink, { maxWidth: w - width - 20 });
+    });
   }
 }
 

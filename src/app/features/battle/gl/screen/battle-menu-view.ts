@@ -6,6 +6,7 @@ import { APPEARANCES, AppSettings, VOLUME_STEP } from '@core/settings/app-settin
 import { ROLE_KEYS, pillKeys } from '@core/input/console-keys';
 import { pillTarget } from '@core/gl/canvas-ui';
 import { BATTLEFIELDS, BattlefieldChoice } from '@shared/data/battlefields';
+import { pressed } from '@core/gl/ui/retro-kit';
 import { ScreenContext, keyChip, write } from './screen-context';
 
 const BOX = { x: 330, y: 70, w: 620, h: 600 };
@@ -64,7 +65,11 @@ export class BattleMenuView {
     keyChip(ctx, ROLE_KEYS.battleMenu.label, BOX.x + 26, top + 38, 34);
     write(ctx, 'MENU', BOX.x + 72, top + 38, { size: 28, bold: true }, p.ink);
     write(ctx, 'The battle goes on meanwhile', BOX.x + BOX.w - 26, top + 40, { size: 15 }, p.muted, 'right', 300);
-    rows.forEach((row, i) => this.drawRow(ctx, row, state, ROW.top + dy + i * ROW.step));
+    rows.forEach((row, i) => {
+      const y = ROW.top + dy + i * ROW.step;
+      const id = `${MENU_PREFIX}${row}`;
+      pressed(ctx, [id, `${id}-less`, `${id}-more`], { x: ROW.x, y, w: ROW.w, h: ROW.h }, () => this.drawRow(ctx, row, state, y));
+    });
 
     const focused = ctx.focus.focused?.slice(MENU_PREFIX.length) as MenuRow | undefined;
     const keys: [string, string][] =

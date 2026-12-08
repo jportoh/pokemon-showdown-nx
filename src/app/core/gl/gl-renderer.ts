@@ -331,6 +331,11 @@ export class GlRenderer {
     gl.scissor(Math.round(box.x * sx), Math.round(this.canvas.height - (box.y + box.h) * sy), Math.round(box.w * sx), Math.round(box.h * sy));
   }
 
+  /** The view set (setView): scale, x, y. */
+  get currentView(): readonly [number, number, number] {
+    return this.view;
+  }
+
   /** Draws everything after this `scale` times bigger, moved by (x, y) canvas pixels (stage units). */
   setView(scale: number, x: number, y: number): void {
     const view = this.view;

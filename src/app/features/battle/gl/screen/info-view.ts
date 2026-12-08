@@ -12,6 +12,7 @@ import { spriteSetOf } from '@shared/utils/sprite-id';
 import { foeInk } from './header-view';
 import { LogView } from './overlay-views';
 import { PokemonSheetView } from './pokemon-sheet-view';
+import { pressed } from '@core/gl/ui/retro-kit';
 import { ScreenContext, keyChip, write, drawKeys } from './screen-context';
 import { CARD_H, CARD_W, TeamCard, drawTeamCard, ownCard, seenCard } from './team-card';
 
@@ -221,9 +222,11 @@ export class InfoView {
       const on = t === tab;
       // Tapped, it opens (the d-pad changes tabs with ZL/ZR and ◀▶, so it never lands here).
       ctx.focus.control({ id: `info-tab-${t}`, x, y: TAB_Y, w: TAB_W, h: TAB_H, skip: true, accept: () => select(t) });
-      renderer.rect(x, TAB_Y, TAB_W, TAB_H, { fill: on ? p.accent : p.panel, stroke: on ? p.accent : p.rim, radius: TAB_H / 2, border: 1 });
-      const color = on ? ([1, 1, 1, 1] as Rgba) : t === 'p2' ? foeInk(p) : t === 'p1' ? p.accentText : p.ink;
-      write(ctx, this.tabLabel(t), x + TAB_W / 2, TAB_Y + TAB_H / 2, { size: 17, bold: true }, color, 'center', TAB_W - 24);
+      pressed(ctx, `info-tab-${t}`, { x, y: TAB_Y, w: TAB_W, h: TAB_H }, () => {
+        renderer.rect(x, TAB_Y, TAB_W, TAB_H, { fill: on ? p.accent : p.panel, stroke: on ? p.accent : p.rim, radius: TAB_H / 2, border: 1 });
+        const color = on ? ([1, 1, 1, 1] as Rgba) : t === 'p2' ? foeInk(p) : t === 'p1' ? p.accentText : p.ink;
+        write(ctx, this.tabLabel(t), x + TAB_W / 2, TAB_Y + TAB_H / 2, { size: 17, bold: true }, color, 'center', TAB_W - 24);
+      });
     });
     const sheet = tab === 'p2' && sheetHint;
     if (sheet) write(ctx, sheet, 1264, TAB_Y + TAB_H / 2, { size: 16, bold: true }, p.teal, 'right', 300);
@@ -267,7 +270,7 @@ export class InfoView {
         const cx = GRID_X + column * (CARD_W + GAP_X);
         const cy = row === 0 ? FIELD_ROWS.foeCards : FIELD_ROWS.ownCards;
         const focused = ctx.focus.control({ id: `${CARD_PREFIX}${side}-${index}`, x: cx, y: cy, w: CARD_W, h: CARD_H, accept: () => this.openSheet(side, index) });
-        drawTeamCard(ctx, cx, cy, card, { side, dim: card.fainted, focused });
+        pressed(ctx, `${CARD_PREFIX}${side}-${index}`, { x: cx, y: cy, w: CARD_W, h: CARD_H }, () => drawTeamCard(ctx, cx, cy, card, { side, dim: card.fainted, focused }));
       });
       const glance = this.glances()[side];
       if (glance && !glance.fainted) this.drawGlance(ctx, glance, GRID_X + CARD_W + GAP_X, row === 0 ? FIELD_ROWS.foeCards : FIELD_ROWS.ownCards);
@@ -364,7 +367,7 @@ export class InfoView {
       const x = GRID_X + (i % 2) * (CARD_W + GAP_X);
       const y = CONTENT_Y + Math.floor(i / 2) * (CARD_H + GAP_Y);
       const focused = ctx.focus.control({ id: `${CARD_PREFIX}${side}-${i}`, x, y, w: CARD_W, h: CARD_H, accept: () => this.openSheet(side, i) });
-      drawTeamCard(ctx, x, y, card, { side, dim: card.fainted, focused });
+      pressed(ctx, `${CARD_PREFIX}${side}-${i}`, { x, y, w: CARD_W, h: CARD_H }, () => drawTeamCard(ctx, x, y, card, { side, dim: card.fainted, focused }));
     });
   }
 

@@ -1,7 +1,7 @@
 import { Rgba, Texture, mixRgba, rgba } from '@core/gl/gl-renderer';
 import { SLANT } from '@core/gl/ui/menu-kit';
 import { HOME_MENU_ITEMS } from '@features/home/state/home-menu';
-import { Box, UiContext, label, paragraph, pill } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, label, paragraph, pill, pressed } from '@core/gl/ui/retro-kit';
 import { DIM_TINT, CarouselMotion, drawCarouselCard, sideFade } from '@features/play/gl/carousel';
 import { PlayableFormat } from '@shared/data/formats';
 
@@ -74,10 +74,11 @@ export class FormatCarouselView {
       // The neighbours step back while the card is turned over.
       const fade = middle ? 0 : sideFade(offset, 0.35) + (1 - sideFade(offset, 0.35)) * turned;
       if (fade >= 1) continue;
-      drawCarouselCard(ctx, box, offset, STEP, SIDE_SCALE, fade, () => {
+      const draw = (): void => {
         if (middle && turned > 0) this.drawTurning(ctx, model, model.cards[index], turned, focused);
         else this.drawFront(ctx, model.cards[index], middle, middle && focused, model.ball);
-      });
+      };
+      drawCarouselCard(ctx, box, offset, STEP, SIDE_SCALE, fade, () => (middle ? pressed(ctx, 'format', FORMAT_CARD, draw) : draw()));
     }
     if (count > 1 && !model.locked) this.drawPills(ctx, model);
   }
@@ -183,7 +184,7 @@ export class FormatCarouselView {
         skip: true,
         accept: () => model.step(key.by),
       });
-      pill(ctx, key.key, key.x, cy, 28);
+      pressed(ctx, key.id, { x: key.x, y: cy - 14, w: 36, h: 28 }, () => pill(ctx, key.key, key.x, cy, 28));
     }
   }
 }

@@ -131,9 +131,12 @@ The project's rules for code assistants are in [CLAUDE.md](CLAUDE.md); they appl
 
 ## Reporting bugs
 
-Open an issue with what you did, what you expected and what happened. Say where it happened (console
-or browser, docked or handheld, which screen) and attach a screenshot if you can. For performance
-problems, a photo of the L3 HUD helps a lot.
+Use the [bug report form](https://github.com/jportoh/pokemon-showdown-nx/issues/new?template=bug.yml):
+it asks for the app's version (Settings › MORE › App version), how you open the app, what happened
+and how to make it happen again, and the log file the app writes on the SD card
+(`sdmc:/switch/pokemon-showdown-nx/native.log`). Say whether it was docked or handheld and attach a
+screenshot if you can. For performance problems, a photo of the L3 HUD helps a lot. Ideas have their
+own [form](https://github.com/jportoh/pokemon-showdown-nx/issues/new?template=idea.yml).
 
 ## Be kind
 

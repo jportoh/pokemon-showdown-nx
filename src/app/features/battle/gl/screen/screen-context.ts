@@ -1,3 +1,4 @@
+import { pressIn } from '@core/gl/press-mark';
 import { PressKey, pillKeys } from '@core/input/console-keys';
 import { Align, CanvasFocus, drawText, pillTarget } from '@core/gl/canvas-ui';
 import { GlRenderer, Rgba, Texture, mixRgba, rgba, withAlpha } from '@core/gl/gl-renderer';
@@ -86,12 +87,14 @@ export function button(
   const p = ctx.palette;
   const disabled = look === 'disabled';
   const focused = disabled ? false : ctx.focus.control({ id, ...box, accept });
+  const release = pressIn(ctx.renderer, box, ctx.focus.pressAmount(id));
   const primary = look === 'primary';
   const fill = disabled ? p.disabledFill : primary ? (focused ? p.accentHover : p.accent) : focused ? p.select : p.panel;
   const border = disabled ? p.disabledBorder : focused ? p.accentText : primary ? p.accent : p.rim;
   ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill, stroke: border, radius: 12, border: focused ? 3 : 1 });
   const ink = disabled ? p.disabledInk : primary ? ([1, 1, 1, 1] as Rgba) : p.ink;
   write(ctx, label, box.x + box.w / 2, box.y + box.h / 2, { size: box.h >= 60 ? 22 : 17, bold: true }, ink, 'center', box.w - 16);
+  release();
   return focused;
 }
 
@@ -127,6 +130,7 @@ export function hint(
 ): void {
   const p = ctx.palette;
   ctx.focus.control({ id, ...box, accept, skip: true });
+  const release = pressIn(ctx.renderer, box, ctx.focus.pressAmount(id));
   const fill = look?.fill ?? (active ? p.select : p.panel);
   const border = look?.border ?? (active ? p.accentText : p.rim);
   const radius = box.h / 2;
@@ -139,6 +143,7 @@ export function hint(
   const cy = box.y + box.h / 2;
   const keyW = keyChip(ctx, key, box.x + 5, cy, box.h - 8, look ? withAlpha(mixRgba(fill, [0, 0, 0, 1], 0.3), 1) : undefined, look ? ink : undefined);
   write(ctx, label, box.x + keyW + 13, cy, { size: 14, bold: true }, ink, 'left', box.w - keyW - 22);
+  release();
 }
 
 /** A legend at the right of a row, from `right` leftwards: each key's chip and its action, tappable (pillTarget). */

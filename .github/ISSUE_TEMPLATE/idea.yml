@@ -1,0 +1,27 @@
+name: Idea
+description: Something the app could do, or do better.
+labels: [enhancement, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome. Until 1.0 the work goes to making what's there solid, so a new feature may wait a while, but it won't be lost.
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What you'd like the app to do, and on which screen.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What it would let you do, or what's awkward today without it.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example or picture
+      description: Optional. How Showdown or another game does it, a sketch, a screenshot.

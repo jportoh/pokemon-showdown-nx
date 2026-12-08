@@ -1,7 +1,7 @@
 import { Texture, mixRgba, withAlpha } from '@core/gl/gl-renderer';
 import { battlePlate } from '@features/play/gl/format-carousel';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
-import { Box, UiContext, label, pill } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, label, pill, pressed } from '@core/gl/ui/retro-kit';
 import { CarouselMotion, drawCarouselCard, sideFade } from '@features/play/gl/carousel';
 import { typePills } from '@features/teambuilder/gl/tb-draw';
 import { MAX_TEAM_SIZE } from '@features/teambuilder/models/team';
@@ -88,17 +88,18 @@ export class TeamShowcaseView {
         },
       });
     if (model.random) {
-      this.drawRandom(ctx, focused, model.ball);
+      pressed(ctx, 'team', TEAM_CARD, () => this.drawRandom(ctx, focused, model.ball));
       return;
     }
     if (count === 0) {
-      this.drawEmpty(ctx, model, focused);
+      pressed(ctx, 'team', TEAM_CARD, () => this.drawEmpty(ctx, model, focused));
       return;
     }
     for (const { index, offset } of this.motion.cards(count, wraps, 1.7)) {
       const middle = Math.abs(offset) < 0.5;
       const fade = middle ? 0 : sideFade(offset, model.locked ? 0.8 : 0.45);
-      drawCarouselCard(ctx, box, offset, STEP, SIDE_SCALE, fade, () => this.drawTeam(ctx, model, index, middle, middle && focused));
+      const draw = (): void => this.drawTeam(ctx, model, index, middle, middle && focused);
+      drawCarouselCard(ctx, box, offset, STEP, SIDE_SCALE, fade, () => (middle ? pressed(ctx, 'team', TEAM_CARD, draw) : draw()));
     }
     if (count > 1 && !model.locked) this.drawPills(ctx, model);
   }
@@ -243,7 +244,7 @@ export class TeamShowcaseView {
         skip: true,
         accept: () => model.step(key.by),
       });
-      pill(ctx, key.key, key.x, cy, 28);
+      pressed(ctx, key.id, { x: key.x, y: cy - 14, w: 36, h: 28 }, () => pill(ctx, key.key, key.x, cy, 28));
     }
   }
 }

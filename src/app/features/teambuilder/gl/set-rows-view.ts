@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { ChampionsDex, DexMega, DexSpecies } from '@core/dex/champions-dex';
-import { Box, UiContext, label } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, label, pressed } from '@core/gl/ui/retro-kit';
 import { menuFocus } from '@core/gl/ui/menu-kit';
 import { PokemonSet } from '@features/teambuilder/models/team';
 import { GENDER_ID, NICKNAME_ID, SPECIES_ID } from './hero-view';
@@ -49,8 +49,8 @@ export class SetRowsView {
     const movesTop = EDIT_BODY_Y + CARRIED_H + GAP;
     ROWS.forEach((field, i) => {
       const tile = { x: x + (i % 2) * (tileW + GAP), w: tileW };
-      if (i < 2) this.drawCarried(ctx, { ...tile, y: EDIT_BODY_Y, h: CARRIED_H }, field, model);
-      else this.drawMove(ctx, { ...tile, y: movesTop + (Math.floor(i / 2) - 1) * (MOVE_H + GAP), h: MOVE_H }, field, i - 2, model);
+      const box = i < 2 ? { ...tile, y: EDIT_BODY_Y, h: CARRIED_H } : { ...tile, y: movesTop + (Math.floor(i / 2) - 1) * (MOVE_H + GAP), h: MOVE_H };
+      pressed(ctx, cardId(field), box, () => (i < 2 ? this.drawCarried(ctx, box, field, model) : this.drawMove(ctx, box, field, i - 2, model)));
     });
     const top = movesTop + 2 * (MOVE_H + GAP);
     const box = { x, y: top, w, h: EDIT_BODY_BOTTOM - top };

@@ -6,8 +6,9 @@ import { GlStage, StageFrame } from '@core/gl/gl-stage';
 import { iconTexture, pixelTexture } from '@core/gl/gl-textures';
 import { CanvasKeyboard } from '@core/gl/ui/canvas-keyboard';
 import { GlTheme } from '@core/gl/ui/gl-theme';
-import { UiContext, keysLegend, label } from '@core/gl/ui/retro-kit';
+import { UiContext, keysLegend, label, paragraph } from '@core/gl/ui/retro-kit';
 import { CanvasAction } from '@core/input/keyboard-navigation';
+import { codeSource } from '@core/runtime/code-source';
 import { AppSettings } from '@core/settings/app-settings';
 import { connectingText, connectionNotice, troubleChip } from '@features/connection/connection-notice';
 import { SavedLogin } from '@features/connection/saved-login';
@@ -20,13 +21,16 @@ import {
   NamePlate,
   drawField,
   drawGround,
+  drawKeyButton,
   drawNamePlate,
   drawPlatformTrainer,
   drawRoundButton,
   drawSlantedButton,
   drawSprite,
   drawSwitch,
+  menuModal,
 } from '@core/gl/ui/menu-kit';
+import { FirstRun } from '@features/home/state/first-run';
 import { HOME_MENU_ITEMS, HomeMenu } from '@features/home/state/home-menu';
 import { avatarUrl } from '@features/trainer-card/data/avatar-url';
 import { LadderRatings } from '@features/trainer-card/state/ladder-ratings';
@@ -50,6 +54,9 @@ const DOORS = [
 ] as const;
 const DOOR = { x: 520, w: 700, h: 156 };
 const FORM = { x: 520, y: 110, w: 700, h: 504 };
+/** The first start's welcome, over the doors. */
+const WELCOME = { x: 190, y: 80, w: 900, h: 560 };
+const WELCOME_GO_ID = 'first-run-go';
 
 /**
  * The entry screen, between the title and the menu, built like the menu (the lit side, the trainer on
@@ -75,6 +82,7 @@ export class StartScene {
   private readonly keyboard = inject(CanvasKeyboard);
   private readonly ladder = inject(LadderRatings);
   private readonly menu = inject(HomeMenu);
+  private readonly firstRun = inject(FirstRun);
 
   private readonly focus = new CanvasFocus();
 
@@ -166,7 +174,7 @@ export class StartScene {
     // The connection starts now, so the server's challenge is here by the time a name is typed.
     if (this.login.state().status !== 'named') this.login.startLogin();
     if (this.remembered) this.ladder.load(toId(this.remembered));
-    this.focus.focus(this.remembered ? 'welcome-continue' : 'door-guest');
+    this.focus.focus(this.firstRun.welcome() ? WELCOME_GO_ID : this.remembered ? 'welcome-continue' : 'door-guest');
     // On to the menu once the server calls us by a name: a guest's, ours after logging in here, or the
     // automatic login's finishing while this screen shows.
     effect(() => {
@@ -185,11 +193,21 @@ export class StartScene {
 
   private onAction(action: CanvasAction): boolean {
     if (this.leavingAt) return true;
+    if (this.firstRun.welcome()) {
+      if (action === 'back') this.closeWelcome();
+      else focusInput(this.focus, action);
+      return true;
+    }
     if (action === 'back') {
       if (this.step() === 'form') this.toStep(this.formFrom, this.formFrom === 'welcome' ? 'welcome-other' : 'door-login');
       return true;
     }
     return focusInput(this.focus, action) ?? false;
+  }
+
+  private closeWelcome(): void {
+    this.firstRun.dismiss();
+    this.focus.focus(this.remembered ? 'welcome-continue' : 'door-guest');
   }
 
   private toStep(step: Step, focusId: string): void {
@@ -305,6 +323,7 @@ export class StartScene {
     else if (step === 'doors') this.drawDoors(ctx, ease, slide, alpha);
     else this.drawForm(ctx, ease, slide, alpha);
     this.drawFooter(ctx, alpha);
+    if (this.firstRun.welcome()) this.drawFirstRun(ctx);
 
     this.focus.end();
     renderer.end();
@@ -371,6 +390,7 @@ export class StartScene {
         ...box,
         x: box.x + slide * (1 + i * 0.3),
         f: this.eased(door.id, ease),
+        press: this.focus.pressAmount(door.id),
         alpha,
         title: door.title,
         titleSize: 34,
@@ -439,6 +459,7 @@ export class StartScene {
     drawSlantedButton(ctx, {
       ...box,
       f: this.eased('form-submit', ease),
+      press: this.focus.pressAmount('form-submit'),
       alpha: alpha * (ready || this.canRetry() ? 1 : 0.5),
       title: this.canRetry() ? 'TRY AGAIN NOW' : this.login.state().loggingIn ? 'LOGGING IN…' : 'LOG IN',
       titleSize: 30,
@@ -465,6 +486,7 @@ export class StartScene {
     drawSlantedButton(ctx, {
       ...box,
       f: this.eased('welcome-continue', ease),
+      press: this.focus.pressAmount('welcome-continue'),
       alpha: alpha * (this.canSubmit() || this.canRetry() ? 1 : 0.5),
       title: this.canRetry() ? 'TRY AGAIN NOW' : this.login.state().loggingIn ? 'LOGGING IN…' : `CONTINUE AS ${this.remembered.toUpperCase()}`,
       titleSize: 30,
@@ -483,6 +505,31 @@ export class StartScene {
   }
 
   /** Under the right side: what the focused control does (or how the login is going), and the buttons. */
+  /** The first start's welcome: the controls, the ways in, where the data lives; A or B closes it, for good. */
+  private drawFirstRun(ctx: UiContext): void {
+    const p = ctx.palette;
+    menuModal(ctx, WELCOME);
+    const left = WELCOME.x + 48;
+    const width = WELCOME.w - 96;
+    label(ctx, 'Welcome to Pokémon Showdown!', left, WELCOME.y + 62, { size: 30, bold: true }, p.ink, { maxWidth: width });
+    let top = WELCOME.y + 104;
+    const part = (title: string, text: string): void => {
+      label(ctx, title, left, top + 12, { size: 21, bold: true }, p.accentText, { maxWidth: width });
+      paragraph(ctx, text, left, top + 30, width, 27, { size: 19 }, p.ink, 2);
+      top += 30 + 2 * 27 + 26;
+    };
+    part('Controls', 'The d-pad moves and A chooses; B goes back. Each screen shows its other buttons at the bottom, and you can tap anything instead.');
+    part('Who you play as', 'Connect as a guest to play right away, log in with your Showdown name to keep your ratings, or play offline to build teams.');
+    part(
+      'Your data',
+      codeSource()
+        ? 'Your teams and settings stay on the SD card, in switch/pokemon-showdown-nx/, with a log to attach to bug reports. Updates never touch them.'
+        : 'Your teams and settings stay in this browser.',
+    );
+    const button = { w: 260, h: 48 };
+    drawKeyButton(ctx, WELCOME_GO_ID, { x: WELCOME.x + WELCOME.w - 48 - button.w, y: WELCOME.y + WELCOME.h - 40 - button.h, ...button }, 'A', "Let's go", () => this.closeWelcome(), false);
+  }
+
   private drawFooter(ctx: UiContext, alpha: number): void {
     const p = ctx.palette;
     const y = 680;
