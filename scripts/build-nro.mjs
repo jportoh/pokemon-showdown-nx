@@ -289,7 +289,9 @@ async function main() {
 /**
  * The loader's generation, part of the engine fingerprint an update must match (update.json's and
  * assets.json's `engine`): a .nro whose loader can't run an update's code or read its pack finds it
- * needs a new .nro. 2: the update gate, packs read in place (v0.6.0).
+ * needs a new .nro. Raising it is also how to force a new .nro on every console (a loader fix:
+ * `/ship-release --new-nro`, docs/updates.md#forcing-a-new-nro); that version must be the baseline.
+ * 2: the update gate, packs read in place (v0.6.0).
  */
 const LOADER_GENERATION = 2;
 

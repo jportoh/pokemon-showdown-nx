@@ -1,7 +1,7 @@
 ---
 name: ship-release
 description: Cut a beta of what's merged on main, or promote the tested beta to a release, end to end (version PR, merge, tag, CI, verification). Only when the user types /ship-release.
-argument-hint: "[beta|promote] [x.y.z] [--baseline]"
+argument-hint: "[beta|promote] [x.y.z] [--baseline] [--new-nro]"
 disable-model-invocation: true
 ---
 
@@ -16,7 +16,7 @@ PRs merged → /ship-release (beta x.y.z-beta.1) → console test, /test-report 
 - **`/ship-release`** or **`/ship-release beta`**: a beta of everything merged on `main` since the last tag. Only consoles on the beta channel install it (Settings › More: four taps on the app version), the user's own included.
 - **`/ship-release promote`**: the newest beta, built again as the release `x.y.z` from the same code, for every player (updates are mandatory: each app installs it at its next start).
 
-Arguments: `$ARGUMENTS`. A version (`0.8.0`) skips the version question; `--baseline` makes the release a new baseline without asking (releases only).
+Arguments: `$ARGUMENTS`. A version (`0.8.0`) skips the version question; `--baseline` makes the release a new baseline without asking (releases only); `--new-nro` makes every console on the channel download the new `.nro` (betas only, see 4B).
 
 Typing the command is the user's go-ahead to open the version PR, **squash-merge it**, push the tag and let CI publish.
 
@@ -48,14 +48,17 @@ Show the PRs and the proposed `x.y.z-beta.n`, and wait for the user's OK or anot
 
 1. `git switch -c chore/beta-<x.y.z-beta.n> origin/main`
 2. `npm version <x.y.z-beta.n> --no-git-tag-version` (changes `package.json` and `package-lock.json`).
-3. Commit `Beta <x.y.z-beta.n>` and `git push -u origin chore/beta-<x.y.z-beta.n>`.
-4. `gh pr create --base main --title "Beta <x.y.z-beta.n>"` with a short body: the PRs going out.
+3. With `--new-nro`: raise `LOADER_GENERATION` in `scripts/build-nro.mjs` by one, add a line for it to its comment ("<n>: forced for v<x.y.z-beta.n>: <why>"), and make this beta the baseline (4B).
+4. Commit `Beta <x.y.z-beta.n>` and `git push -u origin chore/beta-<x.y.z-beta.n>`.
+5. `gh pr create --base main --title "Beta <x.y.z-beta.n>"` with a short body: the PRs going out, and with `--new-nro`, that it forces a new `.nro`.
 
 ## 4B. Tag name
 
 `v<x.y.z-beta.n>`.
 
-**A new engine.** If the engine fingerprint changed since the baseline (the same check as 2P step 4: `DEFAULT_ENGINE`, the `ENGINES` entries or `LOADER_GENERATION` in `git diff <baseline-tag>..origin/main -- scripts/build-nro.mjs`), this beta must be the baseline: set `"tag": "v<x.y.z-beta.n>"` in `native/baseline.json` in the beta PR (CI refuses the tag build otherwise). Say so when proposing the version: beta consoles download the whole new `.nro` (about 170 MB) and open it once from the Homebrew Menu. Otherwise a beta never changes the baseline.
+**A new engine.** If the engine fingerprint changed since the baseline (the same check as 2P step 4: `DEFAULT_ENGINE`, the `ENGINES` entries or `LOADER_GENERATION` in `git diff <baseline-tag>..origin/main -- scripts/build-nro.mjs`), this beta must be the baseline: set `"tag": "v<x.y.z-beta.n>"` in `native/baseline.json` in the beta PR (CI refuses the tag build otherwise). Say so when proposing the version: beta consoles download the whole new `.nro` (about 170 MB) and open it once from the Homebrew Menu. Otherwise a beta changes the baseline only when the user asks.
+
+**A new `.nro` on demand (`--new-nro`).** A console downloads the release's `.nro` only when the update can't run on its own one: another engine fingerprint (engine + `LOADER_GENERATION`), or an asset that differs and isn't in the pack (`incompatibility` in `native/update/update-files.ts`). **A new baseline alone never does it**: it only changes what later packs are made against. To put a new loader on consoles on purpose (loader fixes reach nobody through online updates), `--new-nro` raises `LOADER_GENERATION` (3B step 3), which every `.nro` since v0.6.0 checks. The fingerprint changes, so this beta must be the baseline, as above. Say when proposing: every beta console downloads the new `.nro` (about 170 MB) and opens it once from the Homebrew Menu, and promoting the beta brings the same to every player.
 
 ## 2P. What gets promoted
 
@@ -66,9 +69,11 @@ Show the PRs and the proposed `x.y.z-beta.n`, and wait for the user's OK or anot
    - The engine fingerprint changed since the baseline tag: `git diff <baseline-tag>..origin/main -- scripts/build-nro.mjs` touches `DEFAULT_ENGINE`, the `ENGINES` entries or `LOADER_GENERATION`. CI refuses to build a pack over a baseline with another engine, so a missed baseline fails the tag build.
    - The latest release's pack is big: `gh release view <last release> --json assets` and the `assets-*.pack` asset is over 50 MB (50,000,000 bytes).
 
-   - The baseline is a beta (`v<x.y.z>-beta.<n>`): it brought a new engine. Stable players are still on the old one, so the release **must** be the new baseline: set it without asking, and say so.
+   - The baseline is a beta (`v<x.y.z>-beta.<n>`): it brought a new engine (or a forced `.nro`), or the user made it one. Stable players' packs are still made against the old one, so the release **must** be the new baseline: set it without asking, and say so.
 
-   With `--baseline`, don't ask. Otherwise, without either signal, keep the baseline and don't mention it. A new baseline means every player's app downloads the whole new `.nro` (about 170 MB) instead of a pack, and they open it once from the Homebrew Menu: say so when asking.
+   With `--baseline`, don't ask. Otherwise, without either signal, keep the baseline and don't mention it. A new baseline makes the release's download bigger only when the fingerprint changed: then every player downloads the whole new `.nro` (about 170 MB) and opens it once from the Homebrew Menu (say so); otherwise they get the update as usual, and only later packs get smaller.
+
+`--new-nro` doesn't apply to a promote: the release must be the tested beta's code. Stop and say to cut a beta with it (`/ship-release --new-nro`); promoting that beta brings the new `.nro` to every player.
 
 Show the beta being promoted, the PRs it carries, the tests' state and the baseline question in one message, and wait for the OK.
 
@@ -111,4 +116,4 @@ If it fails: `gh run view <id> --log-failed`, report the cause and stop. Known o
 
 ## 9. Report
 
-A few lines: the version and release URL, the PRs it carries, the pack size, and who gets it at their next start: **a beta**, the consoles on the beta channel (the user's, once it's on there: four taps on Settings › More › App version) and what to test (the open entries in `pending-tests.md`), then `/test-report` and `/ship-release promote`; **a release**, every player (with the new-`.nro` note for a baseline).
+A few lines: the version and release URL, the PRs it carries, the pack size, and who gets it at their next start: **a beta**, the consoles on the beta channel (the user's, once it's on there: four taps on Settings › More › App version) and what to test (the open entries in `pending-tests.md`), then `/test-report` and `/ship-release promote`; **a release**, every player (with the new-`.nro` note when the fingerprint changed: a new engine or `--new-nro`).
