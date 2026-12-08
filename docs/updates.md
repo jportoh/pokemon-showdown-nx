@@ -169,6 +169,24 @@ released, built from the same code.
 
 ## A new .nro
 
+### Forcing a new .nro
+
+Online updates replace the app's code and assets, never the loader (`native/loader/`) or the engine:
+a loader fix reaches a player only with a new `.nro`. A console asks for one only when the update
+can't run on its own `.nro` (`incompatibility` in `native/update/update-files.ts`): another engine
+fingerprint, or an asset that differs and isn't in the pack. A new **baseline alone doesn't**: it
+only changes what later packs are made against (v0.9.0-beta.3 was a baseline and installed as a
+plain update over v0.8.0's `.nro`).
+
+To send one on purpose, raise `LOADER_GENERATION` in `scripts/build-nro.mjs` by one. It is part of
+the engine fingerprint, which every `.nro` since v0.6.0 compares, so every console downloads the
+release's `.nro` (about 170 MB) and the player opens it once from the Homebrew Menu (the handover
+below). The fingerprint changed, so that version must be the baseline (CI refuses a pack over
+another engine). `/ship-release --new-nro` does both on a beta; promoting that beta brings the new
+`.nro` to every player.
+
+### The handover
+
 A release whose code can't run on the player's `.nro` (another engine or loader generation, assets
 its pack doesn't bring) brings its own `.nro`: `update.json`'s `nro` names
 `pokemon-showdown-v<version>.nro` (as CI publishes it) with its size and 4 MiB blocks' sha256

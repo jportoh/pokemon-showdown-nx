@@ -54,7 +54,9 @@ hand:
    "Beta x.y.z-beta.n" or "Release x.y.z". To make a release a new **baseline** for the online
    updates' asset packs (a new engine, or packs grown big; see
    [updates.md](updates.md#baselines-and-asset-packs)), set `tag` in `native/baseline.json` to
-   `vx.y.z` in its PR. Merge it.
+   `vx.y.z` in its PR. A baseline alone doesn't send players a new `.nro`; to force one (a loader
+   fix that must reach them), raise `LOADER_GENERATION` too (`/ship-release --new-nro`; see
+   [updates.md](updates.md#forcing-a-new-nro)). Merge it.
 2. Tag the merge commit on `main` and push the tag:
 
    ```bash
