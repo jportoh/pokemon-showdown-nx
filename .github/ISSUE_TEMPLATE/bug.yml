@@ -1,0 +1,63 @@
+name: Bug report
+description: Something doesn't work, looks wrong or closes the app.
+labels: [bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting it. The more of this you can fill in, the sooner it gets fixed.
+        Before you start, have a quick look at the [open issues](https://github.com/jportoh/pokemon-showdown-nx/issues) in case it's already there.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: In the app, Settings › MORE › App version (for example 0.8.1, or 0.8.1-beta.1).
+      placeholder: 0.8.1
+    validations:
+      required: true
+  - type: dropdown
+    id: launch
+    attributes:
+      label: How do you open the app?
+      options:
+        - From the Homebrew Menu, holding R (application mode)
+        - From a forwarder on the HOME menu
+        - From the album (applet mode)
+        - In a web browser
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Console firmware and Atmosphère version
+      description: Optional. System Settings › System shows the firmware; Atmosphère's version shows when the console boots.
+      placeholder: 20.1.0, Atmosphère 1.9.0
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected instead. If the app closed by itself, say so.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      description: The screens and buttons, step by step. In a battle, the format and what was happening (the replay link helps a lot).
+      placeholder: |
+        1. Open Teambuilder
+        2. Pick a team, press A on Calcs
+        3. ...
+  - type: textarea
+    id: log
+    attributes:
+      label: Log file
+      description: |
+        On the console, the app writes a log to the SD card: `sdmc:/switch/pokemon-showdown-nx/native.log`. Drag the file here, or paste its last lines.
+        If the app closed by itself, also attach the newest file in `sdmc:/atmosphere/crash_reports/` if there is one from that moment.
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot or video
+      description: Optional. Capture it with the console's capture button and drag the file here.

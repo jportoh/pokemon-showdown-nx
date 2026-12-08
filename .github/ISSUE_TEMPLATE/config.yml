@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Pokémon Showdown itself
+    url: https://github.com/smogon/pokemon-showdown/issues
+    about: A bug in battles, formats or the server that happens on play.pokemonshowdown.com too.
