@@ -84,7 +84,7 @@ export class SetRowsView {
     const maxWidth = box.w - 40;
     if (!move || !color) {
       this.drawTile(ctx, box, focused);
-      label(ctx, `Move ${slot + 1}`, left, box.y + 32, { size: 17 }, p.muted);
+      label(ctx, `Move ${slot + 1}`, left, box.y + 32, { size: 17 }, p.muted); // fits: a counter
       label(ctx, name || 'No move', left, box.y + 66, { size: 25 }, name ? p.ink : p.muted, { maxWidth });
       if (focused) menuFocus(ctx, box, 18);
       return;
@@ -97,7 +97,7 @@ export class SetRowsView {
     // The icon has its own colour, close to some types': edged in white to stand out from all.
     renderer.rect(left - 2, cy - CATEGORY_ICON_H / 2 - 2, CATEGORY_ICON_W + 4, CATEGORY_ICON_H + 4, { fill: WHITE, radius: 6 });
     categoryBadge(ctx, move.category, left, cy);
-    label(ctx, move.type, left + CATEGORY_ICON_W + 16, cy, { size: 19 }, WHITE);
+    label(ctx, move.type, left + CATEGORY_ICON_W + 16, cy, { size: 19 }, WHITE); // fits: a type's name
     const half = maxWidth / 2;
     this.drawNumber(ctx, 'Power', move.basePower ? String(move.basePower) : '—', left, box.y + 103);
     this.drawNumber(ctx, 'Acc', move.accuracy ? `${move.accuracy}%` : '—', left + half, box.y + 103);
@@ -105,8 +105,8 @@ export class SetRowsView {
   }
 
   private drawNumber(ctx: UiContext, name: string, value: string, x: number, cy: number): void {
-    const width = label(ctx, name, x, cy, { size: 18 }, WHITE);
-    label(ctx, value, x + width + 10, cy, { size: 22 }, WHITE, { fast: true });
+    const width = label(ctx, name, x, cy, { size: 18 }, WHITE); // fits: Power or Acc.
+    label(ctx, value, x + width + 10, cy, { size: 22 }, WHITE, { fast: true }); // fits: a number
   }
 
   /** A card with no colour of its own, lit while focused. */

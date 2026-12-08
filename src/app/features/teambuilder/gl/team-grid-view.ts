@@ -317,7 +317,7 @@ export class TeamGridView {
     const card = this.cardShape(ctx, box, focused, lead?.types[0] ? (typeRgba(lead.types[0]) ?? null) : null);
     const count = `${team.sets.length}/${MAX_TEAM_SIZE}`;
     let right = card.x + card.w - 20;
-    right -= label(ctx, count, right, card.y + 32, { size: 18 }, p.muted, { align: 'right' });
+    right -= label(ctx, count, right, card.y + 32, { size: 18 }, p.muted, { align: 'right' }); // fits: a counter
     if (team.favourite) {
       right -= 12 + STAR_W;
       favouriteStar(ctx, right, card.y + 32 - STAR_W / 2 - 1);

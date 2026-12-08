@@ -189,7 +189,7 @@ export class RivalPicker {
     const species = this.dex.species(option.id);
     const sprite = species ? ctx.images.sprite(species.sprite, false, ImagePriority.Screen) : null;
     if (sprite) ctx.renderer.rect(box.x + 6, box.y + 1, 60, 60, { fill: WHITE, texture: sprite });
-    const valueW = option.value ? label(ctx, option.value, box.x + box.w - 16, cy, { size: 17 }, p.muted, { align: 'right' }) : 0;
+    const valueW = option.value ? label(ctx, option.value, box.x + box.w - 16, cy, { size: 17 }, p.muted, { align: 'right' }) : 0; // fits: a usage percentage
     label(ctx, option.name, box.x + 76, cy, { size: 21 }, p.ink, { maxWidth: box.w - 76 - valueW - 28 });
     // The rival now: a bar at the row's end.
     if (chosen) ctx.renderer.rect(box.x + box.w - 5, box.y + 8, 4, box.h - 16, { fill: p.accentText, radius: 2 });
@@ -297,7 +297,7 @@ export class RivalPicker {
 
     // "Jolly · [icon] White Herb · Unburden · Atk 32 / Spe 32 / HP 2"
     const set = rival.set;
-    const natureW = set.nature ? label(ctx, `${set.nature} · `, x, box.y + 57, { size: 17 }, p.muted) : 0;
+    const natureW = set.nature ? label(ctx, `${set.nature} · `, x, box.y + 57, { size: 17 }, p.muted) : 0; // fits: a nature's name
     const item = set.item ? this.dex.item(set.item) : undefined;
     if (item) ctx.images.drawItem(item.id, x + natureW, box.y + 45, 24);
     const restX = x + natureW + (item ? 28 : 0);

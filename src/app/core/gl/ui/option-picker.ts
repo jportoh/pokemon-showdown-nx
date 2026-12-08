@@ -126,7 +126,7 @@ export class OptionPickerView {
     label(ctx, this.title, BOX.x + 32, BOX.y + 38, { size: 30, bold: true }, p.ink, { maxWidth: 660 });
     const options = this.optionIndexes();
     const selectedAt = options.findIndex((i) => (this.rows[i] as { option: PickerOption }).option.id === this.selected);
-    if (options.length > 1 && selectedAt >= 0) label(ctx, `${selectedAt + 1} of ${options.length}`, BOX.x + 988, BOX.y + 38, { size: 18 }, p.muted, { align: 'right' });
+    if (options.length > 1 && selectedAt >= 0) label(ctx, `${selectedAt + 1} of ${options.length}`, BOX.x + 988, BOX.y + 38, { size: 18 }, p.muted, { align: 'right' }); // fits: a counter
     // More than it shows: ▲ ▼ page it (L/R on the controller).
     if (this.rows.length > this.layout.visible) {
       arrowButton(ctx, 'picker-up', { x: BOX.x + 704, y: BOX.y + 16, w: 52, h: 44 }, '▲', this.start > 0, () => this.page(-1));

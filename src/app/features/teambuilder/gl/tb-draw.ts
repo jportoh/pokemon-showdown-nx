@@ -112,7 +112,7 @@ export function searchBox(ctx: UiContext, id: string, box: Box, query: string, p
   ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.input, stroke: focused ? p.accentText : p.rim, border: focused ? 3 : 2, radius: 14 });
   const cy = box.y + box.h / 2;
   const left = box.x + 26 + keyPill(ctx, ROLE_KEYS.search.label, box.x + 14, cy);
-  const rangeW = label(ctx, range, box.x + box.w - 16, cy, { size: 17 }, p.muted, { align: 'right' });
+  const rangeW = label(ctx, range, box.x + box.w - 16, cy, { size: 17 }, p.muted, { align: 'right' }); // fits: a counter
   label(ctx, query || placeholder, left, cy, { size: 20 }, query ? p.ink : p.muted, { maxWidth: box.x + box.w - 28 - rangeW - left, fast: !!query });
   release();
 }
@@ -121,7 +121,7 @@ export function searchBox(ctx: UiContext, id: string, box: Box, query: string, p
 export function tag(ctx: UiContext, text: string, x: number, y: number, fill: Rgba, height = 30, size = 18): number {
   const width = ctx.text.measure(text, { size }) + 28;
   ctx.renderer.rect(x, y, width, height, { fill, radius: height / 2 });
-  label(ctx, text, x + width / 2, y + height / 2, { size }, WHITE, { align: 'center' });
+  label(ctx, text, x + width / 2, y + height / 2, { size }, WHITE, { align: 'center' }); // fits: the tag is as wide as its text
   return width;
 }
 
@@ -170,7 +170,7 @@ export function controlsLegend(ctx: UiContext, entries: readonly LegendEntry[]):
       if (!single) pillTarget(ctx, `legend-${i}-${k}`, { x: x - 3, y: cy - 14, w: width + 6, h: 28 }, key);
       x += width + 6;
     }
-    x += label(ctx, entry.text, x + 2, cy, { size: 18 }, p.muted);
+    x += label(ctx, entry.text, x + 2, cy, { size: 18 }, p.muted); // fits: the legend measures its own room
     if (single) pillTarget(ctx, `legend-${i}`, { x: start - 6, y: cy - 14, w: x - start + 14, h: 28 }, entry.keys[0]);
     x += 32;
   });
@@ -190,7 +190,7 @@ export function keyPill(ctx: UiContext, key: string, x: number, cy: number): num
   // R3 (the right stick pressed) is a round chip with an R.
   const stick = key === 'R3';
   ctx.renderer.rect(x, cy - 14, width, 28, { fill: p.select, stroke: p.outline, border: 1, radius: stick ? 14 : 6 });
-  label(ctx, stick ? 'R' : key, x + width / 2, cy, { size: 16, bold: true }, p.ink, { align: 'center' });
+  label(ctx, stick ? 'R' : key, x + width / 2, cy, { size: 16, bold: true }, p.ink, { align: 'center' }); // fits: a button's name
   return width;
 }
 
@@ -276,7 +276,7 @@ export class WrapCache {
       skeletonLines(ctx, text, x, top, maxWidth, lineHeight, style, color, maxLines);
       return;
     }
-    lines.forEach((line, i) => label(ctx, line, x, top + i * lineHeight + lineHeight / 2, style, color));
+    lines.forEach((line, i) => label(ctx, line, x, top + i * lineHeight + lineHeight / 2, style, color, { maxWidth }));
   }
 }
 
@@ -317,7 +317,7 @@ export function shortcutButton(
   const pillH = Math.min(24, box.h - 10);
   const pillW = Math.max(28, ctx.text.measure(key, { size: 14, bold: true }) + 12);
   ctx.renderer.rect(box.x + 9, box.y + (box.h - pillH) / 2, pillW, pillH, { fill: options.primary ? p.accentHover : p.select, radius: 6 });
-  label(ctx, key, box.x + 9 + pillW / 2, box.y + box.h / 2, { size: 14, bold: true }, options.primary ? WHITE : p.ink, { align: 'center' });
+  label(ctx, key, box.x + 9 + pillW / 2, box.y + box.h / 2, { size: 14, bold: true }, options.primary ? WHITE : p.ink, { align: 'center' }); // fits: a button's name
   const textLeft = box.x + 7 + pillW + 4;
   label(ctx, text, textLeft + (box.x + box.w - 6 - textLeft) / 2, box.y + box.h / 2, { size: options.size ?? 16, bold: !!options.primary }, ink, {
     align: 'center',

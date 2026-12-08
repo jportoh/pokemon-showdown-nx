@@ -147,7 +147,7 @@ export class SettingsScene {
       {
         id: 'battlefield',
         label: 'Battlefield',
-        detail: settings.battlefield === 'random' ? 'A different place for each battle, the same for both players and anyone watching.' : 'Every battle is fought here.',
+        detail: settings.battlefield === 'random' ? 'A different place each battle, the same for everyone in it.' : 'Every battle is fought here.',
         value: BATTLEFIELD_CHOICES.find((field) => field.id === settings.battlefield)?.name ?? BATTLEFIELD_CHOICES[0].name,
         kind: 'cycle',
         steppable: true,
@@ -588,7 +588,7 @@ export class SettingsScene {
     });
     const icon = this.icons.get(group.icon);
     if (icon) renderer.image(icon, x + 26, y + 16, 1.5, [1, 1, 1, alpha]);
-    label(ctx, group.title, x + 72, y + 34, { size: 26, bold: true }, withAlpha(p.ink, alpha));
+    label(ctx, group.title, x + 72, y + 34, { size: 26, bold: true }, withAlpha(p.ink, alpha), { maxWidth: w - 96 });
     const rows = this.rows();
     // A hidden row (the beta switch, until it's found) leaves no gap.
     const shownRows = group.rows.flatMap((id) => rows.find((r) => r.id === id) ?? []);
@@ -622,8 +622,10 @@ export class SettingsScene {
     });
     const a = (color: Rgba, extra = 1): Rgba => withAlpha(color, alpha * extra);
     if (f > 0.01) renderer.rect(box.x, y, box.w, box.h, { fill: a(p.select, f), stroke: a(p.accentText, f), border: 3, radius: 14 });
-    label(ctx, row.label, box.x + 22, y + 28, { size: 22, bold: true }, a(row.disabled ? p.muted : p.ink));
-    label(ctx, row.detail, box.x + 22, y + 56, { size: 15 }, a(p.muted), { maxWidth: 400 });
+    // The texts get the room the control on the right leaves: a switch or Open is narrow, ◀ value ▶, the volume bars and the swatches wide.
+    const textW = box.w - 44 - (row.kind === 'toggle' || row.kind === 'link' ? 140 : 280);
+    label(ctx, row.label, box.x + 22, y + 28, { size: 22, bold: true }, a(row.disabled ? p.muted : p.ink), { maxWidth: textW });
+    label(ctx, row.detail, box.x + 22, y + 56, { size: 15 }, a(p.muted), { maxWidth: textW, minSize: 13 });
 
     const right = box.x + box.w - 22;
     const cy = y + box.h / 2;
@@ -657,7 +659,7 @@ export class SettingsScene {
     } else if (row.id === 'musicVolume' || row.id === 'soundVolume') {
       // Ten bars rising left to right, lit up to the volume.
       const volume = settings[row.id];
-      label(ctx, volumeLabel(volume), right, cy, { size: 20, bold: true }, a(p.ink), { align: 'right' });
+      label(ctx, volumeLabel(volume), right, cy, { size: 20, bold: true }, a(p.ink), { align: 'right' }); // fits: a percentage
       for (let i = 0; i < 10; i++) {
         const bh = 12 + i * 2;
         renderer.rect(right - 70 - (10 - i) * 18, cy + 15 - bh, 14, bh, { fill: a(i < volume / 10 ? p.accent : p.rim), radius: 3 });

@@ -233,7 +233,7 @@ export class TrainerCardView {
       const tx = x + i * (w + gap);
       ctx.renderer.rect(tx, y, w, 96, { fill: p.panel, stroke: p.rim, border: 1, radius: 16 });
       label(ctx, total.value, tx + 18, y + 38, { size: 32, bold: true }, p.ink, { maxWidth: w - 36 });
-      label(ctx, total.label, tx + 18, y + 74, { size: 13, bold: true }, p.muted);
+      label(ctx, total.label, tx + 18, y + 74, { size: 13, bold: true }, p.muted, { maxWidth: w - 36 });
     });
   }
 
@@ -263,7 +263,7 @@ export class TrainerCardView {
     const p = ctx.palette;
     const { renderer } = ctx;
     const ratings = this.ratings();
-    label(ctx, ratings.length > SHOWN_RATINGS ? `LADDER · BEST ${SHOWN_RATINGS} OF ${ratings.length}` : 'LADDER', x + 8, y + 10, { size: 13, bold: true }, p.muted);
+    label(ctx, ratings.length > SHOWN_RATINGS ? `LADDER · BEST ${SHOWN_RATINGS} OF ${ratings.length}` : 'LADDER', x + 8, y + 10, { size: 13, bold: true }, p.muted); // fits: a short heading
     if (ratings.length === 0) {
       const status = this.ladder.state().status;
       const message = status === 'error' ? "Couldn't load the ratings from Showdown." : status === 'loaded' ? 'No ladder battles yet.' : 'Loading ratings…';
@@ -275,16 +275,16 @@ export class TrainerCardView {
       renderer.rect(x, ry, width, 56, { fill: i === 0 ? p.select : p.panel, stroke: p.rim, border: 1, radius: 14 });
       const cy = ry + 28;
       const right = x + width - 18;
-      label(ctx, `${rating.wins}–${rating.losses}`, right, cy, { size: 15 }, p.muted, { align: 'right' });
+      label(ctx, `${rating.wins}–${rating.losses}`, right, cy, { size: 15 }, p.muted, { align: 'right' }); // fits: numbers
       const played = rating.wins + rating.losses + rating.ties;
       const winRate = played > 0 ? rating.wins / played : 0;
-      label(ctx, `${(winRate * 100).toFixed(1)}%`, right - 90, cy, { size: 15 }, p.muted, { align: 'right' });
+      label(ctx, `${(winRate * 100).toFixed(1)}%`, right - 90, cy, { size: 15 }, p.muted, { align: 'right' }); // fits: a number
       const barRight = right - 180;
       const barW = 130;
       const barX = barRight - barW;
       renderer.rect(barX, cy - 4, barW, 8, { fill: p.rim, radius: 4 });
       renderer.rect(barX, cy - 4, barW * Math.max(0.04, winRate), 8, { fill: winRate >= WINNING_RATE ? p.teal : p.accent, radius: 4 });
-      label(ctx, String(rating.elo), barX - 12, cy, { size: 19, bold: true }, p.ink, { align: 'right' });
+      label(ctx, String(rating.elo), barX - 12, cy, { size: 19, bold: true }, p.ink, { align: 'right' }); // fits: a number
       const name = this.formats.name(rating.formatId);
       const nameW = barX - 80 - x - 18;
       label(ctx, shortName(name), x + 18, cy - 9, { size: 17, bold: true }, p.ink, { maxWidth: nameW });
@@ -347,9 +347,9 @@ export class TrainerCardView {
     const cy = box.y + box.h - 30;
     // The pages: ◀ ▶ for a finger (L/R, or the d-pad past an edge, on the controller).
     arrowButton(ctx, 'picker-prev', { x, y: cy - 20, w: 52, h: 40 }, '◀', page > 0, () => this.turn(-1));
-    const pageW = label(ctx, `Page ${page + 1} of ${PAGE_COUNT}`, x + 66, cy, { size: 18, bold: true }, p.ink, { fast: true });
+    const pageW = label(ctx, `Page ${page + 1} of ${PAGE_COUNT}`, x + 66, cy, { size: 18, bold: true }, p.ink, { fast: true }); // fits: a counter
     arrowButton(ctx, 'picker-next', { x: x + 80 + pageW, y: cy - 20, w: 52, h: 40 }, '▶', page < PAGE_COUNT - 1, () => this.turn(1));
-    label(ctx, `L/R turn pages · A choose · ${ROLE_KEYS.randomAvatar.label} random · B back to the card`, x + 148 + pageW, cy, { size: 18 }, p.muted);
+    label(ctx, `L/R turn pages · A choose · ${ROLE_KEYS.randomAvatar.label} random · B back to the card`, x + 148 + pageW, cy, { size: 18 }, p.muted, { maxWidth: box.x + box.w - 24 - (x + 148 + pageW) });
   }
 }
 

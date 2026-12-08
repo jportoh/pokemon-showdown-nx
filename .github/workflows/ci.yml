@@ -30,6 +30,10 @@ jobs:
       - name: Unit tests
         run: npm test -- --watch=false
 
+      # Every text the UI draws that can grow has a width to fit in (#125, scripts/check-text-fit.mjs).
+      - name: Text fits
+        run: npm run check:text-fit
+
       # The native Switch app (docs/native.md): ng build, then the pinned nx.js_extended engine
       # (downloaded and checked) with the app in its RomFS. Named after the tag on releases and after
       # the commit otherwise, so each .nro tested on the console can be traced back to its code.

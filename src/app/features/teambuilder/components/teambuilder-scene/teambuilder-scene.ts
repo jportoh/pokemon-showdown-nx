@@ -379,7 +379,7 @@ export class TeambuilderScene {
       this.bar.drawHeader(ctx, {
         ...page,
         trailing: (c, right, cy) => {
-          let left = right - label(c, text, right, cy, { size: 20 }, c.palette.muted, { align: 'right' });
+          let left = right - label(c, text, right, cy, { size: 20 }, c.palette.muted, { align: 'right' }); // fits: a counter
           // More rows than show: ▲ ▼ for a finger (the d-pad scrolls past the edge).
           if (this.grid.canPage(-1, count) || this.grid.canPage(1, count)) {
             arrowButton(c, 'grid-down', { x: left - 68, y: cy - 20, w: 52, h: 40 }, '▼', this.grid.canPage(1, count), () => this.grid.page(1, count));
@@ -396,11 +396,11 @@ export class TeambuilderScene {
   private drawPlace(ctx: UiContext, id: string, right: number, cy: number): number {
     const teams = inGridOrder(this.store.teams());
     const text = `Team ${teams.findIndex((team) => team.id === id) + 1} of ${teams.length}`;
-    if (teams.length < 2) return right - label(ctx, text, right, cy, { size: 20 }, ctx.palette.muted, { align: 'right' });
+    if (teams.length < 2) return right - label(ctx, text, right, cy, { size: 20 }, ctx.palette.muted, { align: 'right' }); // fits: a counter
     const rW = Math.max(34, ctx.text.measure('R', { size: 16, bold: true }) + 14);
     let x = right - rW;
     keyPillButton(ctx, 'place-r', 'R', x, cy);
-    x -= 12 + label(ctx, text, x - 12, cy, { size: 20 }, ctx.palette.ink, { align: 'right' });
+    x -= 12 + label(ctx, text, x - 12, cy, { size: 20 }, ctx.palette.ink, { align: 'right' }); // fits: a counter
     x -= 12 + rW;
     keyPillButton(ctx, 'place-l', 'L', x, cy);
     return x;
@@ -433,7 +433,7 @@ export class TeambuilderScene {
       if (notice?.at != null && ctx.now - notice.at > IMPORT_NOTICE_MS) this.importNotice = null;
       if (this.importNotice) label(ctx, this.importNotice.text, EDIT_RIGHT, cy, { size: 18, bold: true }, this.importNotice.error ? p.danger : p.accentText, { align: 'right', maxWidth: 720 });
       else if (this.store.saveFailed()) label(ctx, "Your last change couldn't be saved on this device.", EDIT_RIGHT, cy, { size: 18, bold: true }, p.danger, { align: 'right' });
-      else label(ctx, this.dataSummary, EDIT_RIGHT, cy, { size: 18 }, p.muted, { align: 'right' });
+      else label(ctx, this.dataSummary, EDIT_RIGHT, cy, { size: 18 }, p.muted, { align: 'right', maxWidth: 720 });
       return;
     }
     if (this.view === 'validate') {

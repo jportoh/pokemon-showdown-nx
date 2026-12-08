@@ -2,7 +2,7 @@ import { Rgba, Texture, mixRgba, rgba, withAlpha } from '@core/gl/gl-renderer';
 import { TextStyle } from '@core/gl/gl-textures';
 import { drawPressed } from '@core/gl/press-mark';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
-import { UiContext, fitStyle, label, pressed } from '@core/gl/ui/retro-kit';
+import { UiContext, label, pressed } from '@core/gl/ui/retro-kit';
 
 /**
  * The pieces the home menu and the entry screen share, so both read as one place: the lit trainer
@@ -79,10 +79,10 @@ export function drawNamePlate(ctx: UiContext, plate: NamePlate, arrive: number):
   const dotW = plate.dot ? 18 : 0;
   const statusW = plate.status ? 14 + dotW + ctx.text.measure(plate.status, statusStyle) : 0;
   const nameW = w - 36 - statusW;
-  const width = label(ctx, plate.name, x + 20 + slide, y + 28, fitStyle(ctx.text, plate.name, { size: 28, bold: true }, nameW, 18), withAlpha(p.ink, arrive), { maxWidth: nameW });
+  const width = label(ctx, plate.name, x + 20 + slide, y + 28, { size: 28, bold: true }, withAlpha(p.ink, arrive), { maxWidth: nameW, minSize: 18 });
   const statusX = x + 34 + width + slide;
   if (plate.dot) renderer.rect(statusX, y + 24, 12, 12, { fill: withAlpha(STATUS_DOTS[plate.dot], arrive), radius: 6 });
-  if (plate.status) label(ctx, plate.status, statusX + dotW, y + 30, statusStyle, withAlpha(p.muted, arrive));
+  if (plate.status) label(ctx, plate.status, statusX + dotW, y + 30, statusStyle, withAlpha(p.muted, arrive), { maxWidth: x + slide + w - 16 - statusX - dotW });
   let cx = x + 20 + slide;
   for (const chip of plate.chips) cx += drawChip(ctx, chip, cx, y + 66, arrive, 26, x + w - 16 - cx) + 8;
 }
@@ -96,7 +96,7 @@ export function drawChip(ctx: UiContext, chip: Chip, x: number, cy: number, alph
   const fill = chip.tone === 'alert' ? p.teal : chip.tone === 'error' ? p.danger : p.rim;
   const ink = chip.tone === 'alert' || chip.tone === 'error' ? p.contrast : chip.tone === 'faded' ? p.muted : p.ink;
   ctx.renderer.rect(x, cy - height / 2, width, height, { fill: withAlpha(fill, alpha), radius: height / 2 });
-  label(ctx, text, x + 12, cy, style, withAlpha(ink, alpha), { fast: true });
+  label(ctx, text, x + 12, cy, style, withAlpha(ink, alpha), { fast: true }); // fits: fitted to maxWidth above
   return width;
 }
 
@@ -208,7 +208,7 @@ export function drawField(
 ): boolean {
   const p = ctx.palette;
   const focused = ctx.focus.control({ id, ...box, accept: options.edit });
-  label(ctx, options.label, box.x + 4, box.y - 16, { size: 14, bold: true }, p.muted);
+  label(ctx, options.label, box.x + 4, box.y - 16, { size: 14, bold: true }, p.muted, { maxWidth: box.w - 8 });
   pressed(ctx, id, box, () => {
     ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.input, stroke: focused ? p.accentText : p.rim, border: focused ? 4 : 2, radius: 12 });
     const shown = options.masked ? '•'.repeat(options.value.length) : options.value;
@@ -230,7 +230,7 @@ export function drawSwitch(ctx: UiContext, id: string, x: number, y: number, tex
     if (focused) ctx.renderer.rect(x, y, width, 44, { fill: p.select, stroke: p.accentText, border: 3, radius: 12 });
     ctx.renderer.rect(x + 12, y + 7, 54, 30, { fill: on ? p.accent : p.rim, radius: 15 });
     ctx.renderer.rect(x + (on ? 40 : 16), y + 11, 22, 22, { fill: [1, 1, 1, 1], radius: 11 });
-    label(ctx, text, x + 80, y + 22, { size: 19, bold: true }, p.ink);
+    label(ctx, text, x + 80, y + 22, { size: 19, bold: true }, p.ink); // fits: the switch is as wide as its text
   });
 }
 
@@ -276,7 +276,7 @@ export function drawKeyButton(
     ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: withAlpha(focused ? p.select : p.panel, disabled ? 0.5 : 1), stroke: focused ? p.accentText : p.rim, border: focused ? 3 : 1, radius: box.h / 2 });
     const keyW = Math.max(28, ctx.text.measure(key, { size: 14, bold: true }) + 14);
     ctx.renderer.rect(box.x + 12, box.y + box.h / 2 - 14, keyW, 28, { fill: p.select, radius: 6 });
-    label(ctx, key, box.x + 12 + keyW / 2, box.y + box.h / 2, { size: 14, bold: true }, p.ink, { align: 'center' });
+    label(ctx, key, box.x + 12 + keyW / 2, box.y + box.h / 2, { size: 14, bold: true }, p.ink, { align: 'center' }); // fits: a button's name
     label(ctx, text, box.x + 20 + keyW, box.y + box.h / 2, { size: 18, bold: true }, disabled ? p.muted : p.ink, { maxWidth: box.w - keyW - 32 });
   });
 }

@@ -499,7 +499,7 @@ export class HomeScene {
   private drawTopRight(ctx: UiContext, ease: number, alpha: number, press: number): void {
     const p = ctx.palette;
     const counts = this.counts();
-    if (counts) label(ctx, counts, SETTINGS.x - 18, 48, { size: 17 }, withAlpha(p.muted, alpha), { align: 'right', fast: true });
+    if (counts) label(ctx, counts, SETTINGS.x - 18, 48, { size: 17 }, withAlpha(p.muted, alpha), { align: 'right', fast: true }); // fits: numbers
     const anim = this.anims[BUTTONS.length + 1];
     anim.focus += ((this.focus.focused === SETTINGS_ID ? 1 : 0) - anim.focus) * ease;
     // A tap is X: the focus stays where it was, too.
@@ -524,7 +524,7 @@ export class HomeScene {
     label(ctx, 'Settings', x + 50, y + h / 2, { size: 18, bold: true }, withAlpha(p.ink, alpha));
     const keyX = x + w - 14 - 28;
     renderer.rect(keyX, y + h / 2 - 14, 28, 28, { fill: withAlpha(p.select, alpha), stroke: withAlpha(p.rim, alpha), border: 1, radius: 14 });
-    label(ctx, HOME_SETTINGS_KEY.label, keyX + 14, y + h / 2, { size: 14, bold: true }, withAlpha(p.ink, alpha), { align: 'center' });
+    label(ctx, HOME_SETTINGS_KEY.label, keyX + 14, y + h / 2, { size: 14, bold: true }, withAlpha(p.ink, alpha), { align: 'center' }); // fits: a button's name
   }
 
   /** The trainer on their platform (a button: the Trainer Card), and the name plate. */

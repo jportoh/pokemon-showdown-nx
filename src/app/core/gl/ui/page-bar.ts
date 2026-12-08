@@ -181,7 +181,7 @@ export class PageBar {
   drawStatus(ctx: UiContext, right: number, cy: number): number {
     const key = this.statusKey();
     const state = STATUS[key];
-    const textWidth = label(ctx, state.text, right, cy, { size: 20 }, ctx.palette.ink, { align: 'right' });
+    const textWidth = label(ctx, state.text, right, cy, { size: 20 }, ctx.palette.ink, { align: 'right' }); // fits: one of STATUS' short texts
     const dotX = right - textWidth - 18;
     ctx.renderer.rect(dotX, cy - 6, 12, 12, { fill: STATUS_DOTS[state.dot], radius: 6 });
     if (key !== 'online' && key !== 'noName') return dotX;

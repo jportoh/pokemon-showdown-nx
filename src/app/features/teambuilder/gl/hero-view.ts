@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { ChampionsDex, DexMega, DexSpecies } from '@core/dex/champions-dex';
 import { CanvasKeyboard } from '@core/gl/ui/canvas-keyboard';
-import { Box, UiContext, fitStyle, label, pressed } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, label, pressed } from '@core/gl/ui/retro-kit';
 import { menuFocus } from '@core/gl/ui/menu-kit';
 import { STAT_IDS } from '@features/teambuilder/data/game-rules';
 import { MAX_MOVES, PokemonSet } from '@features/teambuilder/models/team';
@@ -197,7 +197,7 @@ export class HeroView {
     const set = model.set;
     const cx = box.x + box.w / 2;
     const name = set?.name || form?.name || 'New Pokémon';
-    label(ctx, name, cx, box.y + 242, fitStyle(ctx.text, name, { size: 26, bold: true }, box.w - 24, 18), p.ink, { align: 'center', maxWidth: box.w - 24 });
+    label(ctx, name, cx, box.y + 242, { size: 26, bold: true }, p.ink, { align: 'center', maxWidth: box.w - 24, minSize: 18 });
     const types = form?.types ?? [];
     const pillsW = types.length * 100 + Math.max(0, types.length - 1) * 8;
     typePills(ctx, types, cx - pillsW / 2, box.y + 264, 100, 108, 28, 16);
@@ -243,8 +243,8 @@ const HERO_NAME_W = 290;
 export function drawHeroName(ctx: UiContext, box: Box, form: DexSpecies | DexMega | undefined, set: PokemonSet | undefined): void {
   const p = ctx.palette;
   const name = set?.name || form?.name || set?.species || 'New Pokémon';
-  label(ctx, name, box.x + 24, box.y + 34, fitStyle(ctx.text, name, { size: 32, bold: true }, HERO_NAME_W, 20), p.ink, { maxWidth: HERO_NAME_W });
-  if (form) label(ctx, `Lv. 50 · BST ${baseStatTotal(form)}`, box.x + box.w - 24, box.y + 36, { size: 18 }, p.muted, { align: 'right' });
+  label(ctx, name, box.x + 24, box.y + 34, { size: 32, bold: true }, p.ink, { maxWidth: HERO_NAME_W, minSize: 20 });
+  if (form) label(ctx, `Lv. 50 · BST ${baseStatTotal(form)}`, box.x + box.w - 24, box.y + 36, { size: 18 }, p.muted, { align: 'right' }); // fits: a number
 }
 
 /** Where the full card's types go from its top: in the editor, room for the species' focus ring. */
@@ -271,7 +271,7 @@ export function drawHeroTypes(ctx: UiContext, box: Box, form: DexSpecies | DexMe
   if (!form || !set?.name || set.name === form.name) return;
   const right = box.x + box.w - 24;
   const width = right - (box.x + 24 + types.length * 120 + 8);
-  label(ctx, form.name, right, box.y + top + 16, fitStyle(ctx.text, form.name, { size: 18 }, width, 14), ctx.palette.muted, { align: 'right', maxWidth: width });
+  label(ctx, form.name, right, box.y + top + 16, { size: 18 }, ctx.palette.muted, { align: 'right', maxWidth: width, minSize: 14 });
 }
 
 /** A field of the card (nickname, gender), as a text input; only outlined when it can't change. */

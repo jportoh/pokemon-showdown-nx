@@ -115,7 +115,7 @@ class LineList {
         const color = typeof part.color === 'string' ? colors[part.color] : userColor(part.color.user, light);
         if (part.at !== undefined) x = box.x + PAD_X + part.at;
         const style = part.heading ? HEADING : part.bold ? BOLD : TEXT;
-        x += label(ctx, part.text, x, cy, style, withAlpha(color, line.dim ? 0.6 : 1), part.maxWidth ? { fast: true, maxWidth: part.maxWidth } : { fast: true });
+        x += label(ctx, part.text, x, cy, style, withAlpha(color, line.dim ? 0.6 : 1), part.maxWidth ? { fast: true, maxWidth: part.maxWidth } : { fast: true }); // fits: the log's layout wraps its words
       }
     });
     // ▲ ▼ in the gutter at the right; a finger taps that half of it for a page (the d-pad scrolls a line).

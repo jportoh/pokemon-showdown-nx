@@ -18,7 +18,8 @@
     "update:battle-music": "node scripts/update-battle-music.mjs",
     "update:soundtracks": "node scripts/update-soundtracks.mjs",
     "update:sprites": "node scripts/update-sprite-sheets.mjs",
-    "postinstall": "patch-package"
+    "postinstall": "patch-package",
+    "check:text-fit": "node scripts/check-text-fit.mjs"
   },
   "private": true,
   "packageManager": "npm@10.9.8",
