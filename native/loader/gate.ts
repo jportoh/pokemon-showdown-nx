@@ -16,7 +16,8 @@ import { compareVersions, readState, writeState } from '../update/boot-state';
 import { installOverStable, newerNro, ownNroPath, readNroState, versionOfName } from '../update/nro-files';
 import { files, log, type UpdateFiles } from '../update/update-files';
 import { checkAndUpdate, type LocalCode, type UpdateProgress } from '../update/updater';
-import { GateScreen, type GateView } from './gate-screen';
+import { showAppletScreen } from './applet-screen';
+import { GateScreen, NoWebGl, type GateView } from './gate-screen';
 import {
   checkFailedView,
   installFailedView,
@@ -105,6 +106,12 @@ export async function runGate(local: LocalCode, builtIn: string): Promise<GateOu
     screen = new GateScreen(footer);
   } catch (error) {
     log(`gate screen unavailable: ${describe(error)}`);
+    // Opened from the Album (applet mode): neither the gate nor the app can draw. Say how to open it, then close.
+    if (error instanceof NoWebGl) {
+      if (!(await showAppletScreen(footer))) log('no 2D screen either: closing');
+      exitApp();
+      return EXIT;
+    }
   }
   // Without a screen nobody can choose: the safe choice is offline.
   const choose = (view: GateView): Promise<'a' | 'b'> => (screen ? screen.choose(view) : Promise.resolve('b'));

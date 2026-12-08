@@ -46,7 +46,9 @@ needed.
 Copy the `.nro` to `sdmc:/switch/` and open it from the Homebrew Menu **in application mode** (hold
 R while launching a game). In applet mode (from the Album) there isn't enough memory for the GL
 driver and `getContext('webgl2')` returns null. A forwarder installed on the HOME menu always runs in
-application mode (see phase 3).
+application mode (see phase 3). Opened in applet mode, the update gate finds no WebGL2 and shows a 2D
+screen instead (`native/loader/applet-screen.ts`, in `node scripts/gate-preview.mjs` as `applet`)
+that says how to open it in application mode; A closes the app.
 
 The app keeps its data (teams, settings, a saved login) as JSON files in
 `sdmc:/switch/pokemon-showdown-nx/` (`core/persistence/device-storage.ts`), next to its error log

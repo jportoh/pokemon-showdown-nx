@@ -16,7 +16,7 @@ const option = (name) => process.argv.find((arg) => arg.startsWith(`--${name}=`)
 const theme = option('theme') ?? 'zafiro';
 const port = Number(option('port') ?? 8090);
 
-const VIEWS = ['checking', 'downloading', 'downloading-nro', 'installing', 'starting', 'nro-ready', 'installing-nro', 'install-failed', 'check-failed', 'needs-nro', 'start-failed'];
+const VIEWS = ['checking', 'downloading', 'downloading-nro', 'installing', 'starting', 'nro-ready', 'installing-nro', 'install-failed', 'check-failed', 'needs-nro', 'start-failed', 'applet'];
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(path.join(out, 'logo'), { recursive: true });

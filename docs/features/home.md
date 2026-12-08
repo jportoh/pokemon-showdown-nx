@@ -38,6 +38,10 @@ plate, slanted buttons, the logo in the same corner), so entering the menu only 
 - **Form**, from Log in or Another name: name, password, *Remember me* (on by default) and, on the
   console, *Log in automatically*. B goes back.
 
+On the very first start (`FirstRun`: nothing kept yet, not even by an earlier version) a welcome
+box comes over the screen once: the controls, the three ways in, and where the teams and settings
+are kept. A or B closes it for good (`psb.welcome.v1`).
+
 The menu opens once the server calls the player by a name. Logging out of the menu (ZR held) comes
 back here, and so does a login left without a name (the automatic one refused). The shared drawing
 (`core/gl/ui/menu-kit.ts`) is used by both screens.
