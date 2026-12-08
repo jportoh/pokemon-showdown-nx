@@ -214,7 +214,7 @@ export class FieldModal {
     const ink = control.changed ? WHITE : p.ink;
     ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: control.changed ? p.accent : focused ? p.select : p.button, radius: 12 });
     const cy = box.y + box.h / 2;
-    const valueW = label(ctx, control.value, box.x + box.w - 14, cy, { size: 17 }, control.changed ? WHITE : p.muted, { align: 'right' });
+    const valueW = label(ctx, control.value, box.x + box.w - 14, cy, { size: 17 }, control.changed ? WHITE : p.muted, { align: 'right' }); // fits: a condition's short state
     label(ctx, control.name, box.x + 14, cy, { size: 18 }, ink, { maxWidth: box.w - valueW - 40 });
     if (focused) outline(ctx, box, 12);
   }
@@ -225,7 +225,7 @@ export class FieldModal {
     const focused = this.control(ctx, box, control);
     ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.button, radius: 12 });
     const cx = box.x + box.w / 2;
-    label(ctx, control.name, cx, box.y + 16, { size: 16 }, p.muted, { align: 'center' });
+    label(ctx, control.name, cx, box.y + 16, { size: 16 }, p.muted, { align: 'center' }); // fits: a stat's short name
     this.tapStep(ctx, `${control.id}-more`, { ...box, h: box.h / 2 }, control, 1);
     this.tapStep(ctx, `${control.id}-less`, { ...box, y: box.y + box.h / 2, h: box.h / 2 }, control, -1);
     arrow(ctx, UP, cx - 7, box.y + 31, 2, p.ink);
@@ -240,13 +240,13 @@ export class FieldModal {
     const focused = this.control(ctx, box, control, () => (hp === HP_STEPS[0] ? refill() : control.step(-1)));
     if (focused) ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.select, radius: 12 });
     const cy = box.y + box.h / 2;
-    label(ctx, control.name, box.x + 8, cy, { size: 16 }, p.muted);
+    label(ctx, control.name, box.x + 8, cy, { size: 16 }, p.muted); // fits: HP
     const bar = { x: box.x + 116, w: box.w - 116 - 110 };
     arrow(ctx, LEFT, bar.x - 24, cy - 7, 2, p.ink);
     ctx.renderer.rect(bar.x, cy - 6, bar.w, 12, { fill: p.rim, radius: 6 });
     ctx.renderer.rect(bar.x, cy - 6, Math.max(12, (bar.w * hp) / 100), 12, { fill: p.accent, radius: 6 });
     arrow(ctx, RIGHT, bar.x + bar.w + 16, cy - 7, 2, p.ink);
-    label(ctx, control.value, box.x + box.w - 8, cy, { size: 20, bold: true }, p.ink, { align: 'right', fast: true });
+    label(ctx, control.value, box.x + box.w - 8, cy, { size: 20, bold: true }, p.ink, { align: 'right', fast: true }); // fits: a number
     this.tapStep(ctx, `${control.id}-less`, { x: box.x, y: box.y, w: bar.x - box.x + bar.w / 2, h: box.h }, control, -1);
     this.tapStep(ctx, `${control.id}-more`, { x: bar.x + bar.w / 2, y: box.y, w: box.x + box.w - bar.x - bar.w / 2, h: box.h }, control, 1);
     if (focused) outline(ctx, box, 12);

@@ -103,7 +103,7 @@ export class InfoPanel {
       const x = box.x + 18;
       let right = x + label(ctx, form.name, x, box.y + 26, { size: 26, bold: true }, p.ink, { maxWidth: 300 }) + 14;
       for (const type of form.types) right += tag(ctx, type, right, box.y + 12, typeRgba(type) ?? p.rim, 28, 16) + 8;
-      label(ctx, `BST ${baseStatTotal(form)}`, box.x + box.w - 18, box.y + 26, { size: 18 }, p.muted, { align: 'right' });
+      label(ctx, `BST ${baseStatTotal(form)}`, box.x + box.w - 18, box.y + 26, { size: 18 }, p.muted, { align: 'right' }); // fits: a number
       label(ctx, STAT_IDS.map((stat) => `${STAT_NAMES[stat]} ${form.baseStats[stat]}`).join(' · '), x, box.y + 60, BODY, p.ink, { maxWidth: box.w - 36 });
       this.wraps.draw(ctx, abilities, x, box.y + 74, box.w - 36, 26, BODY, p.muted, 2);
       return;
@@ -115,15 +115,15 @@ export class InfoPanel {
     const nameX = box.x + 200;
     label(ctx, form.name, nameX, box.y + 54, { size: 28, bold: true }, p.ink, { maxWidth: box.x + box.w - 20 - nameX });
     typePills(ctx, form.types, nameX, box.y + 80, 100, 108, 28, 17);
-    label(ctx, `BST ${baseStatTotal(form)}`, nameX, box.y + 136, BODY, p.muted);
+    label(ctx, `BST ${baseStatTotal(form)}`, nameX, box.y + 136, BODY, p.muted); // fits: a number
     const left = box.x + 26;
     const barX = left + 108;
     const barW = box.x + box.w - 26 - barX;
     STAT_IDS.forEach((stat, i) => {
       const cy = box.y + 212 + i * 34;
       const value = form.baseStats[stat];
-      label(ctx, STAT_NAMES[stat], left, cy, BODY, p.muted);
-      label(ctx, String(value), barX - 16, cy, { size: 22 }, p.ink, { align: 'right', fast: true });
+      label(ctx, STAT_NAMES[stat], left, cy, BODY, p.muted); // fits: a stat's short name
+      label(ctx, String(value), barX - 16, cy, { size: 22 }, p.ink, { align: 'right', fast: true }); // fits: a number
       renderer.rect(barX, cy - 6, barW, 12, { fill: p.rim, radius: 6 });
       renderer.rect(barX, cy - 6, Math.max(12, barW * Math.min(1, value / FULL_BAR)), 12, { fill: p.accent, radius: 6 });
     });
@@ -134,7 +134,7 @@ export class InfoPanel {
   private stat(ctx: UiContext, box: Box, name: string, value: string): void {
     const p = ctx.palette;
     ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.select, radius: 14 });
-    label(ctx, name, box.x + 16, box.y + 20, { size: 16 }, p.muted);
+    label(ctx, name, box.x + 16, box.y + 20, { size: 16 }, p.muted); // fits: a stat box's short name
     label(ctx, value, box.x + 16, box.y + 50, { size: 32 }, p.ink, { maxWidth: box.w - 32 });
   }
 }

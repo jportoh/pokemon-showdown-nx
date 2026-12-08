@@ -157,7 +157,7 @@ export class ChooserView {
       filterChips(ctx, { x, y: top, w: width, h: 36 }, spec.filters.map((filter) => filter.name), this.filter);
       top += 44;
     } else if (!spec.searchable) {
-      label(ctx, `${results.length} ${spec.noun}`, x + 4, top + 14, { size: 18 }, p.muted);
+      label(ctx, `${results.length} ${spec.noun}`, x + 4, top + 14, { size: 18 }, p.muted); // fits: a counter
       top += 36;
     }
 
@@ -230,8 +230,8 @@ export class ChooserView {
     } else if (chosen) renderer.rect(box.x + 5, box.y + 12, 4, box.h - 24, { fill: p.accentText, radius: 2 });
     switch (spec.rows) {
       case 'move':
-        label(ctx, option.accuracy ?? '', right, cy, { size: 18 }, p.muted, { align: 'right', fast: true });
-        label(ctx, option.value ?? '', right - 66, cy, { size: 22 }, p.ink, { align: 'right', fast: true });
+        label(ctx, option.accuracy ?? '', right, cy, { size: 18 }, p.muted, { align: 'right', fast: true }); // fits: a number
+        label(ctx, option.value ?? '', right - 66, cy, { size: 22 }, p.ink, { align: 'right', fast: true }); // fits: a number
         end = right - 118 - CATEGORY_ICON_W;
         categoryBadge(ctx, option.category ?? '', end, cy);
         if (option.type) {
@@ -251,7 +251,7 @@ export class ChooserView {
       case 'item':
         if (option.icon) ctx.images.drawItem(option.icon, left - 4, box.y + 9, 40);
         left += 52;
-        if (option.value) end -= 8 + label(ctx, option.value, end, cy, { size: 16 }, p.muted, { align: 'right' });
+        if (option.value) end -= 8 + label(ctx, option.value, end, cy, { size: 16 }, p.muted, { align: 'right' }); // fits: a short figure
         break;
       default:
         break;
@@ -355,7 +355,7 @@ export function filterChips(ctx: UiContext, box: Box, names: readonly string[], 
   for (let i = first; i <= last; i++) {
     const lit = i === on;
     ctx.renderer.rect(x, box.y, widths[i], box.h, { fill: lit ? p.accent : p.button, radius: box.h / 2 });
-    label(ctx, names[i], x + widths[i] / 2, cy, style, lit ? WHITE : p.muted, { align: 'center' });
+    label(ctx, names[i], x + widths[i] / 2, cy, style, lit ? WHITE : p.muted, { align: 'center', maxWidth: widths[i] - 12 });
     x += widths[i] + 6;
   }
   keyPillButton(ctx, 'filter-r', 'R', x + 2, cy);

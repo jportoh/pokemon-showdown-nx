@@ -5,7 +5,7 @@ import { CanvasFocus } from '@core/gl/canvas-ui';
 import { GlDiagnostics } from '@core/gl/gl-diagnostics';
 import { Rgba, rgba, withAlpha } from '@core/gl/gl-renderer';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
-import { Box, UiContext, fitStyle, label } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, label } from '@core/gl/ui/retro-kit';
 import { menuFocus } from '@core/gl/ui/menu-kit';
 import { CalcMode, CalcState } from '@features/teambuilder/calc/calc-state';
 import { BattleForme, CalcBoosts, CalcField, CalcSide, CalcOutcome, CalcRun, DamageCalc, MoveCalc, percent } from '@features/teambuilder/calc/damage-calc';
@@ -321,7 +321,7 @@ export class CalcsView {
     const left = box.x + TEXT_X;
     const typesX = box.x + box.w - 18 - (types.length * 76 - 6);
     const width = typesX - 12 - left;
-    label(ctx, name, left, box.y + 26, fitStyle(ctx.text, name, { size: 25, bold: true }, width, 17), ctx.palette.ink, { maxWidth: width });
+    label(ctx, name, left, box.y + 26, { size: 25, bold: true }, ctx.palette.ink, { maxWidth: width, minSize: 17 });
     typePills(ctx, types, typesX, box.y + 14, 70, 76, 24, 14);
   }
 
@@ -405,7 +405,7 @@ export class CalcsView {
     // What it carries; under it its points, and which of its sets it is.
     const right = box.x + box.w - 18;
     this.drawCarried(ctx, rival.set, form.ability, left, box.y + 91, right - left, p.ink);
-    const whichW = label(ctx, `Set ${index + 1} of ${sets.length}`, right, box.y + 117, { size: 16 }, p.muted, { align: 'right', fast: true });
+    const whichW = label(ctx, `Set ${index + 1} of ${sets.length}`, right, box.y + 117, { size: 16 }, p.muted, { align: 'right', fast: true }); // fits: a counter
     label(ctx, spreadText(rival.set), left, box.y + 117, { size: 16 }, p.muted, { maxWidth: right - whichW - 12 - left });
     drawBattleState(ctx, box, field.rival, battleState(field, outcome, mode, 'rival'));
   }
@@ -425,7 +425,7 @@ export class CalcsView {
     const style = { size: 16, bold: true };
     const w = ctx.text.measure(verdict, style) + 28;
     ctx.renderer.rect(cx - w / 2, cy - 15, w, 30, { fill: p.panel, stroke: color, radius: 15, border: 2 });
-    label(ctx, verdict, cx, cy, style, color, { align: 'center' });
+    label(ctx, verdict, cx, cy, style, color, { align: 'center' }); // fits: the pill is as wide as its text
   }
 
   /** Left/right on the rival's card: its previous or next set. */
@@ -512,13 +512,13 @@ export class CalcsView {
     if (minW > 0) renderer.rect(bar.x, bar.y, minW, bar.h, { fill, radius: Math.min(10, minW / 2) });
     renderer.rect(bar.x + bar.w / 2 - 1, bar.y, 2, bar.h, { fill: p.ink });
 
-    label(ctx, `${percent(move.minPercent)} – ${percent(move.maxPercent)}%`, textRight, cy - 10, { size: 20, bold: true }, p.ink, { align: 'right', fast: true });
-    label(ctx, `${move.min}–${move.max} HP`, textRight, cy + 13, { size: 15 }, p.muted, { align: 'right', fast: true });
+    label(ctx, `${percent(move.minPercent)} – ${percent(move.maxPercent)}%`, textRight, cy - 10, { size: 20, bold: true }, p.ink, { align: 'right', fast: true }); // fits: numbers
+    label(ctx, `${move.min}–${move.max} HP`, textRight, cy + 13, { size: 15 }, p.muted, { align: 'right', fast: true }); // fits: numbers
 
     const ko = koBadge(move);
     renderer.rect(koX, cy - 20, KO_W, 40, { fill: ko.tier === 3 ? p.rim : fill, radius: 20 });
     const ink = ko.tier === 3 ? p.ink : ko.tier === 1 ? p.contrast : KO_DARK_INK;
-    label(ctx, ko.title, koX + KO_W / 2, cy - 8, { size: 18, bold: true }, ink, { align: 'center' });
+    label(ctx, ko.title, koX + KO_W / 2, cy - 8, { size: 18, bold: true }, ink, { align: 'center' }); // fits: a KO badge's short title
     label(ctx, ko.detail, koX + KO_W / 2, cy + 11, { size: 14 }, ink, { align: 'center', maxWidth: KO_W - 20 });
   }
 
@@ -662,8 +662,8 @@ function drawBattleState(ctx: UiContext, box: Box, side: CalcSide, state: Battle
   const w = box.w - 40;
   const cy = box.y + 143;
   const hpText = state.maxHp ? `HP ${Math.max(1, Math.floor((state.maxHp * state.hp) / 100))} / ${state.maxHp}` : 'HP';
-  const effectsX = x + label(ctx, hpText, x, cy, { size: 17 }, p.muted, { fast: true }) + 16;
-  const percentX = x + w - label(ctx, `${state.hp}%`, x + w, cy, { size: 18, bold: true }, p.ink, { align: 'right', fast: true }) - 12;
+  const effectsX = x + label(ctx, hpText, x, cy, { size: 17 }, p.muted, { fast: true }) + 16; // fits: numbers
+  const percentX = x + w - label(ctx, `${state.hp}%`, x + w, cy, { size: 18, bold: true }, p.ink, { align: 'right', fast: true }) - 12; // fits: a number
   const effects = SIDE_EFFECTS.filter(([key]) => side[key]).map(([, name]) => name);
   label(ctx, effects.join(' · '), effectsX, cy, { size: 16 }, p.accentText, { maxWidth: percentX - effectsX });
   ctx.renderer.rect(x, cy + 13, w, 12, { fill: p.rim, radius: 6 });

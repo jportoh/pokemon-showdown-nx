@@ -1,7 +1,7 @@
 import { StatTable } from '@core/dex/champions-dex';
 import { CanvasFocus } from '@core/gl/canvas-ui';
 import { withAlpha } from '@core/gl/gl-renderer';
-import { Box, UiContext, fitStyle, label } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, label } from '@core/gl/ui/retro-kit';
 import { drawKeyButton, menuFocus, menuModal } from '@core/gl/ui/menu-kit';
 import { MAX_STAT_POINTS, MAX_TOTAL_STAT_POINTS, NATURES, STAT_IDS, STAT_NAMES, calcStat, totalStatPoints } from '@features/teambuilder/data/game-rules';
 import { PokemonSet, StatId, StatSpread } from '@features/teambuilder/models/team';
@@ -178,11 +178,11 @@ export class StatsView {
     const total = model.baseStats ? calcStat(stat, base, points, this.natureName()) : 0;
     const cy = box.y + box.h / 2;
     label(ctx, FULL_NAMES[stat], box.x + 18, box.y + 25, { size: 22 }, p.ink, { maxWidth: 130 });
-    label(ctx, `Base ${base}`, box.x + 18, box.y + 51, { size: 17 }, p.muted, { fast: true });
+    label(ctx, `Base ${base}`, box.x + 18, box.y + 51, { size: 17 }, p.muted, { fast: true }); // fits: a number
     const nature = NATURES.find((n) => n.name === this.natureName());
     const tint = !nature?.plus || !nature.minus ? null : nature.plus === stat ? p.accentText : nature.minus === stat ? p.lowered : null;
     if (tint) arrow(ctx, tint === p.accentText ? UP : DOWN, box.x + 160, cy - 6, 3, tint);
-    label(ctx, String(total), box.x + 262, cy, { size: 32, bold: true }, tint ?? p.ink, { align: 'right', fast: true });
+    label(ctx, String(total), box.x + 262, cy, { size: 32, bold: true }, tint ?? p.ink, { align: 'right', fast: true }); // fits: a number
     const bar = { x: box.x + 316, y: cy - 14, w: 500, h: 28 };
     // The focused row shows its arrows (clickable on the web) and how far its points can go.
     if (active) {
@@ -191,7 +191,7 @@ export class StatsView {
     }
     this.gauge(ctx, bar, points, active ? this.reachable(stat) : 0);
     const maxW = label(ctx, '/32', box.x + box.w - 16, cy + 3, { size: 18 }, p.muted, { align: 'right' });
-    label(ctx, String(points), box.x + box.w - 20 - maxW, cy, { size: 27, bold: true }, p.ink, { align: 'right', fast: true });
+    label(ctx, String(points), box.x + box.w - 20 - maxW, cy, { size: 27, bold: true }, p.ink, { align: 'right', fast: true }); // fits: a number
   }
 
   /** The points spent of the 66, as a number and a bar, and under them its forme chip and the line about its forme. */
@@ -202,7 +202,7 @@ export class StatsView {
     const cy = box.y + (note || formes ? 24 : box.h / 2);
     let x = box.x + 23;
     x += label(ctx, 'Stat points', x, cy, { size: 20 }, p.muted) + 14;
-    x += label(ctx, String(used), x, cy, { size: 27, bold: true }, p.ink, { fast: true });
+    x += label(ctx, String(used), x, cy, { size: 27, bold: true }, p.ink, { fast: true }); // fits: a number
     x += label(ctx, ` / ${MAX_TOTAL_STAT_POINTS}`, x, cy + 3, { size: 20 }, p.muted) + 18;
     const end = box.x + box.w - NATURE_W - 22;
     const barW = Math.min(180, end - x);
@@ -211,7 +211,7 @@ export class StatsView {
     // The chip ends the line, over the rows: up from them reaches it, right from it the nature.
     const noteEnd = formes ? end - FORME_W - 12 : end;
     if (formes) this.drawFormeChip(ctx, { x: end - FORME_W, y: box.y + 36, w: FORME_W, h: 27 }, formes);
-    if (note) label(ctx, note, box.x + 23, box.y + 49, fitStyle(ctx.text, note, { size: 16 }, noteEnd - box.x - 23, 13), p.muted, { maxWidth: noteEnd - box.x - 23 });
+    if (note) label(ctx, note, box.x + 23, box.y + 49, { size: 16 }, p.muted, { maxWidth: noteEnd - box.x - 23, minSize: 13 });
   }
 
   /** ◀ Mega Y ▶: the forme whose stats are shown; A or a tap shows the next (a tap on an arrow, the one before or after). */
@@ -252,7 +252,7 @@ export class StatsView {
     const cy = box.y + box.h / 2;
     let x = box.x + 18;
     x += label(ctx, 'Nature', x, cy, { size: 18 }, p.muted) + 14;
-    x += label(ctx, name, x, cy, { size: 23, bold: true }, p.ink) + 18;
+    x += label(ctx, name, x, cy, { size: 23, bold: true }, p.ink) + 18; // fits: a nature's name
     if (nature?.plus && nature.minus) {
       for (const [mask, stat, color] of [[UP, nature.plus, p.accentText], [DOWN, nature.minus, p.lowered]] as const) {
         arrow(ctx, mask, x, cy - 4, 2, color);
@@ -279,8 +279,8 @@ export class StatsView {
     const cellW = (gridW - header - gap * (GRID_STATS.length - 1)) / GRID_STATS.length;
     const cellH = 80;
     GRID_STATS.forEach((stat, i) => {
-      label(ctx, `▼ ${STAT_NAMES[stat]}`, left + header + i * (cellW + gap) + cellW / 2, top - 20, { size: 20 }, p.lowered, { align: 'center' });
-      label(ctx, `▲ ${STAT_NAMES[stat]}`, left, top + i * (cellH + gap) + cellH / 2, { size: 20 }, p.accentText);
+      label(ctx, `▼ ${STAT_NAMES[stat]}`, left + header + i * (cellW + gap) + cellW / 2, top - 20, { size: 20 }, p.lowered, { align: 'center' }); // fits: a stat's short name
+      label(ctx, `▲ ${STAT_NAMES[stat]}`, left, top + i * (cellH + gap) + cellH / 2, { size: 20 }, p.accentText); // fits: a stat's short name
     });
     const current = this.natureName();
     for (const cell of NATURE_GRID) {
@@ -308,7 +308,7 @@ export class StatsView {
     menuCard(ctx, box);
     const x = box.x + 24;
     const right = box.x + box.w - 24;
-    label(ctx, name, x, box.y + 36, { size: 27, bold: true }, p.ink);
+    label(ctx, name, x, box.y + 36, { size: 27, bold: true }, p.ink); // fits: a nature's name
     const note = name === current ? 'Current nature' : raised && lowered ? `▲ ${FULL_NAMES[raised]}  ▼ ${FULL_NAMES[lowered]}` : 'Neutral';
     label(ctx, note, x, box.y + 68, { size: 17 }, p.muted, { maxWidth: right - x });
     if (!base) return;
@@ -318,9 +318,9 @@ export class StatsView {
       const from = calcStat(stat, base[stat], points, current);
       const to = calcStat(stat, base[stat], points, name);
       ctx.renderer.rect(x, y, right - x, 1, { fill: p.rim });
-      label(ctx, FULL_NAMES[stat], x, y + 35, { size: 21 }, p.ink);
-      label(ctx, String(to), right, y + 35, { size: 25, bold: true }, stat === raised ? p.accentText : stat === lowered ? p.lowered : p.ink, { align: 'right', fast: true });
-      if (from !== to) label(ctx, `${from} →`, right - 58, y + 35, { size: 19 }, p.muted, { align: 'right', fast: true });
+      label(ctx, FULL_NAMES[stat], x, y + 35, { size: 21 }, p.ink); // fits: a stat's name
+      label(ctx, String(to), right, y + 35, { size: 25, bold: true }, stat === raised ? p.accentText : stat === lowered ? p.lowered : p.ink, { align: 'right', fast: true }); // fits: a number
+      if (from !== to) label(ctx, `${from} →`, right - 58, y + 35, { size: 19 }, p.muted, { align: 'right', fast: true }); // fits: a number
     });
   }
 

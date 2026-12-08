@@ -109,7 +109,7 @@ export class FormatCarouselView {
       radius: 6,
       border: 2,
     });
-    label(ctx, format.category.toUpperCase(), textX + chipW / 2, box.y + 25, chipStyle, p.accentText, { align: 'center' });
+    label(ctx, format.category.toUpperCase(), textX + chipW / 2, box.y + 25, chipStyle, p.accentText, { align: 'center' }); // fits: the chip is as wide as its text
     // A long name steps down a size before it's cut short.
     const nameW = COLUMN_X - 140;
     const size = ctx.text.measure(format.label, { size: 26, bold: true }) > nameW ? 21 : 26;

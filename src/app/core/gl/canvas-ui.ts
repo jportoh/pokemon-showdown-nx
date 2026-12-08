@@ -1,3 +1,4 @@
+import { isDevMode } from '@angular/core';
 import { PressKey, pillKeys } from '@core/input/console-keys';
 import { CanvasAction } from '@core/input/keyboard-navigation';
 import { GlRenderer, Rgba, rgba, withAlpha } from './gl-renderer';
@@ -6,10 +7,27 @@ import type { GlyphAtlas } from './glyph-atlas';
 
 export type Align = 'left' | 'center' | 'right';
 
+/** How the kit fits a text in its width (#125): the text, where it goes, and how small it may get. */
+export interface TextOptions {
+  align?: Align;
+  /** The room it has: a longer text gets smaller (down to `minSize`), then cut with an ellipsis. */
+  maxWidth?: number;
+  /** The smallest size it may shrink to before it's cut (default: 80% of its size, never under 12; its own size: never shrinks). */
+  minSize?: number;
+  fast?: boolean;
+}
+
+/** The smallest a text of `size` shrinks to by default before it's cut. */
+export function defaultMinSize(size: number): number {
+  return Math.min(size, Math.max(12, Math.round(size * 0.8)));
+}
+
 /**
- * Text on a canvas: drawn with its middle at `cy`, from `x` (or centred on it, or ending at it), cut
- * with an ellipsis past `maxWidth`. Returns how wide it came out. `fast` draws it from the glyph
- * atlas (text that changes every frame or so: no new texture per string), when it covers the text.
+ * Text on a canvas: drawn with its middle at `cy`, from `x` (or centred on it, or ending at it). Past
+ * `maxWidth` it shrinks (to `minSize`) and then is cut with an ellipsis: the kit's one rule for text
+ * that may not fit (#125; scripts/check-text-fit.mjs makes sure every text that can grow has one).
+ * Returns how wide it came out. `fast` draws it from the glyph atlas (text that changes every frame
+ * or so: no new texture per string), when it covers the text.
  */
 export function drawText(
   renderer: GlRenderer,
@@ -19,9 +37,11 @@ export function drawText(
   cy: number,
   style: TextStyle,
   color: Rgba,
-  options: { align?: Align; maxWidth?: number; fast?: boolean } = {},
+  options: TextOptions = {},
 ): number {
   if (!value) return 0;
+  // Smaller first, when it doesn't fit (measuring waits for a frame with budget, like fitting does).
+  if (options.maxWidth !== undefined && (text.withinBudget || text.measured(value, style))) style = shrinkToFit(text, value, style, options.maxWidth, options.minSize ?? defaultMinSize(style.size));
   const align = options.align ?? 'left';
   const glyphs = text.glyphs;
   // Text that changes all the time, or new in a list being scrolled: glyph by glyph from the atlas, no
@@ -56,6 +76,29 @@ export function drawText(
   if (shownAlpha < 0.5) textSkeleton(renderer, text.now, left, cy, width, style, color, 1 - shownAlpha * 2);
   renderer.image(texture, left - TEXT_PAD, cy - texture.height / 2, 1, shownAlpha < 1 ? withAlpha(color, shownAlpha) : color);
   return width;
+}
+
+/**
+ * `style` made smaller (2 px a step, not under `minSize`) until `value` fits `maxWidth`. In a dev build,
+ * a text that still doesn't fit, so it's cut, is logged once: a box too small for what it shows.
+ */
+export function shrinkToFit(text: Pick<TextTextures, 'measure'>, value: string, style: TextStyle, maxWidth: number, minSize: number): TextStyle {
+  if (text.measure(value, style) <= maxWidth) return style;
+  let size = style.size;
+  while (size > minSize && text.measure(value, { ...style, size }) > maxWidth) size = Math.max(minSize, size - 2);
+  const fitted = size === style.size ? style : { ...style, size };
+  if (isDevMode() && text.measure(value, fitted) > maxWidth) reportCut(value, fitted.size, text.measure(value, fitted), maxWidth);
+  return fitted;
+}
+
+const reported = new Set<string>();
+
+/** Dev builds: a text cut with an ellipsis, once each, so a too-small box shows up in the console. */
+function reportCut(value: string, size: number, width: number, maxWidth: number): void {
+  const key = `${value}|${maxWidth}`;
+  if (reported.has(key) || reported.size > 500) return;
+  reported.add(key);
+  console.warn(`[text-fit] cut at ${size}px: "${value}" needs ${Math.round(width)}px, has ${Math.round(maxWidth)}px`);
 }
 
 /** A text held back for the frame's budget: its skeleton meanwhile, and it fades in when it comes. */

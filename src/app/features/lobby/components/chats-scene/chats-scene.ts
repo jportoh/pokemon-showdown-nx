@@ -334,7 +334,7 @@ export class ChatsScene {
     }
     if (this.roomStart > 0) label(ctx, '▲', ROOM.x + ROOM.w - 12, ROOM.y - 12, { size: 16, bold: true }, p.accentText, { align: 'center' });
     if (end < CHAT_ROOMS.length) {
-      label(ctx, `▼ ${CHAT_ROOMS.length - end} more`, ROOM.x + ROOM.w / 2, ROOM.y + ROOMS_SHOWN * ROOM.step + 6, { size: 16, bold: true }, p.accentText, { align: 'center' });
+      label(ctx, `▼ ${CHAT_ROOMS.length - end} more`, ROOM.x + ROOM.w / 2, ROOM.y + ROOMS_SHOWN * ROOM.step + 6, { size: 16, bold: true }, p.accentText, { align: 'center' }); // fits: a counter
     }
   }
 

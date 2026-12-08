@@ -108,7 +108,7 @@ export class ChallengePopupView {
       paragraph(ctx, failure, left, y + 134, inner, 22, { size: 17, bold: true }, p.danger, 3);
     } else {
       label(ctx, 'wants to battle!', left, y + 152, { size: 22 }, p.ink);
-      if (model.waiting > 0) label(ctx, `${model.waiting} more waiting`, left, y + 182, { size: 16 }, p.muted);
+      if (model.waiting > 0) label(ctx, `${model.waiting} more waiting`, left, y + 182, { size: 16 }, p.muted); // fits: a counter
     }
 
     // What it's played with.
@@ -158,7 +158,7 @@ export class ChallengePopupView {
       { id: 'popup-team-prev', key: 'L', x: right - 84, by: -1 as const },
       { id: 'popup-team-next', key: 'R', x: right - 40, by: 1 as const },
     ];
-    label(ctx, `${this.teamIndex + 1}/${model.teams.length}`, right - 96, cy, { size: 15, bold: true }, p.muted, { align: 'right' });
+    label(ctx, `${this.teamIndex + 1}/${model.teams.length}`, right - 96, cy, { size: 15, bold: true }, p.muted, { align: 'right' }); // fits: a counter
     for (const key of keys) {
       ctx.focus.control({
         id: key.id,

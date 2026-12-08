@@ -54,7 +54,7 @@ export function drawWaiting(ctx: UiContext, text: string, x: number, cy: number,
   renderer.rect(left + swing * ballSize * 0.35, cy - ballSize / 2, ballSize, ballSize, { fill: [1, 1, 1, alpha], texture: ball, angle: swing });
   left += ballSize + 14;
 
-  label(ctx, text, left, cy, style, withAlpha(color, alpha));
+  label(ctx, text, left, cy, style, withAlpha(color, alpha)); // fits: short fixed messages
   left += textW + 6;
   for (let i = 0; i < 3; i++) {
     const beat = ((now - (i * DOT_MS) / 3) % DOT_MS + DOT_MS) % DOT_MS / DOT_MS;

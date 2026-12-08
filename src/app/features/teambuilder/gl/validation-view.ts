@@ -83,7 +83,7 @@ export class ValidationView {
       const page = (by: 1 | -1) => this.list.page(by, problems.length, ctx.focus);
       arrowButton(ctx, 'validation-up', { x, y: footY, w: 72, h: 44 }, '▲', this.list.canPage(-1, problems.length), () => page(-1));
       arrowButton(ctx, 'validation-down', { x: x + 82, y: footY, w: 72, h: 44 }, '▼', this.list.canPage(1, problems.length), () => page(1));
-      label(ctx, this.list.range(problems.length), x + 172, footY + 22, { size: 17 }, p.muted);
+      label(ctx, this.list.range(problems.length), x + 172, footY + 22, { size: 17 }, p.muted); // fits: a counter
     }
     // On the d-pad's path too: with no problems it's the only control.
     drawKeyButton(ctx, VALIDATION_BACK_ID, { x: right - 136, y: footY, w: 136, h: 44 }, 'B', 'Close', close, false);

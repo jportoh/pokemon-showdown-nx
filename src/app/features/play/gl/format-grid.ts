@@ -163,7 +163,7 @@ export class FormatGridView {
 
     renderer.clip({ x: 0, y: VIEW.y, w: STAGE_W, h: VIEW.h });
     for (const heading of layout.headings) {
-      label(ctx, heading.title, LEFT + 4, top + heading.y + HEADING_H / 2, { size: 15, bold: true }, p.accentText);
+      label(ctx, heading.title, LEFT + 4, top + heading.y + HEADING_H / 2, { size: 15, bold: true }, p.accentText, { maxWidth: STAGE_W - 2 * LEFT - 8 });
     }
     if (!model.locked && layout.headings.length > 0) {
       // ZL/ZR step through them from anywhere on the page, as the Battle page's carousel.

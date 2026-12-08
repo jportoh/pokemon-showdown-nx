@@ -372,7 +372,7 @@ export class FormatListScreen {
 
         // From the right: the age, the rating's chip, a badge (Won, Lost); then the players or the title.
         let right = x + box.w - 18;
-        if (row.age) right -= 12 + label(ctx, row.age, right, cy, { size: 15 }, withAlpha(p.muted, a), { align: 'right' });
+        if (row.age) right -= 12 + label(ctx, row.age, right, cy, { size: 15 }, withAlpha(p.muted, a), { align: 'right' }); // fits: an age (3 min)
         if (row.rating) right -= 10 + this.chip(ctx, row.rating.text, right, cy, row.rating.high ? 'high' : 'plain', a, 'right');
         if (row.badge) right -= 10 + this.chip(ctx, row.badge.text, right, cy, row.badge.tone, a, 'right');
         const news = !row.rating && !row.age ? row.detail : row.detail && (row.detail.startsWith('Loading') || row.detail.startsWith("Couldn't")) ? row.detail : '';
@@ -425,7 +425,7 @@ export class FormatListScreen {
     const ink = fixed?.ink ?? (tone === 'high' || tone === 'live' ? p.contrast : p.ink);
     const left = align === 'right' ? x - width : x;
     ctx.renderer.rect(left, cy - 13, width, 26, { fill: withAlpha(fill, alpha), radius: 13 });
-    label(ctx, text, left + width / 2, cy, style, withAlpha(ink, alpha), { align: 'center' });
+    label(ctx, text, left + width / 2, cy, style, withAlpha(ink, alpha), { align: 'center' }); // fits: the chip is as wide as its text
     return width;
   }
 

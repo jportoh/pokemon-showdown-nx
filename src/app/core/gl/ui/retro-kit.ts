@@ -1,5 +1,5 @@
 import { PressKey, pillKeys } from '@core/input/console-keys';
-import { Align, CanvasFocus, drawText, pillTarget } from '../canvas-ui';
+import { Align, CanvasFocus, TextOptions, drawText, pillTarget } from '../canvas-ui';
 import { GlRenderer, Rgba, Texture, withAlpha } from '../gl-renderer';
 import { GlSprites } from '../gl-sprites';
 import { TextStyle, TextTextures } from '../gl-textures';
@@ -35,9 +35,9 @@ export function label(
   cy: number,
   style: TextStyle,
   color: Rgba,
-  options: { align?: Align; maxWidth?: number; fast?: boolean } = {},
+  options: TextOptions = {},
 ): number {
-  return drawText(ctx.renderer, ctx.text, value, x, cy, style, color, options);
+  return drawText(ctx.renderer, ctx.text, value, x, cy, style, color, options); // fits: the caller's options pass through
 }
 
 /** The focus ring (yellow, amber in light), just inside the box. */
@@ -56,7 +56,7 @@ export function retroBox(ctx: UiContext, box: Box): void {
 export function pill(ctx: UiContext, key: string, x: number, cy: number, height = 24): number {
   const width = Math.max(36, ctx.text.measure(key, { size: 14, bold: true }) + 14);
   ctx.renderer.rect(x, cy - height / 2, width, height, { fill: ctx.palette.select, radius: 3 });
-  label(ctx, key, x + width / 2, cy, { size: 14, bold: true }, ctx.palette.ink, { align: 'center' });
+  label(ctx, key, x + width / 2, cy, { size: 14, bold: true }, ctx.palette.ink, { align: 'center' }); // fits: a button's name
   return width;
 }
 
@@ -77,7 +77,7 @@ export function keysLegend(
   [...keys].reverse().forEach(([key, text], i) => {
     const end = x;
     x -= ctx.text.measure(text, { size });
-    label(ctx, text, x, cy, { size }, options.color ?? ctx.palette.ink);
+    label(ctx, text, x, cy, { size }, options.color ?? ctx.palette.ink); // fits: the legend measures its own room
     const width = Math.max(36, ctx.text.measure(key, { size: 14, bold: true }) + 14);
     x -= 8 + width;
     pill(ctx, key, x, cy, 28);
@@ -299,13 +299,6 @@ export class ListView {
   }
 }
 
-/** `style`, smaller by steps (never under `minSize`) until `value` fits `maxWidth`: a long name shrinks before it's cut. */
-export function fitStyle(text: Pick<TextTextures, 'measure'>, value: string, style: TextStyle, maxWidth: number, minSize: number): TextStyle {
-  let size = style.size;
-  while (size > minSize && text.measure(value, { ...style, size }) > maxWidth) size = Math.max(minSize, size - 2);
-  return size === style.size ? style : { ...style, size };
-}
-
 /**
  * A small square button with an arrow (▲ ▼ ◀ ▶) for what a finger can't scroll or step with the d-pad:
  * click only (the controller has its own way), faded and inert when there's nothing that way.
@@ -314,7 +307,7 @@ export function arrowButton(ctx: UiContext, id: string, box: Box, arrow: string,
   const p = ctx.palette;
   const focused = enabled && ctx.focus.control({ id, ...box, skip: true, accept });
   ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: enabled ? (focused ? p.select : p.button) : withAlpha(p.button, 0.4), stroke: enabled ? p.outline : withAlpha(p.outline, 0.4), radius: 8, border: 2 });
-  label(ctx, arrow, box.x + box.w / 2, box.y + box.h / 2, { size: 18, bold: true }, enabled ? p.ink : withAlpha(p.ink, 0.35), { align: 'center' });
+  label(ctx, arrow, box.x + box.w / 2, box.y + box.h / 2, { size: 18, bold: true }, enabled ? p.ink : withAlpha(p.ink, 0.35), { align: 'center' }); // fits: an arrow
 }
 
 /**
@@ -325,7 +318,7 @@ export function paragraph(ctx: UiContext, value: string, x: number, top: number,
   const lines = ctx.text.wrap(value, style, maxWidth);
   const shown = lines.slice(0, maxLines);
   if (lines.length > maxLines) shown[shown.length - 1] = ctx.text.fit(`${shown[shown.length - 1]} ${lines.slice(maxLines).join(' ')}`, style, maxWidth);
-  shown.forEach((line, i) => label(ctx, line, x, top + i * lineHeight + lineHeight / 2, style, color));
+  shown.forEach((line, i) => label(ctx, line, x, top + i * lineHeight + lineHeight / 2, style, color, { maxWidth }));
 }
 
 /** How long after its last move a list counts as scrolling (the d-pad held repeats well within it). */

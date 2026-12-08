@@ -24,6 +24,10 @@ guide lists its pieces and then builds a screen step by step.
   would open the console's own keyboard.
 - **The stage is 1280×720.** Lay screens out in stage pixels; the host scales the canvas to the
   screen.
+- **Every text that can grow has a `maxWidth`** (#125): names, formats, descriptions, anything not
+  fixed in the code. The kit then fits it (below). A text that can't grow (a number, a counter, a
+  button's name) gets a `// fits: <why>` comment on its line instead. `npm run check:text-fit`
+  (in CI) lists the calls that have neither.
 
 ## Drawing primitives
 
@@ -54,7 +58,13 @@ drawText(renderer, text, 'Hello', x, cy, { size: 18, bold: true }, palette.ink, 
 
 - Text is positioned by its **vertical middle** (`cy`), and starts at `x`, is centred on it or ends at
   it (`align`).
-- `maxWidth` cuts it with an ellipsis.
+- `maxWidth` is the room it has. A longer text first gets smaller, 2 px a step, down to `minSize`
+  (by default 80% of its size, never under 12; pass its own size to never shrink), and only then is
+  cut with an ellipsis. Where the full text matters, make it reachable elsewhere (the footer, a detail
+  panel, the field's own editor).
+- In a dev build, a text that is still cut logs once to the console: `[text-fit] cut at 14px: "…"
+  needs 377px, has 104px`. Walk a screen with long data and read the console to find boxes too small
+  for what they show.
 - Text is rendered once with a 2D canvas and cached on shared atlas pages (`TextTextures`). New texts
   have a **time budget per frame**. A text that doesn't fit in this frame's budget shows a pulsing
   skeleton bar and fades in a frame or two later. You don't have to do anything about that.

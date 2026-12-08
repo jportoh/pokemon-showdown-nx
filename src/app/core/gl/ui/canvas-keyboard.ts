@@ -213,12 +213,12 @@ export class CanvasKeyboard {
     this.focus.begin();
     renderer.rect(0, 0, 1280, 720, { fill: p.bg });
     label(ctx, entry.label, KEY_LEFT, 52, { size: 30, bold: true }, p.ink, { maxWidth: 900 });
-    label(ctx, `${this.text.length}/${entry.maxLength}`, 1216, 52, { size: 24 }, p.muted, { align: 'right', fast: true });
+    label(ctx, `${this.text.length}/${entry.maxLength}`, 1216, 52, { size: 24 }, p.muted, { align: 'right', fast: true }); // fits: a counter
     renderer.rect(KEY_LEFT, 88, 1152, 80, { fill: p.input, stroke: p.outline, radius: 6, border: 2 });
     const shown = (entry.masked ? '•'.repeat(this.text.length) : this.text) + '_';
     // Long text shows its end.
     const fitted = shown.length > 46 ? shown.slice(-46) : shown;
-    label(ctx, fitted, KEY_LEFT + 16, 128, { size: 36 }, p.ink, { fast: true });
+    label(ctx, fitted, KEY_LEFT + 16, 128, { size: 36 }, p.ink, { fast: true }); // fits: its last 46 characters, the cursor end shown
 
     ROWS.forEach((row, r) =>
       row.forEach(([normal, shifted], c) => {
@@ -231,7 +231,7 @@ export class CanvasKeyboard {
       const focused = button(ctx, `bottom-${key.id}`, box, '', { primary: key.id === 'ok', accept: () => this.press(key.id) });
       if (key.id === 'shift' && this.shift) renderer.rect(box.x + 2, box.y + 2, box.w - 4, box.h - 4, { fill: p.select, radius: 5 });
       const width = pill(ctx, key.button, box.x + 12, box.y + box.h / 2, 36);
-      label(ctx, key.text, box.x + 12 + width + (box.w - 24 - width) / 2, box.y + box.h / 2, BOTTOM_STYLE, key.id === 'ok' ? [1, 1, 1, 1] : p.ink, { align: 'center' });
+      label(ctx, key.text, box.x + 12 + width + (box.w - 24 - width) / 2, box.y + box.h / 2, BOTTOM_STYLE, key.id === 'ok' ? [1, 1, 1, 1] : p.ink, { align: 'center', maxWidth: box.w - 24 - width });
       if (focused && key.id === 'shift' && this.shift) renderer.rect(box.x, box.y, box.w, box.h, { fill: [0, 0, 0, 0], stroke: [0.98, 0.8, 0.08, 1], radius: 6, border: 3 });
     });
     const footer = entry.hint ? entry.hint(this.text) : FOOTER;
