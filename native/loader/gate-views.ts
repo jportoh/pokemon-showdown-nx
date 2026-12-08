@@ -61,8 +61,9 @@ export const needsNroView = (version: string): GateView => ({
   actions: { a: 'Check again', b: 'Play offline' },
 });
 
+/** The newest version didn't start here: the previous one that did (or the .nro's own) starts instead, online (#121). */
 export const startFailedView = (version: string, reason: string, current: string): GateView => ({
   status: `Version ${version} didn't start`,
-  detail: `It failed to start on this console (${reason}).\nDownload it again, or play offline with version ${current}.`,
-  actions: { a: 'Download again', b: 'Play offline' },
+  detail: `It failed to start on this console (${reason}).\nStarting version ${current} instead, until a newer one comes out.`,
+  actions: { a: 'Continue', b: 'Download again' },
 });

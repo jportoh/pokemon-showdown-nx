@@ -7,11 +7,12 @@
 // (native/update/nro-files.ts): from then on this .nro only says to open the new one once from the
 // Homebrew Menu, which then puts itself where the HOME menu forwarder opens.
 //
-// When it can't make sure (no connection, GitHub not answering, a version that didn't start here),
-// the player chooses: try again, or play offline: the newest code this console has, without
-// connecting to Showdown. Never once a newer .nro is on the SD card.
+// When it can't make sure (no connection, GitHub not answering), the player chooses: try again, or
+// play offline: the newest code this console has, without connecting to Showdown. Never once a newer
+// .nro is on the SD card. A newest version that didn't start here gives way, online, to the previous
+// one that did (native/update/fallback.ts) or the .nro's own, and the gate says so (#121).
 
-import { compareVersions } from '../update/boot-state';
+import { compareVersions, readState, writeState } from '../update/boot-state';
 import { installOverStable, newerNro, ownNroPath, readNroState, versionOfName } from '../update/nro-files';
 import { files, log, type UpdateFiles } from '../update/update-files';
 import { checkAndUpdate, type LocalCode, type UpdateProgress } from '../update/updater';
@@ -149,7 +150,14 @@ export async function runGate(local: LocalCode, builtIn: string): Promise<GateOu
           if ((await choose(needsNroView(result.version))) === 'a') continue;
           return offline(`version ${result.version} needs a new .nro`);
         case 'start-failed':
-          if ((await choose(startFailedView(result.version, result.reason, local.version))) === 'b') return offline(`version ${result.version} didn't start`);
+          // A: carry on, online, with the version that works; B: download the one that didn't start again.
+          if ((await choose(startFailedView(result.version, result.reason, local.version))) === 'a') {
+            log(`${result.version} didn't start here: running ${local.version} instead`);
+            // Told once: the next starts just run the version that works (Settings still says why).
+            const state = readState();
+            if (state?.version === result.version) writeState({ ...state, failedNoticed: true });
+            return ONLINE;
+          }
           retryFailed = true;
           continue;
       }
