@@ -5,7 +5,7 @@ import { CanvasFocus } from '@core/gl/canvas-ui';
 import { GlDiagnostics } from '@core/gl/gl-diagnostics';
 import { Rgba, rgba, withAlpha } from '@core/gl/gl-renderer';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
-import { Box, UiContext, fitStyle, label } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, fitStyle, label, pressIn, pressed } from '@core/gl/ui/retro-kit';
 import { menuFocus } from '@core/gl/ui/menu-kit';
 import { CalcMode, CalcState } from '@features/teambuilder/calc/calc-state';
 import { BattleForme, CalcBoosts, CalcField, CalcSide, CalcOutcome, CalcRun, DamageCalc, MoveCalc, percent } from '@features/teambuilder/calc/damage-calc';
@@ -361,9 +361,11 @@ export class CalcsView {
     // A tap leaves the focus where it was: the same move row, of the other one now.
     const box = { x: cx - 64, y: y + 148, w: 128, h: 46 };
     const focused = ctx.focus.control({ id: 'calcs-swap', ...box, skip: true, keepFocus: true, accept: () => this.swap() });
-    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.panel, stroke: p.rim, border: 1, radius: 23 });
-    const keyW = keyPill(ctx, ROLE_KEYS.calcsSwap.label, box.x + 14, box.y + 23);
-    label(ctx, 'Swap', box.x + 24 + keyW, box.y + 23, { size: 18, bold: true }, p.ink, { maxWidth: box.w - keyW - 34 });
+    pressed(ctx, 'calcs-swap', box, () => {
+      ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.panel, stroke: p.rim, border: 1, radius: 23 });
+      const keyW = keyPill(ctx, ROLE_KEYS.calcsSwap.label, box.x + 14, box.y + 23);
+      label(ctx, 'Swap', box.x + 24 + keyW, box.y + 23, { size: 18, bold: true }, p.ink, { maxWidth: box.w - keyW - 34 });
+    });
   }
 
   /** The rival, on the right: A picks another, left/right its sets. */
@@ -377,10 +379,13 @@ export class CalcsView {
       move: (direction) => (direction === 'left' || direction === 'right' ? (this.stepSet(direction === 'left' ? -1 : 1), true) : false),
     });
     const form = rival ? this.form(rival.set, 'rival', mode) : undefined;
+    // The card sinks for A (another rival) or a tap on its set's arrows.
+    const release = pressIn(ctx, [RIVAL_ID, `${RIVAL_ID}-less`, `${RIVAL_ID}-more`], box);
     this.drawPanel(ctx, box, form, mode === 'defend' ? p.danger : null, focused);
     if (focused) menuFocus(ctx, box, 18);
     if (!rival || !form) {
       label(ctx, 'A: choose a rival', box.x + 24, box.y + box.h / 2, { size: 24, bold: true }, p.muted);
+      release();
       return;
     }
     this.drawName(ctx, box, rival.set.name || form.name, form.types);
@@ -408,6 +413,7 @@ export class CalcsView {
     const whichW = label(ctx, `Set ${index + 1} of ${sets.length}`, right, box.y + 117, { size: 16 }, p.muted, { align: 'right', fast: true });
     label(ctx, spreadText(rival.set), left, box.y + 117, { size: 16 }, p.muted, { maxWidth: right - whichW - 12 - left });
     drawBattleState(ctx, box, field.rival, battleState(field, outcome, mode, 'rival'));
+    release();
   }
 
   /**
@@ -526,12 +532,14 @@ export class CalcsView {
   private drawVariant(ctx: UiContext, box: Box, move: MoveCalc, focused: boolean, step: (by: 1 | -1) => void): void {
     const p = ctx.palette;
     const cy = box.y + box.h / 2;
-    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.panel, stroke: focused ? p.accent : p.rim, border: focused ? 2 : 1, radius: box.h / 2 });
-    arrow(ctx, LEFT, box.x + 10, cy - 7, 2, p.accentText);
-    arrow(ctx, RIGHT, box.x + box.w - 18, cy - 7, 2, p.accentText);
-    label(ctx, move.variant?.label ?? '', box.x + box.w / 2, cy, { size: 17, bold: true }, p.ink, { align: 'center', maxWidth: box.w - 44, fast: true });
-    // For a finger: each half, the variant before or after.
     const id = `${MOVE_PREFIX}${move.move}`;
+    pressed(ctx, [`${id}-less`, `${id}-more`], box, () => {
+      ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.panel, stroke: focused ? p.accent : p.rim, border: focused ? 2 : 1, radius: box.h / 2 });
+      arrow(ctx, LEFT, box.x + 10, cy - 7, 2, p.accentText);
+      arrow(ctx, RIGHT, box.x + box.w - 18, cy - 7, 2, p.accentText);
+      label(ctx, move.variant?.label ?? '', box.x + box.w / 2, cy, { size: 17, bold: true }, p.ink, { align: 'center', maxWidth: box.w - 44, fast: true });
+    });
+    // For a finger: each half, the variant before or after.
     ctx.focus.control({ id: `${id}-less`, x: box.x - 6, y: box.y - 4, w: box.w / 2 + 6, h: box.h + 8, skip: true, keepFocus: true, accept: () => step(-1) });
     ctx.focus.control({ id: `${id}-more`, x: box.x + box.w / 2, y: box.y - 4, w: box.w / 2 + 6, h: box.h + 8, skip: true, keepFocus: true, accept: () => step(1) });
   }
@@ -623,12 +631,14 @@ export class CalcsView {
     const focused = ctx.focus.control({ id, ...box, accept: () => step(1) });
     ctx.focus.control({ id: `${id}-less`, x: box.x - 4, y: box.y - 4, w: 28, h: box.h + 8, skip: true, keepFocus: true, accept: () => step(-1) });
     ctx.focus.control({ id: `${id}-more`, x: box.x + box.w - 24, y: box.y - 4, w: 28, h: box.h + 8, skip: true, keepFocus: true, accept: () => step(1) });
-    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.panel, stroke: focused ? p.accent : p.rim, border: focused ? 2 : 1, radius: box.h / 2 });
-    if (focused) menuFocus(ctx, box, box.h / 2);
-    const cy = box.y + box.h / 2;
-    arrow(ctx, LEFT, box.x + 8, cy - 6, 2, p.accentText);
-    arrow(ctx, RIGHT, box.x + box.w - 15, cy - 6, 2, p.accentText);
-    label(ctx, forme.label, box.x + box.w / 2, cy, { size: 15, bold: true }, p.ink, { align: 'center', maxWidth: box.w - 34, fast: true });
+    pressed(ctx, [id, `${id}-less`, `${id}-more`], box, () => {
+      ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: focused ? p.select : p.panel, stroke: focused ? p.accent : p.rim, border: focused ? 2 : 1, radius: box.h / 2 });
+      if (focused) menuFocus(ctx, box, box.h / 2);
+      const cy = box.y + box.h / 2;
+      arrow(ctx, LEFT, box.x + 8, cy - 6, 2, p.accentText);
+      arrow(ctx, RIGHT, box.x + box.w - 15, cy - 6, 2, p.accentText);
+      label(ctx, forme.label, box.x + box.w / 2, cy, { size: 15, bold: true }, p.ink, { align: 'center', maxWidth: box.w - 34, fast: true });
+    });
   }
 }
 
