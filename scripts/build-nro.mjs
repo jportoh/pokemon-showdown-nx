@@ -292,8 +292,9 @@ async function main() {
  * needs a new .nro. Raising it is also how to force a new .nro on every console (a loader fix:
  * `/ship-release --new-nro`, docs/updates.md#forcing-a-new-nro); that version must be the baseline.
  * 2: the update gate, packs read in place (v0.6.0).
+ * 3: forced for v0.9.0-beta.4: the 0.9.0 loader (#138's fallback, #143's Album screen).
  */
-const LOADER_GENERATION = 2;
+const LOADER_GENERATION = 3;
 
 function engineFingerprint(engine) {
   return sha256(Buffer.concat([engine, Buffer.from(`\nloader ${LOADER_GENERATION}`)]));
