@@ -28,9 +28,9 @@ const W = 1280;
 const H = 720;
 const GL_OPTIONS: WebGLContextAttributes = { alpha: false, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: false };
 /** The app's text family on the console (dom-shim's getComputedStyle). */
-const FAMILY = 'sans-serif';
+export const FAMILY = 'sans-serif';
 /** On the console the system font has no bold: bold is thickened by hand (in a browser preview, real bold). */
-const FAUX_BOLD = typeof (globalThis as { Switch?: unknown }).Switch !== 'undefined';
+export const FAUX_BOLD = typeof (globalThis as { Switch?: unknown }).Switch !== 'undefined';
 /** Settings' file (src/app/core/settings/app-settings.ts, STORAGE_KEY, as device-storage names it). */
 const SETTINGS_PATH = `${SD_DIR}psb.settings.v1.json`;
 
@@ -80,7 +80,7 @@ interface Layout {
 }
 
 /** The theme Settings saved (light zafiro, the app's default, until there's one). */
-function savedTheme(): { appearance: Appearance; theme: ThemeId } {
+export function savedTheme(): { appearance: Appearance; theme: ThemeId } {
   try {
     const read = (globalThis as { Switch?: { readFileSync?(path: string): ArrayBuffer | null } }).Switch?.readFileSync;
     const raw = read?.(SETTINGS_PATH);
@@ -135,6 +135,13 @@ function sameButDetail(a: GateView, b: GateView): boolean {
   );
 }
 
+/** The screen gives no WebGL2: the app was opened in applet mode (from the Album), with too little memory for the GL driver. */
+export class NoWebGl extends Error {
+  constructor() {
+    super('no WebGL2 context on the screen');
+  }
+}
+
 export class GateScreen {
   private view: GateView = { status: '' };
   /** The view on the texture now (null before the first paint). */
@@ -169,7 +176,7 @@ export class GateScreen {
     const { appearance, theme } = savedTheme();
     this.colours = paletteHex(appearance, theme);
     const gl = (globalThis.screen as unknown as ScreenCanvas).getContext('webgl2', GL_OPTIONS);
-    if (!gl) throw new Error('no WebGL2 context on the screen');
+    if (!gl) throw new NoWebGl();
     this.gl = gl;
     // A unit quad placed by `rect` (x, y, w, h in stage pixels) and turned by `angle` round its middle,
     // its texture tinted by `tint`, its corners rounded by `radius` (antialiased).
@@ -585,8 +592,8 @@ interface TapEvent {
 }
 
 /** The controller's A and B (navigator.getGamepads()' standard order on the console). */
-const BUTTON_A = 1;
-const BUTTON_B = 0;
+export const BUTTON_A = 1;
+export const BUTTON_B = 0;
 
 /** The menu's Poké Ball (logo-ball.ts) as RGBA pixels, in the pixel icons' colours. */
 function ballPixels(): Uint8Array {
@@ -602,7 +609,7 @@ function ballPixels(): Uint8Array {
   return pixels;
 }
 
-function fit(c: OffscreenCanvasRenderingContext2D, text: string, width: number): string {
+export function fit(c: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D, text: string, width: number): string {
   if (c.measureText(text).width <= width) return text;
   let cut = text;
   while (cut.length > 1 && c.measureText(`${cut}…`).width > width) cut = cut.slice(0, -1);
@@ -613,7 +620,7 @@ function fit(c: OffscreenCanvasRenderingContext2D, text: string, width: number):
  * A rounded rectangle, filled (or stroked), drawn with arc(): the console's arcTo() bit into the
  * corners (test u7).
  */
-function roundRect(c: OffscreenCanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, stroke = false): void {
+export function roundRect(c: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, stroke = false): void {
   const radius = Math.min(r, w / 2, h / 2);
   c.beginPath();
   c.moveTo(x + radius, y);
