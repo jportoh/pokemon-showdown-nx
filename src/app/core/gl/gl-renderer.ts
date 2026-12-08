@@ -132,6 +132,7 @@ export function withAlpha(color: Rgba, alpha: number): Rgba {
 
 const NO_STROKE: Rgba = [0, 0, 0, 0];
 
+import { GL_CONTEXT_OPTIONS } from './gl-context-options';
 import { BACKDROP_FRAGMENT, BACKDROP_VERTEX } from './backdrop-shader';
 import { glTextureStats } from '@core/runtime/native-trace';
 
@@ -189,7 +190,7 @@ export class GlRenderer {
   ) {
     this.width = width;
     this.height = height;
-    const options: WebGLContextAttributes = { alpha: false, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: false };
+    const options = GL_CONTEXT_OPTIONS;
     const gl2 = canvas.getContext('webgl2', options) as WebGLRenderingContext | null;
     const gl = gl2 ?? (canvas.getContext('webgl', options) as WebGLRenderingContext | null) ?? (canvas.getContext('experimental-webgl', options) as WebGLRenderingContext | null);
     if (!gl) throw new Error('No WebGL context');
