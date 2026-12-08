@@ -138,6 +138,10 @@ Useful details:
 - `keepFocus: true` makes a click press it without taking the focus (a legend's pill, an arrow beside
   a row): what it does then works on what had the focus, as the controller's button would.
 - `focus.clicking` is true while a click presses a control (a stat row's first tap only focuses it).
+- `new CanvasFocus({ pressFirst: true })`: a press (A or a tap) acts once its control is down
+  (`PRESS_IN_MS`, 80 ms) instead of at once, so it's seen pressed even when what it does replaces
+  it; meanwhile other presses and moves are ignored. The Teambuilder uses it (nearly every press
+  there opens the next page).
 - A control's `move(direction)` handles the d-pad itself before the focus moves (a stepper uses
   left/right, a list row past the edge scrolls the list).
 - `focus.trap()` (called by `modal`) makes only the controls declared after it reachable.

@@ -4,7 +4,7 @@ import { CanvasAction } from '@core/input/keyboard-navigation';
 import { GlRenderer, Rgba, rgba, withAlpha } from './gl-renderer';
 import { TEXT_PAD, TextStyle, TextTextures } from './gl-textures';
 import type { GlyphAtlas } from './glyph-atlas';
-import { pressMark } from './press-mark';
+import { PRESS_IN_MS, pressMark } from './press-mark';
 
 export type Align = 'left' | 'center' | 'right';
 
@@ -172,10 +172,47 @@ export class CanvasFocus {
   private building: UiControl[] = [];
   private controls: UiControl[] = [];
   private lastBox: UiControl | null = null;
+  /** A press waiting to act until its control is down (pressFirst). */
+  private pending: { control: UiControl; at: number; clicking: boolean } | null = null;
+
+  /**
+   * `pressFirst`: a press (A or a tap) acts once its control is down (PRESS_IN_MS), not at once, so
+   * it's seen pressed even when what it does replaces it (the Teambuilder, where nearly every press
+   * opens the next page). Meanwhile nothing else can be pressed or moved to.
+   */
+  constructor(private readonly options: { pressFirst?: boolean } = {}) {}
 
   /** Before drawing a frame. */
   begin(): void {
     this.building = [];
+    this.runPending();
+  }
+
+  /**
+   * A press waiting to act (pressFirst): it acts once its control is down, if the control is still
+   * there, as it was when pressed (what it knew then: a tap on a control that wasn't focused yet).
+   */
+  private runPending(): void {
+    const pending = this.pending;
+    if (!pending || performance.now() - pending.at < PRESS_IN_MS) return;
+    this.pending = null;
+    if (this.controls.some((c) => c.id === pending.control.id)) this.run(pending.control, pending.clicking);
+  }
+
+  private run(control: UiControl, clicking: boolean): void {
+    this.clicking = clicking;
+    try {
+      control.accept?.();
+    } finally {
+      this.clicking = false;
+    }
+  }
+
+  /** Presses a control: marks it pressed, and acts now or (pressFirst) once it's down. */
+  private press(control: UiControl, clicking: boolean): void {
+    pressMark.mark(this, control.id);
+    if (this.options.pressFirst) this.pending = { control, at: performance.now(), clicking };
+    else this.run(control, clicking);
   }
 
   /**
@@ -218,6 +255,7 @@ export class CanvasFocus {
 
   /** The d-pad: the nearest control that way; false when there's none (or nothing to move from). */
   move(direction: 'up' | 'down' | 'left' | 'right', among?: (control: UiControl) => boolean): boolean {
+    if (this.pending) return true;
     const candidates = this.controls.filter((c) => !c.skip && (!among || among(c)));
     const current = this.controls.find((c) => c.id === this.focused);
     if (current?.move?.(direction)) return true;
@@ -243,26 +281,21 @@ export class CanvasFocus {
 
   /** A: presses the focused control. */
   accept(): boolean {
+    if (this.pending) return true;
     const control = this.controls.find((c) => c.id === this.focused);
     if (!control?.accept) return false;
-    pressMark.mark(this, control.id);
-    control.accept();
+    this.press(control, false);
     return true;
   }
 
   /** A click or tap: focuses and presses the control under it; whether it pressed one (it then sounds like A). */
   click(x: number, y: number): boolean {
+    if (this.pending) return true;
     const control = this.controlAt(x, y);
     if (!control) return false;
     if (!control.keepFocus) this.focused = control.id;
     if (!control.accept) return false;
-    pressMark.mark(this, control.id);
-    this.clicking = true;
-    try {
-      control.accept();
-    } finally {
-      this.clicking = false;
-    }
+    this.press(control, true);
     return true;
   }
 

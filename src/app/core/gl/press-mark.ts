@@ -1,7 +1,7 @@
 import { GlRenderer } from './gl-renderer';
 
 /** A pressed control goes in quickly, then comes back out (the home menu's options press the same way). */
-const PRESS_IN_MS = 80;
+export const PRESS_IN_MS = 80;
 const PRESS_OUT_MS = 170;
 /** All the way in: how small it gets (around its centre), and how far it sinks. */
 const PRESS_SCALE = 0.95;
