@@ -52,7 +52,8 @@ export class TeambuilderScene {
   private readonly keyboard = inject(CanvasKeyboard);
   private readonly pokePaste = inject(PokePasteImport);
 
-  private readonly focus = new CanvasFocus();
+  // Nearly every press here opens the next page: it acts once the control is down, so it's seen pressed (L124).
+  private readonly focus = new CanvasFocus({ pressFirst: true });
   /** The sprite's stage, the team's card's and the editor's: opening a Pokémon keeps it standing. */
   private readonly spriteStage = new SpriteStage();
   private readonly grid = new TeamGridView(this.focus);
