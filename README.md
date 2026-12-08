@@ -110,8 +110,10 @@ Developer documentation lives in [docs/](docs/):
 - [Features](docs/features/README.md): one page per area of the app
 - [Branches, CI and releases](docs/releases.md)
 
-Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md). Bugs and ideas are welcome as
-[issues](https://github.com/jportoh/pokemon-showdown-nx/issues).
+Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md). Found a bug or have an idea? Open an issue:
+[report a bug](https://github.com/jportoh/pokemon-showdown-nx/issues/new?template=bug.yml) (it asks for
+the app's version and the log file on the SD card) or
+[suggest an idea](https://github.com/jportoh/pokemon-showdown-nx/issues/new?template=idea.yml).
 
 ## License
 
