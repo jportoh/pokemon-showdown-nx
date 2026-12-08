@@ -1,5 +1,6 @@
 import { compareVersions, isAssetPath, PACK_FILE, UPDATE_DIR, writeState, type UpdateState } from './boot-state';
 import { ownNroPath, readNroState, SWITCH_DIR, versionOfName, writeNroState } from './nro-files';
+import { keepOnInstall } from './fallback';
 import { CHANNEL_PATH, channelOf, manifestUrls, siblingUrl, UPDATE_PUBLIC_KEY } from './update-config';
 import {
   AssetIndex,
@@ -89,6 +90,8 @@ export async function checkAndUpdate(api: UpdateFiles, local: LocalCode, retryFa
 
   const state = local.state;
   if (state?.version === manifest.version && state.assetsId === local.assetsId && state.failed && !retryFailed) {
+    // Said once (the gate's screen); from then on the version that works just runs.
+    if (state.failedNoticed) return { kind: 'up-to-date', latest: manifest.version };
     return { kind: 'start-failed', version: manifest.version, reason: state.failed };
   }
 
@@ -197,7 +200,8 @@ async function downloadNro(api: UpdateFiles, fileUrl: (file: string) => string, 
 
 /**
  * Writes the bundle under a temporary name, renames it (a half-written file is never taken for a
- * bundle), then points state.json at it and its pack, and removes the previous update's files.
+ * bundle), then points state.json at it and its pack. The update it replaces stays as the fallback
+ * when it had started well (native/update/fallback.ts); the files nothing needs any more go.
  */
 async function install(api: UpdateFiles, manifest: Manifest, bundle: ArrayBuffer, assetsId: string, previous: UpdateState | null): Promise<void> {
   const path = `${UPDATE_DIR}${manifest.file}`;
@@ -207,9 +211,10 @@ async function install(api: UpdateFiles, manifest: Manifest, bundle: ArrayBuffer
   removeQuietly(api, path);
   api.renameSync(partial, path);
   const pack = manifest.pack?.file;
-  writeState({ version: manifest.version, file: manifest.file, assetsId, bootAttempts: 0, ...(pack ? { pack } : {}) });
-  if (previous && previous.file !== manifest.file) removeQuietly(api, `${UPDATE_DIR}${previous.file}`);
-  if (previous?.pack && previous.pack !== pack) removeQuietly(api, `${UPDATE_DIR}${previous.pack}`);
+  const kept = keepOnInstall(previous, { file: manifest.file, ...(pack ? { pack } : {}) });
+  writeState({ version: manifest.version, file: manifest.file, assetsId, bootAttempts: 0, ...(pack ? { pack } : {}), ...(kept.previous ? { previous: kept.previous } : {}) });
+  if (kept.previous) log(`keeping ${kept.previous.version} until ${manifest.version} starts well`);
+  for (const file of kept.remove) removeQuietly(api, `${UPDATE_DIR}${file}`);
 }
 
 function makeUpdateDir(api: UpdateFiles): void {

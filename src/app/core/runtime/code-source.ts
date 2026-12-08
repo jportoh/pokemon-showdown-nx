@@ -12,6 +12,8 @@ export interface CodeSource {
   /** The gate couldn't make sure this is the latest version: no connecting to Showdown. */
   offline: boolean;
   offlineReason: string | null;
+  /** The newest version didn't start here and this, the previous one that did, runs instead (#121). */
+  fallbackFrom: { version: string; reason: string } | null;
 }
 
 export function codeSource(): CodeSource | null {
@@ -24,6 +26,7 @@ export function codeSource(): CodeSource | null {
         assetsId: boot.assetsId,
         offline: boot.offline === true,
         offlineReason: boot.offlineReason ?? null,
+        fallbackFrom: boot.fallbackFrom ?? null,
       }
     : null;
 }

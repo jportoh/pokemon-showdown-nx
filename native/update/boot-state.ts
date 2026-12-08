@@ -40,6 +40,22 @@ export interface UpdateState {
   bootAttempts: number;
   /** Set when the loader gave up on it: never tried again (a newer version replaces it). */
   failed?: string;
+  /** The gate has told the player it didn't start (once: the version that works then just runs). */
+  failedNoticed?: boolean;
+  /**
+   * The version it replaced, when that one had started well here: its files stay until this one is
+   * confirmed, and it runs instead if this one can't start (native/update/fallback.ts).
+   */
+  previous?: KeptUpdate;
+}
+
+/** A previous update kept to fall back on: its code, its pack and its own starts as the fallback. */
+export interface KeptUpdate {
+  version: string;
+  file: string;
+  assetsId: string;
+  pack?: string;
+  bootAttempts: number;
 }
 
 /** What the loader tells the app about the code that runs (globalThis.psbBoot). */
@@ -58,6 +74,11 @@ export interface BootInfo {
   offline: boolean;
   /** Why it's offline, for the app to say (null when online). */
   offlineReason: string | null;
+  /**
+   * The newest version didn't start on this console and this, the previous one that did, runs
+   * instead: that version and why (null otherwise).
+   */
+  fallbackFrom: { version: string; reason: string } | null;
   /** Set by the app bundle's first module: from then on a failed import can't fall back. */
   evaluating?: boolean;
   /** The app calls it once it has started well: the update's start counter goes back to 0. */
@@ -99,10 +120,21 @@ export function readState(): UpdateState | null {
     if (typeof state.version !== 'string' || typeof state.file !== 'string' || typeof state.assetsId !== 'string') return null;
     if (!/^app-[\w.+-]+\.mjs$/.test(state.file)) return null;
     if (state.pack !== undefined && !PACK_FILE.test(state.pack)) return null;
-    return { ...state, bootAttempts: Number(state.bootAttempts) || 0 } as UpdateState;
+    const { previous, ...rest } = state;
+    const kept = validKept(previous);
+    return { ...rest, bootAttempts: Number(state.bootAttempts) || 0, ...(kept ? { previous: kept } : {}) } as UpdateState;
   } catch {
     return null;
   }
+}
+
+/** A kept previous update from state.json, or undefined when it isn't one (then there's none). */
+function validKept(value: unknown): KeptUpdate | undefined {
+  const kept = value as Partial<KeptUpdate> | undefined;
+  if (typeof kept?.version !== 'string' || typeof kept.file !== 'string' || typeof kept.assetsId !== 'string') return undefined;
+  if (!/^app-[\w.+-]+\.mjs$/.test(kept.file)) return undefined;
+  if (kept.pack !== undefined && !PACK_FILE.test(kept.pack)) return undefined;
+  return { version: kept.version, file: kept.file, assetsId: kept.assetsId, bootAttempts: Number(kept.bootAttempts) || 0, ...(kept.pack ? { pack: kept.pack } : {}) };
 }
 
 export function writeState(state: UpdateState): void {

@@ -27,7 +27,7 @@ function contentType(path: string): string {
 }
 
 /** The update's pack is on the SD card (one stat: its files were checked when it was downloaded). */
-export function packPresent(state: UpdateState): boolean {
+export function packPresent(state: Pick<UpdateState, 'pack'>): boolean {
   if (!state.pack) return true;
   try {
     return (files()?.statSync(`${UPDATE_DIR}${state.pack}`)?.size ?? 0) > 0;
@@ -37,7 +37,7 @@ export function packPresent(state: UpdateState): boolean {
 }
 
 /** Sends the app's requests for the packed files to the pack. Returns how many files it serves. */
-export async function servePack(state: UpdateState): Promise<number> {
+export async function servePack(state: Pick<UpdateState, 'pack'>): Promise<number> {
   const api = files();
   if (!state.pack || !api) return 0;
   const path = `${UPDATE_DIR}${state.pack}`;

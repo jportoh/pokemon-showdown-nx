@@ -683,6 +683,7 @@ function versionRow(channel: UpdateChannelKind | null, hint: string | null): Set
   if (hint) return { ...row, value: code.version, detail: hint };
   if (channel === 'test') return { ...row, value: code.version, detail: 'On a test update channel (update-channel.txt on the SD card).' };
   if (code.offline) return { ...row, value: code.version, detail: `Offline: ${code.offlineReason ?? 'not checked'}. Open the app again to update.` };
+  if (code.fallbackFrom) return { ...row, value: code.version, detail: `Version ${code.fallbackFrom.version} didn't start on this console: this one runs until a newer one comes out.` };
   // A beta (x.y.z-beta.n) says so, on either channel: one turned off stays until a newer release.
   const latest = code.version.includes('-') ? 'A beta' : 'The latest';
   return {
