@@ -1,6 +1,7 @@
 import { DestroyRef, Service, inject, signal } from '@angular/core';
 import { GlDiagnostics } from '@core/gl/gl-diagnostics';
 import { codeSource } from '@core/runtime/code-source';
+import { nativeTrace } from '@core/runtime/native-trace';
 import { RenderScheduler } from '@core/runtime/render-scheduler';
 import { Observable, Subject } from 'rxjs';
 import { ConnectionAttempt, ConnectionState } from './connection.model';
@@ -239,6 +240,8 @@ export class ShowdownConnection {
     attempt.ms = Date.now() - attempt.at;
     if (code !== undefined) attempt.code = code;
     if (outcome !== 'opened') this.attemptNow = null;
+    // For bug reports (#123): how the connection went, in the console's log.
+    nativeTrace(`[net] ${outcome} after ${attempt.ms} ms${code !== undefined ? ` (code ${code})` : ''}${isDeviceOffline() ? ', device offline' : ''}`);
   }
 
   /** The open connection went: its attempt is marked dropped (with the code), the connection's life as its time. */
@@ -249,6 +252,7 @@ export class ShowdownConnection {
     attempt.outcome = 'dropped';
     attempt.ms = Date.now() - attempt.at;
     if (code !== undefined) attempt.code = code;
+    nativeTrace(`[net] dropped after ${Math.round(attempt.ms / 1000)} s${code !== undefined ? ` (code ${code})` : ''}${isDeviceOffline() ? ', device offline' : ''}`);
   }
 
   /**

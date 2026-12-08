@@ -26,6 +26,13 @@ the replays; B goes back to the groups, then to the menu. The page header is `Pa
 | `rememberName` | on/off | `SavedLogin` (the login box's name) |
 | `autoLogin` | on/off | `SavedLogin` / `ShowdownLogin.logInSaved` (registered names only, password on the SD card) |
 
+## Report a problem
+
+MORE › Report a problem opens a box (`drawReport`): a QR code to the bug form with the version
+filled in (`core/runtime/report-link.ts`, made once with `qrcode-generator` and drawn from a mask
+texture on a white plate), the issues' address written out, and where the log to attach is on the
+SD card. The console has no browser: a phone scans the code. B, A or Close closes it.
+
 ## Adding a setting
 
 1. Add the field to `Settings`, its default to `DEFAULTS`, and its validation to `loadSettings` in
