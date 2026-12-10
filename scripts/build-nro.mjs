@@ -34,8 +34,15 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 // `--engine=beta5` picks another one, and `--engine-file=<path.nro>` takes the engine of any nx.js
 // NRO (to compare builds); either way the output's name and title say which.
 const ENGINES = {
-  // Our own build (.github/workflows/engine.yml): beta.6 plus native/engine/*.patch, the fix that keeps
-  // the app (and the console's socket service) alive through sleep (docs/native.md).
+  // Our own build (.github/workflows/engine.yml): beta.6 plus native/engine/*.patch, the fixes that keep
+  // the app (and the console's socket service) alive through sleep and through losing the network
+  // (airplane mode, #116) (docs/native.md).
+  beta6netfix: {
+    version: 'v1.0.0-beta.6-netfix',
+    url: 'https://github.com/jportoh/pokemon-showdown-nx/releases/download/engine-v1.0.0-beta.6-netfix/nxjs.nro',
+    sha256: 'ad7ba9e976e3bd522495da90027d93c7c0f5b51bcf1a2dc703de0a59629cecfa',
+  },
+  // The same with the sleep fix only (v0.8.0 to v0.9.0-beta.5).
   beta6sleepfix: {
     version: 'v1.0.0-beta.6-sleepfix',
     url: 'https://github.com/jportoh/pokemon-showdown-nx/releases/download/engine-v1.0.0-beta.6-sleepfix/nxjs.nro',
@@ -52,7 +59,7 @@ const ENGINES = {
     sha256: 'a45bb9c42b046a838750f7e8a7072ccfb89dda349e15ab6563d3d720978ee816',
   },
 };
-const DEFAULT_ENGINE = 'beta6sleepfix';
+const DEFAULT_ENGINE = 'beta6netfix';
 // Files of the engine's own RomFS that apps keep (the console font and the runtime's source map).
 const ENGINE_FILES = ['GeistMono.ttf', 'runtime.js.map'];
 const cacheDir = path.join(root, 'dist/nro-cache');

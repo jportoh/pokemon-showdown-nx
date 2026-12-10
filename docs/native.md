@@ -15,7 +15,7 @@ The `.nro` runs on [nx.js_extended](https://github.com/natureglass/nx.js_extende
 ### Our own engine build
 
 The app runs on its own build of the engine, not the release as published: v1.0.0-beta.6 plus the
-patches in `native/engine/` (`ENGINES.beta6sleepfix` in `scripts/build-nro.mjs`).
+patches in `native/engine/` (`ENGINES.beta6netfix` in `scripts/build-nro.mjs`).
 `.github/workflows/engine.yml` builds it in the container beta.6's own CI used: a pull request that
 touches the patches builds `nxjs.nro` as an artifact (try it with `--engine-file=<path>`), and a
 manual run from `main` with `publish` publishes it as a pre-release (`engine-…`, never "latest").
