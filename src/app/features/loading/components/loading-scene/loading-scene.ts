@@ -53,8 +53,16 @@ const STUDIO_CARDS: Record<'light' | 'dark', StudioCard> = {
 };
 /** The glow's rings: discs stacked smaller and smaller, each faint, add up to a soft radial gradient. */
 const GLOW_RINGS = 12;
-/** The card waits this long at most for its logo (it starts as soon as the logo is in). */
-const LOGO_WAIT_MS = 1200;
+/**
+ * The card waits for the loading's heavy part, on a plain ground, so that it plays smoothly (bug L128:
+ * shown during the loading, the main thread's long holds made it stutter): everything loaded, the
+ * teambuilder's code set up, the connection's TLS handshake over (nx.js runs it on the main thread),
+ * then SMOOTH_FRAMES frames in a row on time. At most CARD_WAIT_MS from the first frame.
+ */
+const CARD_WAIT_MS = 12000;
+const SMOOTH_FRAMES = 30;
+/** A frame later than this (ms) is a stutter: the count of smooth frames starts again. */
+const SMOOTH_FRAME_MS = 34;
 /** The card: fading in, held, fading out; then the title. A or START skips it. */
 const INTRO_MS = 2600;
 const INTRO_FADE_MS = 500;
@@ -91,14 +99,16 @@ const PARADE_SCALE = 2;
 /**
  * The first screen of a launch, as a Pokémon game opens: the studio's card (Wanda Productions), then the title (a flash,
  * the Poké Ball dropping in, POKÉMON SHOWDOWN!, Pokémon walking past) waiting for START (+ on the
- * native build) or A. Behind it every image the app shows loads (preloadList: the item sheet, the move
- * categories and the bundled sheets of Champions sprites), downloading, decoding and becoming a
- * texture, so no screen waits for one later; a stutter costs nothing here, so decoding runs back to
+ * native build) or A. First, on the card's plain ground, every image the app shows loads (preloadList: the item sheet,
+ * the move categories and the bundled sheets of Champions sprites), downloading, decoding and becoming a
+ * texture, so no screen waits for one later; the card plays once that's over (CARD_WAIT_MS), so its fades
+ * stay smooth. Nothing moves meanwhile, so a stutter costs nothing and decoding runs back to
  * back (SpriteBitmaps.rush) and more textures are made per frame. Meanwhile the interface's sounds and
  * the menu theme are synthesized, a slice each frame (AudioEngine.prepare), and the battle music and
  * the official soundtrack's tracks, if Settings picks one (bundled), decode (BattleMusic.preload,
- * Soundtrack.preload, up to MUSIC_WAIT_MS). Until all of that is done a small ball spins in a corner;
- * then the title screen's music starts (the soundtrack's) and PRESS START breathes in its capsule.
+ * Soundtrack.preload, up to MUSIC_WAIT_MS). A skipped card (A) shows the title at once, with a small ball
+ * spinning in a corner until all of that is done; then the title screen's music starts (the soundtrack's) and
+ * PRESS START breathes in its capsule.
  * Pressed, the menus' music takes over, the logo flies to its corner, where the entry screen and the
  * menu both draw it, and that screen takes over.
  */
@@ -134,10 +144,15 @@ export class LoadingScene {
   private readonly priming: PreloadAsset[] = [];
   /** The first frame's time: the card starts there, and MUSIC_WAIT_MS counts from it. */
   private startedAt = 0;
-  /** When the card began (its logo in, or LOGO_WAIT_MS gone); 0 before. */
+  /** When the card began (the loading quiet, or CARD_WAIT_MS gone); 0 before. */
   private cardAt = 0;
   /** When the title arrives (after the card, or when it's skipped). */
   private titleAt = 0;
+  /** Frames in a row on time, and the last frame's time (see SMOOTH_FRAMES). */
+  private smoothFrames = 0;
+  private frameAt = 0;
+  /** The title's music has started (once the title shows and everything is loaded). */
+  private titleMusic = false;
   /** Everything is loaded: START works. */
   private ready = false;
   /** The card of the appearance chosen in Settings, fixed at launch so its logo is asked for once. */
@@ -228,7 +243,9 @@ export class LoadingScene {
       this.titleAt = Infinity;
     }
     this.loadStep(frame);
-    if (!this.cardAt && (frame.images.image(this.card.logo, ImagePriority.Screen) || now - this.startedAt > LOGO_WAIT_MS)) {
+    this.smoothFrames = this.frameAt && now - this.frameAt <= SMOOTH_FRAME_MS ? this.smoothFrames + 1 : 0;
+    this.frameAt = now;
+    if (!this.cardAt && (this.quiet(frame) || now - this.startedAt > CARD_WAIT_MS)) {
       this.cardAt = now;
       this.titleAt = Math.min(this.titleAt, now + INTRO_MS);
     }
@@ -242,6 +259,10 @@ export class LoadingScene {
       return;
     }
 
+    if (this.ready && !this.titleMusic) {
+      this.titleMusic = true;
+      this.soundtrack.playTitle();
+    }
     const p = this.theme.palette();
     const age = now - this.titleAt;
     const t = this.outroAt ? Math.min(1, (now - this.outroAt) / OUTRO_MS) : 0;
@@ -287,6 +308,13 @@ export class LoadingScene {
     }
   }
 
+  /** The card can start: its logo in, the heavy loading over (see CARD_WAIT_MS) and the frames on time again. */
+  private quiet(frame: StageFrame): boolean {
+    if (!frame.images.image(this.card.logo, ImagePriority.Screen) || !this.ready) return false;
+    if (this.connection.state().status === 'connecting') return false;
+    return this.smoothFrames >= SMOOTH_FRAMES;
+  }
+
   /** One frame of loading: textures, sounds, music, the teambuilder's code; `ready` once all are in. */
   private loadStep(frame: StageFrame): void {
     if (this.waiting.length > 0) this.load(frame);
@@ -303,7 +331,6 @@ export class LoadingScene {
       this.ready = true;
       this.restore();
       this.preload.finished.set(true);
-      this.soundtrack.playTitle();
       this.diagnostics.loading = this.timings();
     }
   }
