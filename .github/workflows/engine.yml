@@ -18,7 +18,7 @@ on:
         default: false
       tag:
         description: Release tag for the build
-        default: engine-v1.0.0-beta.6-sleepfix
+        default: engine-v1.0.0-beta.6-netfix
 
 permissions:
   contents: write
@@ -86,6 +86,14 @@ jobs:
           name: nxjs.nro
           path: engine/nxjs.nro
 
+      # The ELF and link map, to turn code addresses from a console log (nxjs-netdiag.log) into functions.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nxjs-symbols
+          path: |
+            engine/nxjs.elf
+            engine/build/nxjs.map
+
   publish:
     needs: build
     if: inputs.publish
@@ -100,5 +108,5 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           gh release create "$TAG" nxjs.nro --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --prerelease --latest=false --title "Engine: nx.js_extended beta.6 + sleep fix" \
+            --prerelease --latest=false --title "Engine: nx.js_extended beta.6 + our patches ($TAG)" \
             --notes "nx.js_extended ${UPSTREAM_SHA:0:8} (v1.0.0-beta.6) built with native/engine/*.patch. Not an app release: scripts/build-nro.mjs's ENGINES pins it. sha256 $(sha256sum nxjs.nro | cut -d' ' -f1)"

@@ -15,7 +15,7 @@ The `.nro` runs on [nx.js_extended](https://github.com/natureglass/nx.js_extende
 ### Our own engine build
 
 The app runs on its own build of the engine, not the release as published: v1.0.0-beta.6 plus the
-patches in `native/engine/` (`ENGINES.beta6sleepfix` in `scripts/build-nro.mjs`).
+patches in `native/engine/` (`ENGINES.beta6netfix` in `scripts/build-nro.mjs`).
 `.github/workflows/engine.yml` builds it in the container beta.6's own CI used: a pull request that
 touches the patches builds `nxjs.nro` as an artifact (try it with `--engine-file=<path>`), and a
 manual run from `main` with `publish` publishes it as a pre-release (`engine-…`, never "latest").
@@ -28,6 +28,17 @@ Pin a new build in `ENGINES` with its sha256; a new engine needs a new baseline
   first async operation after wake wrote to it and killed the app, sometimes taking the console's
   `bsdsocket` service down too (a full reboot). On resume the engine calls `uv_loop_fork()`, which
   makes a new one. Drop the patch once an nx.js_extended release has the fix.
+- `network-loss-poll.patch`: survives losing the network (airplane mode, #116). With the network
+  up, airplane mode makes the console's socket service hang up every socket of the process, libuv's
+  internal pipes among them (loopback TCP pairs on the Switch): `poll()` reports `POLLHUP` on the async
+  self-pipe, libuv's `read()` of it fails with `ENETDOWN` and libuv `abort()`s, which on homebrew is a
+  quiet exit to HOME with no crash report. All at link time (`-Wl,--wrap=...`): a failing `read()` or
+  `write()` on the loop's pipe fds flags the loop instead, and the next `uv_run()` rebuilds it with
+  `uv_loop_fork()` (as on resume from sleep) and wakes it once; a failing `poll()` marks the dead fds
+  `POLLERR|POLLHUP` instead of aborting. The real sockets fail like any dropped connection (WebSocket
+  close 1006). `sdmc:/switch/nxjs-netdiag.log` (appended and closed per line, so a sudden exit can't
+  lose it) logs each rebuild and any `abort()`, `exit()` or failing `write()` with its caller's address;
+  the engine workflow uploads `nxjs.elf` and its map to turn those into functions.
 
 ## Building it
 
