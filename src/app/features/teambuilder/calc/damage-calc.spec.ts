@@ -67,6 +67,36 @@ describe('DamageCalc', () => {
     calc = TestBed.inject(DamageCalc);
   });
 
+  describe('Reg M-D items the library\'s Champions mechanics left out (bug L127)', () => {
+    const charizard = set('Charizard', ['Air Slash', 'Flare Blitz'], { nature: 'Modest', evs: { spa: 32, atk: 32 } });
+    const incineroar = set('Incineroar', ['Knock Off'], { evs: { hp: 2 } });
+
+    it('Assault Vest takes a third off special hits', () => {
+      const plain = moveOf(charizard, incineroar, 'Air Slash');
+      const vest = moveOf(charizard, { ...incineroar, item: 'Assault Vest' }, 'Air Slash');
+      expect([plain.min, plain.max]).toEqual([69, 82]);
+      expect([vest.min, vest.max]).toEqual([46, 55]);
+      expect(vest.detail().desc).toContain('Assault Vest Incineroar');
+    });
+
+    it('Assault Vest leaves physical hits alone', () => {
+      const plain = moveOf(charizard, incineroar, 'Flare Blitz');
+      const vest = moveOf(charizard, { ...incineroar, item: 'Assault Vest' }, 'Flare Blitz');
+      expect([vest.min, vest.max]).toEqual([plain.min, plain.max]);
+    });
+
+    it('Choice Specs and Choice Band raise their own category by half', () => {
+      const plainSpecial = moveOf(charizard, incineroar, 'Air Slash');
+      const plainPhysical = moveOf(charizard, incineroar, 'Flare Blitz');
+      const specs = { ...charizard, item: 'Choice Specs' };
+      const band = { ...charizard, item: 'Choice Band' };
+      expect(moveOf(specs, incineroar, 'Air Slash').max).toBeGreaterThan(plainSpecial.max * 1.4);
+      expect(moveOf(specs, incineroar, 'Flare Blitz').max).toBe(plainPhysical.max);
+      expect(moveOf(band, incineroar, 'Flare Blitz').max).toBeGreaterThan(plainPhysical.max * 1.4);
+      expect(moveOf(band, incineroar, 'Air Slash').max).toBe(plainSpecial.max);
+    });
+  });
+
   describe("a Sitrus Berry counts in the KO chance (bug L102: 3HKO when three hits can't KO)", () => {
     // Draco Meteor 33.2–40.1%: three hits can KO without a berry, never with a quarter of the HP back.
     const salamence = set('Salamence', ['Draco Meteor', 'Knock Off']);
@@ -74,7 +104,7 @@ describe('DamageCalc', () => {
 
     it('needs a hit more than the damage alone says, and says why', () => {
       const draco = moveOf(salamence, incineroar, 'Draco Meteor');
-      const without = moveOf(salamence, { ...incineroar, item: 'Assault Vest' }, 'Draco Meteor');
+      const without = moveOf(salamence, { ...incineroar, item: '' }, 'Draco Meteor');
       expect(draco.maxPercent * 3).toBeLessThan(125);
       expect(without).toMatchObject({ hits: 3, koText: '99.9% chance to 3HKO' });
       expect(draco).toMatchObject({
@@ -88,7 +118,7 @@ describe('DamageCalc', () => {
     it('can turn a likely KO into a coin flip', () => {
       const strong = set('Salamence', ['Draco Meteor'], { nature: 'Modest', evs: { spa: 32 } });
       expect(
-        moveOf(strong, { ...incineroar, item: 'Assault Vest' }, 'Draco Meteor').chance,
+        moveOf(strong, { ...incineroar, item: '' }, 'Draco Meteor').chance,
       ).toBeCloseTo(0.465, 3);
       expect(moveOf(strong, incineroar, 'Draco Meteor').chance).toBeCloseTo(0.137, 3);
     });
