@@ -21,4 +21,8 @@ describe('plateStatus (bug L129: the home said Online in airplane mode)', () => 
   it('says Reconnecting while it is not known why yet', () => {
     expect(plateStatus(state({ status: 'connecting' }))).toEqual({ status: 'Reconnecting…', dot: 'pending' });
   });
+
+  it('says Reconnecting while the name is claimed back on a new connection (bug L130)', () => {
+    expect(plateStatus(state({}), true)).toEqual({ status: 'Reconnecting…', dot: 'pending' });
+  });
 });
