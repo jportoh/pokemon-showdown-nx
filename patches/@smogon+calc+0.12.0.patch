@@ -1,5 +1,5 @@
 diff --git a/node_modules/@smogon/calc/dist/mechanics/champions.js b/node_modules/@smogon/calc/dist/mechanics/champions.js
-index d5cbf6e..9250c1a 100644
+index d5cbf6e..261dc0a 100644
 --- a/node_modules/@smogon/calc/dist/mechanics/champions.js
 +++ b/node_modules/@smogon/calc/dist/mechanics/champions.js
 @@ -610,10 +610,15 @@ function calculateAtModsChampions(gen, attacker, defender, move, field, desc) {
@@ -19,3 +19,26 @@ index d5cbf6e..9250c1a 100644
      else if ((attacker.hasAbility('Water Bubble') && move.hasType('Water')) ||
          (attacker.hasAbility('Huge Power', 'Pure Power') && move.category === 'Physical')) {
          atMods.push(8192);
+@@ -637,6 +642,11 @@ function calculateAtModsChampions(gen, attacker, defender, move, field, desc) {
+         atMods.push(8192);
+         desc.attackerItem = attacker.item;
+     }
++    else if ((attacker.hasItem('Choice Band') && move.category === 'Physical') ||
++        (attacker.hasItem('Choice Specs') && move.category === 'Special')) {
++        atMods.push(6144);
++        desc.attackerItem = attacker.item;
++    }
+     return atMods;
+ }
+ exports.calculateAtModsChampions = calculateAtModsChampions;
+@@ -695,6 +705,10 @@ function calculateDfModsChampions(gen, attacker, defender, move, field, desc, is
+         dfMods.push(8192);
+         desc.defenderAbility = defender.ability;
+     }
++    if (!hitsPhysical && defender.hasItem('Assault Vest')) {
++        dfMods.push(6144);
++        desc.defenderItem = defender.item;
++    }
+     return dfMods;
+ }
+ exports.calculateDfModsChampions = calculateDfModsChampions;
