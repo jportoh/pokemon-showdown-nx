@@ -28,6 +28,14 @@ Pin a new build in `ENGINES` with its sha256; a new engine needs a new baseline
   first async operation after wake wrote to it and killed the app, sometimes taking the console's
   `bsdsocket` service down too (a full reboot). On resume the engine calls `uv_loop_fork()`, which
   makes a new one. Drop the patch once an nx.js_extended release has the fix.
+- `network-loss-poll.patch`: survives losing the network (airplane mode, #116). With a TCP socket
+  open (a WebSocket, a fetch), turning airplane mode on made the app vanish in about 2 s, with no
+  JavaScript error and no crash report; without one it survived. libuv's poll backend `abort()`s when
+  `poll()` fails, and Horizon's `poll()` fails for a set holding a socket on the lost network. The
+  patch wraps `poll()` at link time (`-Wl,--wrap=poll`): on such a failure it polls each fd alone and
+  marks the dead ones `POLLERR|POLLHUP`, so the socket fails like any dropped connection (WebSocket
+  close 1006) and the app goes on offline. Each failure is logged to `nxjs-debug.log` (`[nx] poll()
+  failed`), 20 at most.
 
 ## Building it
 

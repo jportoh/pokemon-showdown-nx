@@ -1,0 +1,72 @@
+diff --git a/Makefile b/Makefile
+index a2b1e72..112b7c4 100644
+--- a/Makefile
++++ b/Makefile
+@@ -90,7 +90,7 @@ CXXFLAGS	:=	$(CFLAGS) $(SKIA_CFLAGS) -fno-rtti -fno-exceptions -std=c++20 \
+ 			-Wno-comment -Wno-attributes -Wno-strict-aliasing
+ 
+ ASFLAGS	:=	-g $(ARCH)
+-LDFLAGS	=	-specs=${DEVKITPRO}/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
++LDFLAGS	=	-specs=${DEVKITPRO}/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map) -Wl,--wrap=poll
+ 
+ # V8 static libs must be linked in a --start-group (circular refs). The patched
+ # archive in $(BUILD) (libc-horizon symbols weakened) takes precedence via -L.
+diff --git a/source/net-loss-poll.c b/source/net-loss-poll.c
+new file mode 100644
+index 0000000..5fc130e
+--- /dev/null
++++ b/source/net-loss-poll.c
+@@ -0,0 +1,53 @@
++// Network-loss fix (pokemon-showdown-nx, issue #116): survive airplane mode / a lost Wi-Fi.
++//
++// libuv's poll backend calls poll() on every watched fd at once and abort()s on any error but
++// EINTR. When the network goes away (airplane mode), Horizon's bsdsocket makes poll() fail for a
++// set that holds a TCP socket on the lost interface, so the whole process dies silently while a
++// WebSocket or fetch is open. (Without an open TCP socket the loop survives the same toggle.)
++//
++// poll() is wrapped at link time (-Wl,--wrap=poll), so libuv's calls land here. On a failure other
++// than EINTR, each fd is polled on its own: the ones that fail get POLLERR|POLLHUP, which libuv
++// hands to their watchers as an error, so the socket's pending read/write fails and JavaScript sees
++// an ordinary error/close (WebSocket 1006) instead of the app vanishing.
++#include <errno.h>
++#include <poll.h>
++#include <stdio.h>
++#include <time.h>
++
++int __real_poll(struct pollfd *fds, nfds_t nfds, int timeout);
++
++static unsigned long g_net_loss_logged = 0;
++
++int __wrap_poll(struct pollfd *fds, nfds_t nfds, int timeout) {
++	int n = __real_poll(fds, nfds, timeout);
++	if (n >= 0 || errno == EINTR) return n;
++	int failed_errno = errno;
++	int ready = 0;
++	int dead = 0;
++	for (nfds_t i = 0; i < nfds; i++) {
++		fds[i].revents = 0;
++		if (fds[i].fd < 0) continue;
++		struct pollfd one = fds[i];
++		one.revents = 0;
++		int r = __real_poll(&one, 1, 0);
++		if (r < 0) {
++			fds[i].revents = POLLERR | POLLHUP;
++			dead++;
++		} else {
++			fds[i].revents = one.revents;
++		}
++		if (fds[i].revents) ready++;
++	}
++	if (g_net_loss_logged < 20) {
++		g_net_loss_logged++;
++		fprintf(stderr, "[nx] poll() failed (errno %d) on %d fds: %d failed alone, %d ready\n", failed_errno, (int)nfds, dead, ready);
++		fflush(stderr);
++	}
++	if (ready == 0 && timeout != 0) {
++		// Nothing to report: wait a little instead of spinning on the same failure.
++		struct timespec ts = { 0, 10 * 1000 * 1000 };
++		nanosleep(&ts, NULL);
++	}
++	errno = 0;
++	return ready;
++}
