@@ -34,8 +34,10 @@ Pin a new build in `ENGINES` with its sha256; a new engine needs a new baseline
   `poll()` fails, and Horizon's `poll()` fails for a set holding a socket on the lost network. The
   patch wraps `poll()` at link time (`-Wl,--wrap=poll`): on such a failure it polls each fd alone and
   marks the dead ones `POLLERR|POLLHUP`, so the socket fails like any dropped connection (WebSocket
-  close 1006) and the app goes on offline. Each failure is logged to `nxjs-debug.log` (`[nx] poll()
-  failed`), 20 at most.
+  close 1006) and the app goes on offline. While #116 is open it also logs, to
+  `sdmc:/switch/nxjs-netdiag.log` (opened, appended and closed per line, so a sudden exit can't lose it),
+  every `abort()`, `exit()`, `_exit()` and failing `write()` with its caller's address, poll errors and
+  the applet hooks. The engine workflow uploads `nxjs.elf` and its map to turn those addresses into functions.
 
 ## Building it
 

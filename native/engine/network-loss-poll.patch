@@ -1,5 +1,5 @@
 diff --git a/Makefile b/Makefile
-index a2b1e72..112b7c4 100644
+index a2b1e72..d63050a 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -90,7 +90,7 @@ CXXFLAGS	:=	$(CFLAGS) $(SKIA_CFLAGS) -fno-rtti -fno-exceptions -std=c++20 \
@@ -7,38 +7,89 @@ index a2b1e72..112b7c4 100644
  
  ASFLAGS	:=	-g $(ARCH)
 -LDFLAGS	=	-specs=${DEVKITPRO}/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
-+LDFLAGS	=	-specs=${DEVKITPRO}/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map) -Wl,--wrap=poll
++LDFLAGS	=	-specs=${DEVKITPRO}/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map) -Wl,--wrap=poll -Wl,--wrap=write -Wl,--wrap=abort -Wl,--wrap=exit -Wl,--wrap=_exit
  
  # V8 static libs must be linked in a --start-group (circular refs). The patched
  # archive in $(BUILD) (libc-horizon symbols weakened) takes precedence via -L.
 diff --git a/source/net-loss-poll.c b/source/net-loss-poll.c
 new file mode 100644
-index 0000000..5fc130e
+index 0000000..cea1db7
 --- /dev/null
 +++ b/source/net-loss-poll.c
-@@ -0,0 +1,53 @@
-+// Network-loss fix (pokemon-showdown-nx, issue #116): survive airplane mode / a lost Wi-Fi.
+@@ -0,0 +1,142 @@
++// Network-loss fix and diagnostics (pokemon-showdown-nx, issue #116): survive airplane mode.
 +//
-+// libuv's poll backend calls poll() on every watched fd at once and abort()s on any error but
-+// EINTR. When the network goes away (airplane mode), Horizon's bsdsocket makes poll() fail for a
-+// set that holds a TCP socket on the lost interface, so the whole process dies silently while a
-+// WebSocket or fetch is open. (Without an open TCP socket the loop survives the same toggle.)
++// With a TCP socket open, turning airplane mode on ends the process within ~2 s: a black screen, back
++// to HOME, no crash report, no JavaScript error. That is what a libuv abort() looks like on homebrew
++// (newlib's abort() exits quietly through the libnx exit path). libuv's poll backend (posix-poll.c)
++// aborts when poll() fails with anything but EINTR.
 +//
-+// poll() is wrapped at link time (-Wl,--wrap=poll), so libuv's calls land here. On a failure other
-+// than EINTR, each fd is polled on its own: the ones that fail get POLLERR|POLLHUP, which libuv
-+// hands to their watchers as an error, so the socket's pending read/write fails and JavaScript sees
-+// an ordinary error/close (WebSocket 1006) instead of the app vanishing.
++// - poll() is wrapped at link time (-Wl,--wrap=poll): on such a failure each fd is polled alone and
++//   the ones that fail get POLLERR|POLLHUP, so their watchers see an error (the socket fails like any
++//   dropped connection) instead of libuv aborting.
++// - abort(), exit(), _exit() and failing write()s are wrapped too, and logged with the caller's
++//   address; applet hooks are logged as they come. The log is sdmc:/switch/nxjs-netdiag.log, opened,
++//   appended and closed on every line so that a sudden end of the process can't lose it.
 +#include <errno.h>
++#include <fcntl.h>
 +#include <poll.h>
++#include <stdarg.h>
 +#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
 +#include <time.h>
++#include <unistd.h>
++#include <switch.h>
 +
 +int __real_poll(struct pollfd *fds, nfds_t nfds, int timeout);
++ssize_t __real_write(int fd, const void *buf, size_t count);
++void __real_abort(void);
++void __real_exit(int code);
++void __real__exit(int code);
 +
-+static unsigned long g_net_loss_logged = 0;
++#define DIAG_PATH "sdmc:/switch/nxjs-netdiag.log"
++static volatile int g_diag_depth = 0;
++static unsigned g_diag_lines = 0;
++
++static void diag(const char *fmt, ...) {
++	if (g_diag_depth || g_diag_lines > 400) return;
++	g_diag_depth = 1;
++	g_diag_lines++;
++	char line[320];
++	u64 ms = armTicksToNs(armGetSystemTick()) / 1000000ULL;
++	int n = snprintf(line, sizeof line, "[%8llu.%03llu] ", (unsigned long long)(ms / 1000), (unsigned long long)(ms % 1000));
++	va_list ap;
++	va_start(ap, fmt);
++	n += vsnprintf(line + n, sizeof line - n - 1, fmt, ap);
++	va_end(ap);
++	if (n > (int)sizeof line - 2) n = sizeof line - 2;
++	line[n++] = '\n';
++	int fd = open(DIAG_PATH, O_WRONLY | O_CREAT | O_APPEND, 0644);
++	if (fd >= 0) {
++		__real_write(fd, line, n);
++		fsync(fd);
++		close(fd);
++	}
++	g_diag_depth = 0;
++}
++
++// Code addresses are logged with this function's own, so they can be turned into offsets in nxjs.elf.
++#define CALLER() ((unsigned long)__builtin_return_address(0))
++#define ANCHOR() ((unsigned long)(void *)&diag)
++
++static unsigned g_poll_failures = 0;
++static unsigned g_poll_flags = 0;
 +
 +int __wrap_poll(struct pollfd *fds, nfds_t nfds, int timeout) {
 +	int n = __real_poll(fds, nfds, timeout);
++	if (n > 0 && g_poll_flags < 40) {
++		for (nfds_t i = 0; i < nfds; i++) {
++			if (fds[i].revents & (POLLERR | POLLHUP | POLLNVAL)) {
++				g_poll_flags++;
++				diag("poll: fd %d revents 0x%x (asked 0x%x)", fds[i].fd, fds[i].revents, fds[i].events);
++			}
++		}
++	}
 +	if (n >= 0 || errno == EINTR) return n;
 +	int failed_errno = errno;
 +	int ready = 0;
@@ -57,16 +108,54 @@ index 0000000..5fc130e
 +		}
 +		if (fds[i].revents) ready++;
 +	}
-+	if (g_net_loss_logged < 20) {
-+		g_net_loss_logged++;
-+		fprintf(stderr, "[nx] poll() failed (errno %d) on %d fds: %d failed alone, %d ready\n", failed_errno, (int)nfds, dead, ready);
-+		fflush(stderr);
-+	}
++	if (g_poll_failures++ < 40)
++		diag("poll() failed: errno %d, %d fds, timeout %d; %d failed alone, %d ready", failed_errno, (int)nfds, timeout, dead, ready);
 +	if (ready == 0 && timeout != 0) {
-+		// Nothing to report: wait a little instead of spinning on the same failure.
 +		struct timespec ts = { 0, 10 * 1000 * 1000 };
 +		nanosleep(&ts, NULL);
 +	}
 +	errno = 0;
 +	return ready;
++}
++
++static unsigned g_write_failures = 0;
++
++ssize_t __wrap_write(int fd, const void *buf, size_t count) {
++	ssize_t r = __real_write(fd, buf, count);
++	if (r < 0 && errno != EAGAIN && g_write_failures++ < 40) {
++		int e = errno;
++		diag("write(fd %d, %u bytes) failed: errno %d, caller 0x%lx (anchor 0x%lx)", fd, (unsigned)count, e, CALLER(), ANCHOR());
++		errno = e;
++	}
++	return r;
++}
++
++void __wrap_abort(void) {
++	diag("abort() called from 0x%lx (anchor 0x%lx), errno %d", CALLER(), ANCHOR(), errno);
++	__real_abort();
++	for (;;) {}
++}
++
++void __wrap_exit(int code) {
++	diag("exit(%d) from 0x%lx (anchor 0x%lx)", code, CALLER(), ANCHOR());
++	__real_exit(code);
++	for (;;) {}
++}
++
++void __wrap__exit(int code) {
++	diag("_exit(%d) from 0x%lx (anchor 0x%lx)", code, CALLER(), ANCHOR());
++	__real__exit(code);
++	for (;;) {}
++}
++
++static AppletHookCookie g_diag_hook;
++
++static void diag_applet_hook(AppletHookType hook, void *param) {
++	(void)param;
++	diag("applet hook %d (focus %d, operation mode %d)", (int)hook, (int)appletGetFocusState(), (int)appletGetOperationMode());
++}
++
++__attribute__((constructor)) static void diag_start(void) {
++	diag("---- engine start (anchor 0x%lx) ----", ANCHOR());
++	appletHook(&g_diag_hook, diag_applet_hook, NULL);
 +}
