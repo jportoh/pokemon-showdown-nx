@@ -16,7 +16,7 @@ PRs merged → /ship-release (beta x.y.z-beta.1) → console test, /test-report 
 - **`/ship-release`** or **`/ship-release beta`**: a beta of everything merged on `main` since the last tag. Only consoles on the beta channel install it (Settings › More: four taps on the app version), the user's own included.
 - **`/ship-release promote`**: the newest beta, built again as the release `x.y.z` from the same code, for every player (updates are mandatory: each app installs it at its next start).
 
-Arguments: `$ARGUMENTS`. A version (`0.8.0`) skips the version question; `--baseline` makes the release a new baseline without asking (releases only); `--new-nro` makes every console on the channel download the new `.nro` (betas only, see 4B).
+Arguments: `$ARGUMENTS`. A version (`0.8.0`) is used as given; `--baseline` makes the release a new baseline without asking (releases only); `--new-nro` makes every console on the channel download the new `.nro` (betas only, see 4B).
 
 Typing the command is the user's go-ahead to open the version PR, **squash-merge it**, push the tag and let CI publish.
 
@@ -42,7 +42,7 @@ Changes: `git log --oneline <last tag of either kind>..origin/main`. If empty, s
 
 **Version.** The release it's heading for, `x.y.z`: with a version argument, that one (greater than the last release). If the last beta is newer than the last release, the same `x.y.z` as that beta (its fixes continue it), unless a PR since is a new feature and the beta was only a patch bump. Otherwise propose from the squash-merged PR titles since the last release: a minor bump (`0.7.1` → `0.8.0`) if any is a new feature, else a patch bump. The beta number `n` is one more than the last `x.y.z-beta.*` tag, or 1.
 
-Show the PRs and the proposed `x.y.z-beta.n`, and wait for the user's OK or another number.
+**Ask only for a minor or major bump.** When `x.y.z` is the same as the last beta's (`0.9.0-beta.7` → `0.9.0-beta.8`) or a patch bump of the last release (`0.8.0` → `0.8.1-beta.1`), don't ask: list the PRs and the version in one line and go straight on to 3B. When it raises the first or second number (`0.8.1` → `0.9.0`, `0.9.0` → `1.0.0`), show the PRs and the proposed `x.y.z-beta.n`, and wait for the user's OK or another number. A version argument is never asked about.
 
 ## 3B. Beta PR
 
@@ -56,9 +56,9 @@ Show the PRs and the proposed `x.y.z-beta.n`, and wait for the user's OK or anot
 
 `v<x.y.z-beta.n>`.
 
-**A new engine.** If the engine fingerprint changed since the baseline (the same check as 2P step 4: `DEFAULT_ENGINE`, the `ENGINES` entries or `LOADER_GENERATION` in `git diff <baseline-tag>..origin/main -- scripts/build-nro.mjs`), this beta must be the baseline: set `"tag": "v<x.y.z-beta.n>"` in `native/baseline.json` in the beta PR (CI refuses the tag build otherwise). Say so when proposing the version: beta consoles download the whole new `.nro` (about 170 MB) and open it once from the Homebrew Menu. Otherwise a beta changes the baseline only when the user asks.
+**A new engine.** If the engine fingerprint changed since the baseline (the same check as 2P step 4: `DEFAULT_ENGINE`, the `ENGINES` entries or `LOADER_GENERATION` in `git diff <baseline-tag>..origin/main -- scripts/build-nro.mjs`), this beta must be the baseline: set `"tag": "v<x.y.z-beta.n>"` in `native/baseline.json` in the beta PR (CI refuses the tag build otherwise). Say so (when proposing the version if you ask, and in the report): beta consoles download the whole new `.nro` (about 170 MB) and open it once from the Homebrew Menu. Otherwise a beta changes the baseline only when the user asks.
 
-**A new `.nro` on demand (`--new-nro`).** A console downloads the release's `.nro` only when the update can't run on its own one: another engine fingerprint (engine + `LOADER_GENERATION`), or an asset that differs and isn't in the pack (`incompatibility` in `native/update/update-files.ts`). **A new baseline alone never does it**: it only changes what later packs are made against. To put a new loader on consoles on purpose (loader fixes reach nobody through online updates), `--new-nro` raises `LOADER_GENERATION` (3B step 3), which every `.nro` since v0.6.0 checks. The fingerprint changes, so this beta must be the baseline, as above. Say when proposing: every beta console downloads the new `.nro` (about 170 MB) and opens it once from the Homebrew Menu, and promoting the beta brings the same to every player.
+**A new `.nro` on demand (`--new-nro`).** A console downloads the release's `.nro` only when the update can't run on its own one: another engine fingerprint (engine + `LOADER_GENERATION`), or an asset that differs and isn't in the pack (`incompatibility` in `native/update/update-files.ts`). **A new baseline alone never does it**: it only changes what later packs are made against. To put a new loader on consoles on purpose (loader fixes reach nobody through online updates), `--new-nro` raises `LOADER_GENERATION` (3B step 3), which every `.nro` since v0.6.0 checks. The fingerprint changes, so this beta must be the baseline, as above. Say so (when proposing the version if you ask, and in the report): every beta console downloads the new `.nro` (about 170 MB) and opens it once from the Homebrew Menu, and promoting the beta brings the same to every player.
 
 ## 2P. What gets promoted
 
