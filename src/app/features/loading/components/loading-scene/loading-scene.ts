@@ -29,23 +29,36 @@ const AUDIO_BUDGET_MS = 12;
 /** The longest the title waits for the battle music and the menus' track (offline, or a slow connection): the rest loads when it's needed. */
 const MUSIC_WAIT_MS = 20000;
 const WHITE: Rgba = [1, 1, 1, 1];
-const STUDIO_INK: Rgba = [0.07, 0.07, 0.09, 1];
 
 /** The studio's card, the first thing a launch shows, as a game shows its studio: its logo (bundled, a
- * small PNG asked for before anything else) and name, on white. */
+ * small PNG asked for before anything else) and name, on white, or on night blue in the dark appearance. */
 const STUDIO = 'WANDA PRODUCTIONS';
 const STUDIO_LINE = 'presents';
-const STUDIO_LOGO = 'studio/wanda.png';
 const STUDIO_LOGO_W = 320;
 const STUDIO_LOGO_H = 285;
-/** The glasses' blue, for the line under the name. */
-const STUDIO_BLUE: Rgba = [0.11, 0.3, 0.85, 1];
+/** The card in each appearance. The dark one's ground is the theme's (the title's, so one fades into the
+ * other) and its logo has no white ground: the black cat on a soft glow of the glasses' blue, so it
+ * doesn't sink into the night; its line, the glasses' blue lifted. */
+interface StudioCard {
+  readonly logo: string;
+  /** Null: the theme's background. */
+  readonly ground: Rgba | null;
+  readonly ink: Rgba;
+  readonly line: Rgba;
+  readonly glow: Rgba | null;
+}
+const STUDIO_CARDS: Record<'light' | 'dark', StudioCard> = {
+  light: { logo: 'studio/wanda.png', ground: WHITE, ink: [0.07, 0.07, 0.09, 1], line: [0.11, 0.3, 0.85, 1], glow: null },
+  dark: { logo: 'studio/wanda-dark.png', ground: null, ink: [0.93, 0.94, 0.97, 1], line: [0.36, 0.56, 1, 1], glow: [0.2, 0.4, 1, 0.3] },
+};
+/** The glow's rings: discs stacked smaller and smaller, each faint, add up to a soft radial gradient. */
+const GLOW_RINGS = 12;
 /** The card waits this long at most for its logo (it starts as soon as the logo is in). */
 const LOGO_WAIT_MS = 1200;
 /** The card: fading in, held, fading out; then the title. A or START skips it. */
 const INTRO_MS = 2600;
 const INTRO_FADE_MS = 500;
-/** The title's arrival: a white flash, the gold "o!" dropping in with a bounce, the logo fading up. */
+/** The title's arrival: a flash (white, or the accent's glow in the dark appearance), the gold "o!" dropping in with a bounce, the logo fading up. */
 const FLASH_MS = 600;
 const DROP_MS = 900;
 /** START pressed: a quick flash, then the logo flies to where the next screen draws it. */
@@ -127,6 +140,8 @@ export class LoadingScene {
   private titleAt = 0;
   /** Everything is loaded: START works. */
   private ready = false;
+  /** The card of the appearance chosen in Settings, fixed at launch so its logo is asked for once. */
+  private readonly card = STUDIO_CARDS[this.theme.palette().appearance === 'dark' ? 'dark' : 'light'];
   /** The last frame's time: presses are timed on the frames' clock. */
   private lastNow = 0;
   /** When START was pressed (the logo's flight to the header begins). */
@@ -150,7 +165,7 @@ export class LoadingScene {
     this.music.preload();
     this.soundtrack.preload();
     // The studio's logo first: the card waits for it.
-    this.bitmaps.request(STUDIO_LOGO, ImagePriority.Screen);
+    this.bitmaps.request(this.card.logo, ImagePriority.Screen);
     // The title's "o!" next (the entry screen and the menu draw it too).
     for (const mark of LOGO_MARKS) this.bitmaps.request(mark.url, ImagePriority.Screen);
     for (const asset of this.assets) this.bitmaps.request(asset.url, ImagePriority.Screen);
@@ -213,13 +228,13 @@ export class LoadingScene {
       this.titleAt = Infinity;
     }
     this.loadStep(frame);
-    if (!this.cardAt && (frame.images.image(STUDIO_LOGO, ImagePriority.Screen) || now - this.startedAt > LOGO_WAIT_MS)) {
+    if (!this.cardAt && (frame.images.image(this.card.logo, ImagePriority.Screen) || now - this.startedAt > LOGO_WAIT_MS)) {
       this.cardAt = now;
       this.titleAt = Math.min(this.titleAt, now + INTRO_MS);
     }
 
     if (now < this.titleAt) {
-      renderer.beginPlain(WHITE);
+      renderer.beginPlain(this.card.ground ?? this.theme.palette().bg);
       this.prime(frame);
       this.drawCard(frame);
       this.warmKeyboard(frame);
@@ -250,13 +265,17 @@ export class LoadingScene {
     }
 
     // The flashes: white over everything as the title arrives (from the studio's white card) and as
-    // START is pressed; in the dark appearance the second one is a soft glow of the accent instead,
-    // since a white flash there dazzles on the way to a dark menu.
+    // START is pressed; in the dark appearance both are a soft glow of the accent instead, since a
+    // white flash there dazzles (after the dark card, and on the way to a dark menu).
+    const dark = p.appearance === 'dark';
     const arrival = 1 - age / FLASH_MS;
-    if (arrival > 0) renderer.rect(0, 0, STAGE_W, STAGE_H, { fill: [1, 1, 1, arrival] });
+    if (arrival > 0) {
+      const flash = dark ? withAlpha(p.accent, 0.35 * arrival) : withAlpha(WHITE, arrival);
+      renderer.rect(0, 0, STAGE_W, STAGE_H, { fill: flash });
+    }
     const press = this.outroAt ? 1 - (now - this.outroAt) / PRESS_FLASH_MS : 0;
     if (press > 0) {
-      const glow = p.appearance === 'dark' ? withAlpha(p.accent, 0.3 * press) : withAlpha(WHITE, 0.7 * press);
+      const glow = dark ? withAlpha(p.accent, 0.3 * press) : withAlpha(WHITE, 0.7 * press);
       renderer.rect(0, 0, STAGE_W, STAGE_H, { fill: glow });
     }
     this.warmKeyboard(frame);
@@ -290,22 +309,32 @@ export class LoadingScene {
   }
 
   /**
-   * The studio's card on white: its logo, the name with a blue line beneath and "presents", all
-   * fading in together and out to white, where the title's flash takes over. Nothing moves: the
+   * The studio's card on its ground (STUDIO_CARDS): its logo, the name with a blue line beneath and
+   * "presents", all fading in together and out to the ground, where the title's flash takes over. Nothing moves: the
    * loading runs flat out meanwhile, and a stutter shows far less in a fade than in motion.
    */
-  private drawCard({ renderer, text, images, now }: StageFrame): void {
+  private drawCard({ renderer, text, images, disc, now }: StageFrame): void {
     if (!this.cardAt) return;
     const age = now - this.cardAt;
     const out = this.titleAt - now;
     const alpha = Math.min(1, age / INTRO_FADE_MS, out / INTRO_FADE_MS);
     if (alpha <= 0) return;
-    const logo = images.image(STUDIO_LOGO, ImagePriority.Screen);
+    const { logo: url, ink, line, glow } = this.card;
+    if (glow) {
+      const ring = withAlpha(glow, (glow[3] * alpha) / GLOW_RINGS);
+      for (let i = 0; i < GLOW_RINGS; i++) {
+        const k = 1 - i / GLOW_RINGS;
+        const w = (STUDIO_LOGO_W + 360) * k;
+        const h = (STUDIO_LOGO_H + 280) * k;
+        renderer.rect(STAGE_W / 2 - w / 2, 120 + STUDIO_LOGO_H / 2 - h / 2, w, h, { fill: ring, texture: disc });
+      }
+    }
+    const logo = images.image(url, ImagePriority.Screen);
     if (logo) renderer.rect((STAGE_W - STUDIO_LOGO_W) / 2, 120, STUDIO_LOGO_W, STUDIO_LOGO_H, { fill: withAlpha(WHITE, alpha), texture: logo });
     const cy = 468;
-    say(renderer, text, STUDIO, STAGE_W / 2, cy, { size: 40, bold: true }, withAlpha(STUDIO_INK, alpha));
-    renderer.rect(STAGE_W / 2 - 210, cy + 32, 420, 3, { fill: withAlpha(STUDIO_BLUE, alpha) });
-    say(renderer, text, STUDIO_LINE, STAGE_W / 2, cy + 64, { size: 22 }, withAlpha(STUDIO_INK, alpha * 0.6));
+    say(renderer, text, STUDIO, STAGE_W / 2, cy, { size: 40, bold: true }, withAlpha(ink, alpha));
+    renderer.rect(STAGE_W / 2 - 210, cy + 32, 420, 3, { fill: withAlpha(line, alpha) });
+    say(renderer, text, STUDIO_LINE, STAGE_W / 2, cy + 64, { size: 22 }, withAlpha(ink, alpha * 0.6));
   }
 
   /** NINTENDO SWITCH EDITION on a red sticker, tilted, under SHOWDOWN!'s end: it pops in after the logo. */
