@@ -10,6 +10,7 @@ import './bundled-showdown';
 import './touch-bridge';
 import './plus-button';
 import './dom-shim';
+import './network-status';
 import { registerBoldFace } from './bold-font';
 
 registerBoldFace();

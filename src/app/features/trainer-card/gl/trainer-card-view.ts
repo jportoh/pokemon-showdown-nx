@@ -4,6 +4,8 @@ import { Rgba, Texture, mixRgba, rgba, withAlpha } from '@core/gl/gl-renderer';
 import { drawKeyButton, drawNamePlate, drawPlatformTrainer, menuFocus, menuModal, menuPanel } from '@core/gl/ui/menu-kit';
 import { UiContext, arrowButton, keysLegend, label, pressed } from '@core/gl/ui/retro-kit';
 import { ROLE_KEYS } from '@core/input/console-keys';
+import { plateStatus } from '@features/connection/connection-notice';
+import { ShowdownConnection } from '@features/connection/showdown-connection';
 import { ShowdownFormats } from '@features/connection/showdown-formats';
 import { ShowdownLogin } from '@features/connection/showdown-login';
 import { HOME_MENU_ITEMS } from '@features/home/state/home-menu';
@@ -56,6 +58,7 @@ export const CARD_RANDOM_ID = 'card-random';
  */
 export class TrainerCardView {
   private readonly login = inject(ShowdownLogin);
+  private readonly connection = inject(ShowdownConnection);
   private readonly formats = inject(ShowdownFormats);
   private readonly ladder = inject(LadderRatings);
   private readonly recent = inject(RecentResults);
@@ -180,7 +183,7 @@ export class TrainerCardView {
     pressed(ctx, CARD_AVATAR_ID, { x: 80, y: 132, w: 320, h: 380 }, () => drawPlatformTrainer(ctx, { avatar, ball, f: focused ? 1 : 0, arrive: 1, time: ctx.now / 1000 }));
     if (focused) label(ctx, 'A · CHANGE AVATAR', 240, 104, { size: 14, bold: true }, p.accentText, { align: 'center' });
     const best = this.ratings()[0];
-    drawNamePlate(ctx, { name: this.name(), status: 'Online', dot: 'online', chips: [...(best ? [{ text: `★ ${best.elo}`, tone: 'muted' as const }] : []), { text: 'Registered', tone: 'muted' }] }, 1);
+    drawNamePlate(ctx, { name: this.name(), ...plateStatus(this.connection.state()), chips: [...(best ? [{ text: `★ ${best.elo}`, tone: 'muted' as const }] : []), { text: 'Registered', tone: 'muted' }] }, 1);
     drawKeyButton(ctx, CARD_RANDOM_ID, { x: 48, y: 650, w: 236, h: 44 }, ROLE_KEYS.randomAvatar.label, 'Random avatar', () => this.randomize(), false);
 
     drawKeyButton(ctx, CARD_CLOSE_ID, { x: 1104, y: 26, w: 128, h: 44 }, 'B', 'Close', close, false);
