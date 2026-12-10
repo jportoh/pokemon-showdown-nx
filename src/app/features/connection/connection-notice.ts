@@ -57,10 +57,11 @@ export function troubleChip(connection: ConnectionState): string {
 
 /**
  * The name plate's status (home, Trainer Card) once we have a name: "Online" while connected, else why
- * not ("No internet", "Showdown not answering") in red, or "Reconnecting…" while that isn't known yet.
+ * not ("No internet", "Showdown not answering") in red, or "Reconnecting…" while that isn't known yet,
+ * or while the name is being claimed back on a new connection (`reclaiming`, bug L130).
  */
-export function plateStatus(connection: ConnectionState): { status: string; dot: 'online' | 'pending' | 'error' } {
-  if (connection.status === 'connected') return { status: 'Online', dot: 'online' };
+export function plateStatus(connection: ConnectionState, reclaiming = false): { status: string; dot: 'online' | 'pending' | 'error' } {
+  if (connection.status === 'connected') return reclaiming ? { status: 'Reconnecting…', dot: 'pending' } : { status: 'Online', dot: 'online' };
   if (connection.trouble) return { status: SHORT[connection.trouble], dot: 'error' };
   return { status: 'Reconnecting…', dot: 'pending' };
 }

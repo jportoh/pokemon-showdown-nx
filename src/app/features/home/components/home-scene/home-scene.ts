@@ -159,13 +159,15 @@ export class HomeScene {
     if (login.mode === null) return { name: 'Trainer', status: 'Offline', dot: 'offline', chips: [{ text: 'ZR to log in', tone: 'muted' }] };
     // No name to be had (Showdown's login server out of reach, say): why, in red.
     if (login.status === 'unavailable') return { name: login.name || 'Trainer', status: 'No name', dot: 'error', chips: [{ text: login.error ?? "Couldn't get a name", tone: 'error' }] };
-    if (login.status !== 'named') {
+    // Back after a drop, the name we had being claimed again: it stays on the plate (bug L130).
+    const reclaiming = login.reclaiming && !!login.name;
+    if (login.status !== 'named' && !reclaiming) {
       // Connected, the name is being claimed from the login server (it can be slow to answer).
       const naming = this.connection.state().status === 'connected' && (login.status === 'naming' || login.loggingIn || login.reclaiming);
       return { name: login.name || 'Trainer', status: naming ? 'Getting a name…' : 'Connecting…', dot: 'pending', chips: [] };
     }
     // Named, but the connection may have dropped since (airplane mode, say): the plate says so.
-    const live = plateStatus(this.connection.state());
+    const live = plateStatus(this.connection.state(), reclaiming);
     if (!login.registered) {
       const chips: Chip[] = [{ text: login.ownName ? 'Unregistered name' : 'Guest', tone: 'muted' }];
       if (login.ownName) chips.push({ text: 'L to register', tone: 'muted' });

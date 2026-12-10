@@ -99,7 +99,7 @@ const PARADE_SCALE = 2;
 /**
  * The first screen of a launch, as a Pokémon game opens: the studio's card (Wanda Productions), then the title (a flash,
  * the Poké Ball dropping in, POKÉMON SHOWDOWN!, Pokémon walking past) waiting for START (+ on the
- * native build) or A. First, on the card's plain ground, every image the app shows loads (preloadList: the item sheet,
+ * native build) or A. First, on the card's plain ground (a still "Loading…" at its foot), every image the app shows loads (preloadList: the item sheet,
  * the move categories and the bundled sheets of Champions sprites), downloading, decoding and becoming a
  * texture, so no screen waits for one later; the card plays once that's over (CARD_WAIT_MS), so its fades
  * stay smooth. Nothing moves meanwhile, so a stutter costs nothing and decoding runs back to
@@ -253,6 +253,7 @@ export class LoadingScene {
     if (now < this.titleAt) {
       renderer.beginPlain(this.card.ground ?? this.theme.palette().bg);
       this.prime(frame);
+      this.drawWaiting(frame);
       this.drawCard(frame);
       this.warmKeyboard(frame);
       renderer.end();
@@ -362,6 +363,20 @@ export class LoadingScene {
     say(renderer, text, STUDIO, STAGE_W / 2, cy, { size: 40, bold: true }, withAlpha(ink, alpha));
     renderer.rect(STAGE_W / 2 - 210, cy + 32, 420, 3, { fill: withAlpha(line, alpha) });
     say(renderer, text, STUDIO_LINE, STAGE_W / 2, cy + 64, { size: 22 }, withAlpha(ink, alpha * 0.6));
+  }
+
+  /**
+   * While the card waits for the loading, a small Poké Ball and "Loading…" at the foot of its ground (bug
+   * L131: the plain ground looked empty). Still, so it costs nothing when a frame comes late; it fades as
+   * the card fades in.
+   */
+  private drawWaiting({ renderer, text, now }: StageFrame): void {
+    const alpha = this.cardAt ? 1 - (now - this.cardAt) / (INTRO_FADE_MS / 2) : 1;
+    if (alpha <= 0) return;
+    const ink = withAlpha(this.card.ink, 0.7 * alpha);
+    const cy = STAGE_H - 56;
+    if (this.ball) renderer.rect(STAGE_W / 2 - 62, cy - 12, 24, 24, { fill: withAlpha(WHITE, alpha), texture: this.ball });
+    say(renderer, text, 'Loading…', STAGE_W / 2 - 30, cy, { size: 20 }, ink, 'left');
   }
 
   /** NINTENDO SWITCH EDITION on a red sticker, tilted, under SHOWDOWN!'s end: it pops in after the logo. */

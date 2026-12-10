@@ -523,6 +523,8 @@ export class ShowdownLogin {
     if (!this.stateSignal().mode) return;
     const name = rawName.replace(/^[^A-Za-z0-9]/, '').replace(/@!?$/, '');
     if (!named) {
+      // Back after a drop, the server's interim guest name isn't shown: the one we had is being claimed (bug L130).
+      if (this.held) return;
       const known = this.credentials ? this.knownAvatar(this.credentials.name) : this.guestAvatar;
       this.setState({ name, avatar: this.stateSignal().avatar || known || '' });
       return;
