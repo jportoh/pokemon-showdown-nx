@@ -19,7 +19,7 @@ const STATUS: Record<StatusKey, { text: string; dot: keyof typeof STATUS_DOTS }>
   offline: { text: 'Offline', dot: 'offline' },
   connecting: { text: 'Connecting…', dot: 'pending' },
   reconnecting: { text: 'Reconnecting…', dot: 'pending' },
-  noNetwork: { text: 'No network', dot: 'error' },
+  noNetwork: { text: 'No internet', dot: 'error' },
   unreachable: { text: "Can't reach Showdown", dot: 'error' },
   showdownDown: { text: 'Showdown not answering', dot: 'error' },
   serverBusy: { text: 'Battle server busy', dot: 'error' },

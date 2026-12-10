@@ -11,6 +11,7 @@ import { UiContext, label, pill, pressed } from '@core/gl/ui/retro-kit';
 import { HOME_SETTINGS_KEY, ROLE_KEYS } from '@core/input/console-keys';
 import { codeSource } from '@core/runtime/code-source';
 import { CanvasAction, KeyboardNavigation } from '@core/input/keyboard-navigation';
+import { plateStatus } from '@features/connection/connection-notice';
 import { ServerStats } from '@features/connection/server-stats';
 import { ShowdownConnection } from '@features/connection/showdown-connection';
 import { ShowdownLogin } from '@features/connection/showdown-login';
@@ -163,20 +164,22 @@ export class HomeScene {
       const naming = this.connection.state().status === 'connected' && (login.status === 'naming' || login.loggingIn || login.reclaiming);
       return { name: login.name || 'Trainer', status: naming ? 'Getting a name…' : 'Connecting…', dot: 'pending', chips: [] };
     }
+    // Named, but the connection may have dropped since (airplane mode, say): the plate says so.
+    const live = plateStatus(this.connection.state());
     if (!login.registered) {
       const chips: Chip[] = [{ text: login.ownName ? 'Unregistered name' : 'Guest', tone: 'muted' }];
       if (login.ownName) chips.push({ text: 'L to register', tone: 'muted' });
-      return { name: login.name, status: 'Online', dot: 'online', chips };
+      return { name: login.name, ...live, chips };
     }
     const state = this.ratings();
-    if (!state || (state.status === 'loading' && state.ratings.length === 0)) return { name: login.name, status: 'Online', dot: 'online', chips: [{ text: 'Loading ratings…', tone: 'muted' }] };
-    if (state.ratings.length === 0) return { name: login.name, status: 'Online', dot: 'online', chips: [{ text: state.status === 'error' ? 'Ratings unavailable' : 'No ladder battles yet', tone: 'muted' }] };
+    if (!state || (state.status === 'loading' && state.ratings.length === 0)) return { name: login.name, ...live, chips: [{ text: 'Loading ratings…', tone: 'muted' }] };
+    if (state.ratings.length === 0) return { name: login.name, ...live, chips: [{ text: state.status === 'error' ? 'Ratings unavailable' : 'No ladder battles yet', tone: 'muted' }] };
     const wins = state.ratings.reduce((total, r) => total + r.wins, 0);
     const losses = state.ratings.reduce((total, r) => total + r.losses, 0);
     const chips: Chip[] = [{ text: `★ ${state.ratings[0].elo}`, tone: 'muted' }];
     if (wins + losses > 0) chips.push({ text: `${Math.round((wins / (wins + losses)) * 100)}% wins`, tone: 'muted' });
     chips.push({ text: `${groupDigits(wins + losses)} battles`, tone: 'muted' });
-    return { name: login.name, status: 'Online', dot: 'online', chips };
+    return { name: login.name, ...live, chips };
   });
 
   /** Each button's chips: its live fact, or why it's faded. */
