@@ -83,6 +83,9 @@ const EDITION_STYLE: TextStyle = { size: 17, bold: true };
 const EDITION_RED: Rgba = [0.9, 0, 0.07, 1];
 const EDITION_CY = 350;
 const PROMPT = 'PRESS START';
+/** The card's wait (drawWaiting): the update check's quiet line, its size. */
+const WAITING = 'Loading…';
+const WAITING_STYLE: TextStyle = { size: 16 };
 const LEGAL = 'A fan project, not affiliated with Nintendo, Creatures or GAME FREAK. Pokémon © Nintendo / Creatures / GAME FREAK.';
 
 /** The Pokémon walking along the bottom of the title, from the bundled sheets (each shows once its sheet is in). */
@@ -99,7 +102,7 @@ const PARADE_SCALE = 2;
 /**
  * The first screen of a launch, as a Pokémon game opens: the studio's card (Wanda Productions), then the title (a flash,
  * the Poké Ball dropping in, POKÉMON SHOWDOWN!, Pokémon walking past) waiting for START (+ on the
- * native build) or A. First, on the card's plain ground (a still "Loading…" at its foot), every image the app shows loads (preloadList: the item sheet,
+ * native build) or A. First, on the card's plain ground ("Loading…" in a corner), every image the app shows loads (preloadList: the item sheet,
  * the move categories and the bundled sheets of Champions sprites), downloading, decoding and becoming a
  * texture, so no screen waits for one later; the card plays once that's over (CARD_WAIT_MS), so its fades
  * stay smooth. Nothing moves meanwhile, so a stutter costs nothing and decoding runs back to
@@ -366,17 +369,19 @@ export class LoadingScene {
   }
 
   /**
-   * While the card waits for the loading, a small Poké Ball and "Loading…" at the foot of its ground (bug
-   * L131: the plain ground looked empty). Still, so it costs nothing when a frame comes late; it fades as
-   * the card fades in.
+   * While the card waits for the loading, a small spinning Poké Ball and "Loading…" in the bottom right
+   * corner, as the update check before it shows "Checking for updates…" (native/loader/gate-screen.ts,
+   * QUIET), so one hands over to the other (bug L131: the plain ground looked empty). A stutter in a
+   * ball this small hardly shows. It fades as the card fades in.
    */
   private drawWaiting({ renderer, text, now }: StageFrame): void {
     const alpha = this.cardAt ? 1 - (now - this.cardAt) / (INTRO_FADE_MS / 2) : 1;
     if (alpha <= 0) return;
-    const ink = withAlpha(this.card.ink, 0.7 * alpha);
-    const cy = STAGE_H - 56;
-    if (this.ball) renderer.rect(STAGE_W / 2 - 62, cy - 12, 24, 24, { fill: withAlpha(WHITE, alpha), texture: this.ball });
-    say(renderer, text, 'Loading…', STAGE_W / 2 - 30, cy, { size: 20 }, ink, 'left');
+    const right = STAGE_W - 40;
+    const cy = STAGE_H - 40;
+    const textW = text.measure(WAITING, WAITING_STYLE);
+    if (this.ball) renderer.rect(right - textW - 10 - 24, cy - 12, 24, 24, { fill: withAlpha(WHITE, alpha), texture: this.ball, angle: (now / 1000) * 6 });
+    say(renderer, text, WAITING, right, cy, WAITING_STYLE, withAlpha(this.card.ink, 0.7 * alpha), 'right');
   }
 
   /** NINTENDO SWITCH EDITION on a red sticker, tilted, under SHOWDOWN!'s end: it pops in after the logo. */
@@ -553,11 +558,11 @@ function bounceOut(t: number): number {
  * A text of this screen, made at once (not within the frame's budget for new text, as drawText makes
  * them): they're few, and the card's would otherwise wait behind the on-screen keyboard's (test x19).
  */
-function say(renderer: GlRenderer, text: TextTextures, value: string, x: number, cy: number, style: TextStyle, color: Rgba, align: 'left' | 'center' = 'center'): void {
+function say(renderer: GlRenderer, text: TextTextures, value: string, x: number, cy: number, style: TextStyle, color: Rgba, align: 'left' | 'center' | 'right' = 'center'): void {
   const texture = text.get(value, style);
   if (!texture) return;
   const width = texture.width - TEXT_PAD * 2;
-  const left = align === 'center' ? x - width / 2 : x;
+  const left = align === 'center' ? x - width / 2 : align === 'right' ? x - width : x;
   renderer.image(texture, left - TEXT_PAD, cy - texture.height / 2, 1, color);
 }
 
