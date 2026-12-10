@@ -86,6 +86,8 @@ jobs:
         run: |
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
             gh release create "$GITHUB_REF_NAME" "${{ steps.nro.outputs.file }}" dist/nro/update/* --verify-tag --generate-notes --prerelease --latest=false
+            # A test build (v1.2.3-test.1) stays out of the beta channel: a console takes it through a test channel URL.
+            if [[ "$GITHUB_REF_NAME" == *-test.* ]]; then exit 0; fi
             gh release view beta >/dev/null 2>&1 || gh release create beta --prerelease --latest=false --target main --title "Beta channel" \
               --notes "Not a version: the newest beta's update manifest, for the consoles on the beta channel (Settings: tap the app version four times). Each beta is its own pre-release."
             gh release upload beta dist/nro/update/update.json dist/nro/update/update.json.sig --clobber
