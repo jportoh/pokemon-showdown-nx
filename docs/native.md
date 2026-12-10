@@ -28,16 +28,17 @@ Pin a new build in `ENGINES` with its sha256; a new engine needs a new baseline
   first async operation after wake wrote to it and killed the app, sometimes taking the console's
   `bsdsocket` service down too (a full reboot). On resume the engine calls `uv_loop_fork()`, which
   makes a new one. Drop the patch once an nx.js_extended release has the fix.
-- `network-loss-poll.patch`: survives losing the network (airplane mode, #116). With a TCP socket
-  open (a WebSocket, a fetch), turning airplane mode on made the app vanish in about 2 s, with no
-  JavaScript error and no crash report; without one it survived. libuv's poll backend `abort()`s when
-  `poll()` fails, and Horizon's `poll()` fails for a set holding a socket on the lost network. The
-  patch wraps `poll()` at link time (`-Wl,--wrap=poll`): on such a failure it polls each fd alone and
-  marks the dead ones `POLLERR|POLLHUP`, so the socket fails like any dropped connection (WebSocket
-  close 1006) and the app goes on offline. While #116 is open it also logs, to
-  `sdmc:/switch/nxjs-netdiag.log` (opened, appended and closed per line, so a sudden exit can't lose it),
-  every `abort()`, `exit()`, `_exit()` and failing `write()` with its caller's address, poll errors and
-  the applet hooks. The engine workflow uploads `nxjs.elf` and its map to turn those addresses into functions.
+- `network-loss-poll.patch`: survives losing the network (airplane mode, #116). With the network
+  up, airplane mode makes the console's socket service hang up every socket of the process, libuv's
+  internal pipes among them (loopback TCP pairs on the Switch): `poll()` reports `POLLHUP` on the async
+  self-pipe, libuv's `read()` of it fails with `ENETDOWN` and libuv `abort()`s, which on homebrew is a
+  quiet exit to HOME with no crash report. All at link time (`-Wl,--wrap=...`): a failing `read()` or
+  `write()` on the loop's pipe fds flags the loop instead, and the next `uv_run()` rebuilds it with
+  `uv_loop_fork()` (as on resume from sleep) and wakes it once; a failing `poll()` marks the dead fds
+  `POLLERR|POLLHUP` instead of aborting. The real sockets fail like any dropped connection (WebSocket
+  close 1006). `sdmc:/switch/nxjs-netdiag.log` (appended and closed per line, so a sudden exit can't
+  lose it) logs each rebuild and any `abort()`, `exit()` or failing `write()` with its caller's address;
+  the engine workflow uploads `nxjs.elf` and its map to turn those into functions.
 
 ## Building it
 
