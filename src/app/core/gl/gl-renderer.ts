@@ -1,7 +1,9 @@
 /**
  * A small 2D renderer on WebGL (1, so it also runs on a WebGL 2 context): rounded rectangles with a
  * border, circles and textured quads (text, pixel art), all from one shader drawing a signed distance
- * to a rounded box, batched into as few draw calls as textures allow. Coordinates are the stage's CSS
+ * to a rounded box, batched into as few draw calls as textures allow. A frame's quads are uploaded
+ * together and drawn batch after batch (submit): on the console every upload to a buffer the GPU is
+ * still drawing from waited for it, ~0.2 ms a draw call (bug L132). Coordinates are the stage's CSS
  * pixels (1280x720); the canvas itself can be denser (devicePixelRatio). GlStage owns the one instance.
  */
 
@@ -147,6 +149,9 @@ export class GlRenderer {
   drawCalls = 0;
   /** Draw calls in the whole last frame, for the HUD. */
   lastDrawCalls = 0;
+  /** Uploads of quads to the GPU so far in this frame, and in the whole last frame (the HUD). */
+  uploads = 0;
+  lastUploads = 0;
   /** Time in flush() so far in this frame, and in the whole last frame (the HUD). */
   private flushMs = 0;
   lastFlushMs = 0;
@@ -162,12 +167,15 @@ export class GlRenderer {
   private readonly data = new Float32Array(MAX_QUADS * 4 * FLOATS_PER_VERTEX);
   private readonly whiteTexture: Texture;
   /**
-   * Quads written this frame, and how many of them are drawn already. Each batch goes after the last
-   * in the vertex buffer instead of over it: the GPU may still be reading the earlier ones, and writing
-   * over them would make the driver wait for it.
+   * Quads written this frame, how many of them are uploaded and drawn already, and where the batch
+   * being written begins. Each batch goes after the last in the vertex buffer instead of over it: the
+   * GPU may still be reading the earlier ones, and writing over them would make the driver wait for it.
    */
   private quads = 0;
   private flushed = 0;
+  private batchStart = 0;
+  /** Batches written but not drawn yet (their texture and quads), drawn together by submit. */
+  private readonly batches: { handle: WebGLTexture; start: number; count: number }[] = [];
   /** The shape program, its buffers and attributes are set up (the backdrop's drawing undoes it). */
   private shapeReady = false;
   /** The view changed since it was last given to the shader. */
@@ -242,6 +250,7 @@ export class GlRenderer {
   /** RGBA pixels, premultiplied (the icons' alpha is only 0 or 255; decodePng premultiplies). */
   textureFromPixels(pixels: Uint8Array, width: number, height: number, smooth: boolean): Texture {
     const gl = this.gl;
+    this.flush();
     const handle = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, handle);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -254,6 +263,7 @@ export class GlRenderer {
   /** A canvas, an image or an ImageBitmap; premultiplied on upload. */
   textureFromSource(source: TexImageSource, width: number, height: number, smooth: boolean): Texture {
     const gl = this.gl;
+    this.flush();
     const handle = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, handle);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -268,6 +278,8 @@ export class GlRenderer {
   /** A texture of `width` x `height` pixels, all clear, to fill in parts (an atlas page); again on an existing one clears it. */
   emptyTexture(width: number, height: number, smooth: boolean, reuse?: WebGLTexture): Texture {
     const gl = this.gl;
+    // Quads not drawn yet may show this texture as it is now (an atlas page cleared and refilled).
+    this.flush();
     const handle = reuse ?? gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, handle);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -288,6 +300,7 @@ export class GlRenderer {
   /** Copies a canvas into part of a texture, at (x, y) pixels; premultiplied on upload. */
   drawInto(texture: Texture, x: number, y: number, source: TexImageSource): void {
     const gl = this.gl;
+    this.flush();
     gl.bindTexture(gl.TEXTURE_2D, texture.handle);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, source);
@@ -381,10 +394,14 @@ export class GlRenderer {
     this.gl.disable(this.gl.SCISSOR_TEST);
     this.lastDrawCalls = this.drawCalls;
     this.drawCalls = 0;
+    this.lastUploads = this.uploads;
+    this.uploads = 0;
     this.lastFlushMs = this.flushMs;
     this.flushMs = 0;
     this.quads = 0;
     this.flushed = 0;
+    this.batchStart = 0;
+    this.batches.length = 0;
     this.texture = this.whiteTexture;
   }
 
@@ -394,7 +411,7 @@ export class GlRenderer {
     // Sprites of one sheet, and texts of one atlas page, share a handle: drawn one after another, they stay in one batch.
     const texture = style.texture ?? this.texture;
     if (texture.handle !== this.texture.handle) {
-      this.flush();
+      this.closeBatch();
       this.texture = texture;
     }
     if (this.quads >= MAX_QUADS) {
@@ -402,6 +419,7 @@ export class GlRenderer {
       this.flush();
       this.quads = 0;
       this.flushed = 0;
+      this.batchStart = 0;
     }
     const halfW = width / 2;
     const halfH = height / 2;
@@ -462,16 +480,28 @@ export class GlRenderer {
     this.rect(x, y, texture.width * scale, texture.height * scale, { fill: tint, texture });
   }
 
-  /** Draws what's batched, timed (the diagnostics: a GPU busy taking in textures stalls these calls). */
+  /** The batch being written ends here (its texture changes): it waits for submit with the others. */
+  private closeBatch(): void {
+    const count = this.quads - this.batchStart;
+    if (count > 0) this.batches.push({ handle: this.texture.handle, start: this.batchStart, count });
+    this.batchStart = this.quads;
+  }
+
+  /**
+   * Draws everything written and not drawn yet: one upload, then a draw call a batch. Called when the
+   * GL state the quads need changes (a clip, the view, a texture's pixels) and at the frame's end.
+   * Timed (the diagnostics: a GPU busy taking in textures stalls these calls).
+   */
   flush(): void {
     const started = performance.now();
-    this.drawBatch();
+    this.closeBatch();
+    this.submit();
     this.flushMs += performance.now() - started;
   }
 
-  private drawBatch(): void {
-    const count = this.quads - this.flushed;
-    if (count <= 0) return;
+  private submit(): void {
+    const batches = this.batches;
+    if (batches.length === 0) return;
     const gl = this.gl;
     if (!this.shapeReady) {
       // Once a frame (again after the backdrop): the program, its buffers and where each attribute reads.
@@ -495,10 +525,16 @@ export class GlRenderer {
     }
     const floatsPerQuad = 4 * FLOATS_PER_VERTEX;
     gl.bufferSubData(gl.ARRAY_BUFFER, this.flushed * floatsPerQuad * 4, this.data.subarray(this.flushed * floatsPerQuad, this.quads * floatsPerQuad));
-    gl.bindTexture(gl.TEXTURE_2D, this.texture.handle);
-    // The index buffer counts quads from the buffer's start: these begin `flushed` quads in (6 two-byte indices each).
-    gl.drawElements(gl.TRIANGLES, count * 6, gl.UNSIGNED_SHORT, this.flushed * 12);
-    this.drawCalls++;
+    this.uploads++;
+    let bound: WebGLTexture | null = null;
+    for (const { handle, start, count } of batches) {
+      if (handle !== bound) gl.bindTexture(gl.TEXTURE_2D, handle);
+      bound = handle;
+      // The index buffer counts quads from the buffer's start: these begin `start` quads in (6 two-byte indices each).
+      gl.drawElements(gl.TRIANGLES, count * 6, gl.UNSIGNED_SHORT, start * 12);
+      this.drawCalls++;
+    }
+    batches.length = 0;
     this.flushed = this.quads;
   }
 
