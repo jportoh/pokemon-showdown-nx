@@ -71,7 +71,7 @@ export class PerfHud {
       const waiting = this.bitmaps.unclaimed;
       this.lines = [
         `${fps} fps · ${frames.long} stutters (> ${LONG_FRAME_MS} ms) · worst ${Math.round(frames.worst)} ms`,
-        `Our frame ${frames.ownAvg.toFixed(1)} ms (max ${frames.ownMax.toFixed(1)}) · ${renderer.lastDrawCalls} draw calls`,
+        `Our frame ${frames.ownAvg.toFixed(1)} ms (max ${frames.ownMax.toFixed(1)}) · ${renderer.lastDrawCalls} draw calls · ${renderer.lastUploads} uploads`,
         `${flush}: GPU stalls show here`,
         `Outside our frame ${frames.outsideAvg.toFixed(1)} ms a frame (~9 at 60 fps: the rest is other work)`,
         `Text uploads: ${uploads.count}/s · ${uploads.total.toFixed(1)} ms · longest ${uploads.max.toFixed(1)} ms · held back ${deferred}/s`,
