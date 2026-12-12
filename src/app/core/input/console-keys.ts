@@ -164,6 +164,8 @@ export const ROLE_KEYS = {
   favourite: { button: 'buttonX', label: 'X' },
   /** Calcs: edit the rival's set. */
   editRival: { button: 'buttonX', label: 'X' },
+  /** The teambuilder editor's Details: the focused move picked up, to reorder it (no list is open then, so there's nothing to search). */
+  moveOrder: { button: 'buttonY', label: 'Y' },
   /** A battle's menu (sound, look, timer, team sheets, the rival's card, forfeit). */
   battleMenu: { button: 'buttonPlus', label: '+' },
   /** A battle's Pokémon on the field, at a glance. */

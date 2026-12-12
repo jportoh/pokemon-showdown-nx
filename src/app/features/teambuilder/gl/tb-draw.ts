@@ -27,6 +27,10 @@ export const EDIT_BODY_BOTTOM = STAGE_H - LEGEND_H - 12;
 /** The team's page has no tabs: its card and rows start right under the bar. */
 export const TEAM_BODY_Y = TOP + 16;
 
+/** A card or a tile picked up is lifted this much, and the ones it passes slide to their new places in SLIDE_MS. */
+export const LIFT = 10;
+export const SLIDE_MS = 140;
+
 /** How long the card takes to slide between the team's height and the editor's. */
 const CARD_SLIDE_MS = 220;
 

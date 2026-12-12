@@ -85,14 +85,16 @@ export class SetEditorView {
     this.remove.reset();
     this.stats.reset();
     this.calcs.editor.close();
+    this.rows.reset();
     this.field.set(null);
     if (!this.pokemon()) this.openChooser('species');
     else this.focus.focus(SPECIES_ID);
     this.hero.restart(this.field() !== null);
   }
 
-  /** B: closes the list, the natures, the rival list or the field, else goes back to the team. */
+  /** B: puts the moves back while one is carried, closes the list, the natures, the rival list or the field, else goes back to the team. */
   back(): void {
+    if (this.rows.isMoving) return this.rows.cancel();
     if (this.tab() === 'stats' && this.stats.isOpen) {
       this.stats.back();
       return;
@@ -111,6 +113,7 @@ export class SetEditorView {
 
   /** L/R: the open list's filters, else the tabs (round and round: Details, Stats, Calcs). */
   pressLR(by: 1 | -1): boolean {
+    if (this.rows.isMoving) return true;
     const spec = this.spec();
     if (spec) {
       this.chooser.stepFilter(spec, by);
@@ -150,7 +153,7 @@ export class SetEditorView {
   }
 
   private canRemove(): boolean {
-    return !!this.team() && !!this.pokemon() && this.tab() !== 'calcs' && !this.stats.isOpen && !this.field();
+    return !this.rows.isMoving && !!this.team() && !!this.pokemon() && this.tab() !== 'calcs' && !this.stats.isOpen && !this.field();
   }
 
   /** Steps Remove's hold; true once it filled up and the Pokémon is removed. */
@@ -167,6 +170,7 @@ export class SetEditorView {
    * same tab. Not while a list, the natures, the field or the rival's editing is open.
    */
   pressSlot(by: 1 | -1): boolean {
+    if (this.rows.isMoving) return true;
     const count = this.team()?.sets.length ?? 0;
     if (!this.pokemon() || this.spec() || this.field() || this.stats.isOpen || this.calcs.isOpen) return false;
     if (count < 2) return true;
@@ -201,6 +205,15 @@ export class SetEditorView {
     const spec = this.spec();
     if (spec) return this.chooser.openSearch(spec);
     return this.tab() === 'calcs' && this.calcs.pressSearch();
+  }
+
+  /** Details (ROLE_KEYS.moveOrder): picks the focused move up, or puts the one carried down where it is. */
+  pressReorder(): boolean {
+    const pokemon = this.pokemon();
+    if (!pokemon || this.tab() !== 'details' || this.field()) return false;
+    const moves = this.rows.drop();
+    if (moves) this.update({ moves });
+    return moves !== null || this.rows.pickUp(pokemon.moves, this.rows.focusedMove(this.focus.focused, pokemon.moves));
   }
 
   /** Calcs: edit the rival (ROLE_KEYS.editRival). */
@@ -268,7 +281,7 @@ export class SetEditorView {
     } else if (spec) {
       this.chooser.draw(ctx, spec, (id) => this.pick(id), () => this.back());
     } else {
-      this.rows.draw(ctx, { set: pokemon, species: this.species(), mega: this.mega(), open: (f) => this.openChooser(f) });
+      this.rows.draw(ctx, { set: pokemon, species: this.species(), mega: this.mega(), open: (f) => this.openChooser(f), reorder: (moves) => this.update({ moves }) });
     }
     controlsLegend(ctx, calcs ? this.calcsLegend() : this.legend(spec, stats));
   }
@@ -319,6 +332,7 @@ export class SetEditorView {
 
   /** A tap on one of the team's slots: that Pokémon, as ZL/ZR would get there. */
   private openSlot(index: number): void {
+    if (this.rows.isMoving) return;
     const count = this.team()?.sets.length ?? 0;
     if (index === this.index() || index >= count) return;
     if (!this.pokemon() || this.spec() || this.field() || this.stats.isOpen || this.calcs.isOpen) return;
@@ -394,9 +408,12 @@ export class SetEditorView {
       entries.push(...slots, { keys: ['L', 'R'], text: 'Tabs' }, { keys: ['B'], text: 'Back to team' }, remove);
       return entries;
     }
+    if (this.rows.isMoving) return [{ keys: ['D-pad'], text: 'Move' }, { keys: ['A'], text: 'Put down' }, { keys: ['B'], text: 'Cancel' }];
     const focused = this.focus.focused;
     const action = { keys: ['A'], text: focused === 'hero-nickname' ? 'Type' : 'Change' };
     const entries: LegendEntry[] = [action, { keys: ['B'], text: 'Back to team' }];
+    const moves = this.pokemon()?.moves ?? [];
+    if (moves.length > 1 && this.rows.focusedMove(focused, moves) >= 0) entries.push({ keys: [ROLE_KEYS.moveOrder.label], text: 'Reorder' });
     if (this.pokemon()) entries.push(...slots, { keys: ['L', 'R'], text: 'Tabs' }, remove);
     return entries;
   }
@@ -480,6 +497,7 @@ export class SetEditorView {
   }
 
   private openChooser(field: DetailsField): void {
+    this.rows.reset();
     this.tab.set('details');
     this.field.set(field);
     const spec = this.spec();
