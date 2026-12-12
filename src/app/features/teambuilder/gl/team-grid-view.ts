@@ -7,7 +7,7 @@ import { Box, UiContext, label, pressed } from '@core/gl/ui/retro-kit';
 
 import { MAX_TEAM_SIZE, Team } from '@features/teambuilder/models/team';
 import { formatLabel } from '@shared/data/formats';
-import { STAR_FILL, EDIT_X, TOP, WHITE, arrow, entrance, fadeIn, typeRgba } from './tb-draw';
+import { STAR_FILL, EDIT_X, TOP, WHITE, arrow, entrance, fadeIn, typeRgba, LIFT, SLIDE_MS } from './tb-draw';
 
 const BLACK: Rgba = [0, 0, 0, 1];
 
@@ -31,9 +31,6 @@ export function teamCardId(index: number): string {
 /** The first card: a new team. */
 export const NEW_TEAM_ID = teamCardId(0);
 
-/** A held card is lifted this much, and the cards it passes slide to their new places in SLIDE_MS. */
-const LIFT = 10;
-const SLIDE_MS = 140;
 /** A five-pointed star (a favourite), 9x9. */
 const STAR = ['....x....', '...xxx...', '...xxx...', 'xxxxxxxxx', '.xxxxxxx.', '..xxxxx..', '..xxxxx..', '.xxx.xxx.', '.x.....x.'];
 const STAR_SCALE = 2;

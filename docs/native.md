@@ -267,6 +267,7 @@ or once everything else has loaded, and the loading screen waits for it.
 - **Button roles** (`ROLE_KEYS` in console-keys): each of these buttons has one meaning across the
   app, and the screens register the role's button and draw its label:
   - **Y searches**: an open list in the teambuilder, Calcs and the rival's editor. R3 still works.
+    On a Pokémon's Details, with no list open, Y picks the focused move up to reorder it.
   - **X is the option of what's shown**: the teambuilder grid's favourite (R then only means "next
     team"), editing the Calcs rival and the battle timer, all formerly on R3.
   - **+ confirms or sends**: the keyboard's OK, writing in a chat room, and opens the battle's menu.

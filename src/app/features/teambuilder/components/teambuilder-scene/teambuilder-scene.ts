@@ -125,6 +125,8 @@ export class TeambuilderScene {
       ...[...new Set<PageButton>(['buttonR3', ROLE_KEYS.search.button])].map((button) =>
         this.navigation.registerButton(button, () => this.leaving !== null || (this.view === 'edit' && this.editor.pressSearch())),
       ),
+      // Registered after the search, so it tries first: it only takes the press on Details, with no list open.
+      this.navigation.registerButton(ROLE_KEYS.moveOrder.button, () => this.leaving !== null || (this.view === 'edit' && this.editor.pressReorder())),
     ];
     inject(DestroyRef).onDestroy(() => {
       hide();
