@@ -1,5 +1,6 @@
 import { Rgba, withAlpha } from '@core/gl/gl-renderer';
 import { STAGE } from '@core/gl/stage-size';
+import { categoryIcon } from '@core/gl/ui/category-icons';
 import { Box, UiContext, label, pressed } from '@core/gl/ui/retro-kit';
 import { VIVID, typeColour } from './phone-theme';
 
@@ -131,6 +132,18 @@ export function typePill(ctx: UiContext, type: string, x: number, cy: number, si
 /** How wide a type pill is. */
 export function typePillWidth(ctx: UiContext, type: string, size = 9): number {
   return ctx.text.measure(type.toUpperCase(), { size, bold: true }) + Math.round(size * 1.4);
+}
+
+/** How big a move category's icon is drawn beside a size-11 type pill (the 60x26 icon, scaled). */
+const CATEGORY_W = 41;
+const CATEGORY_H = 18;
+
+/** A move's type pill and its category's icon (Physical, Special, Status) after it, centred on `cy`. Returns their width. */
+export function moveKind(ctx: UiContext, type: string, category: string, x: number, cy: number): number {
+  const pillW = typePill(ctx, type, x, cy, 11);
+  const icon = categoryIcon(ctx.renderer, category);
+  if (icon) ctx.renderer.rect(x + pillW + 6, cy - CATEGORY_H / 2, CATEGORY_W, CATEGORY_H, { fill: VIVID.white, texture: icon });
+  return pillW + 6 + CATEGORY_W;
 }
 
 /** A small section heading in spaced capitals. */

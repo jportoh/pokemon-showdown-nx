@@ -208,10 +208,13 @@ export class MobileHomeScene {
       const tileId = `random-${id}`;
       const focused = ctx.focus.control({ id: tileId, ...box, accept: () => this.playRandom(id) });
       pressed(ctx, tileId, box, () => {
-        ctx.renderer.rect(box.x, box.y + 4, box.w, box.h - 4, { fill: [0, 0, 0, 0.25], radius: 16 });
-        ctx.renderer.rect(box.x, box.y, box.w, box.h - 4, { fill: tile.colour, stroke: focused ? ctx.palette.focus : undefined, border: focused ? 3 : 0, radius: 16 });
-        label(ctx, tile.glyph, box.x + box.w / 2, box.y + 22, { size: 24, bold: true }, VIVID.white, { align: 'center' }); // fits: one character
-        label(ctx, format.short ?? format.label, box.x + box.w / 2, box.y + 45, { size: 11, bold: true }, VIVID.white, { align: 'center', maxWidth: box.w - 10 });
+        // A white card with the format's colour only in its badge: the screen keeps one loud button (Find a match).
+        card(ctx, box, 16);
+        if (focused) ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: [0, 0, 0, 0], stroke: ctx.palette.focus, border: 3, radius: 16 });
+        const badge = { x: box.x + 10, y: box.y + (box.h - 40) / 2, w: 40, h: 40 };
+        ctx.renderer.rect(badge.x, badge.y, badge.w, badge.h, { fill: tile.colour, radius: 12 });
+        label(ctx, tile.glyph, badge.x + 20, badge.y + 20, { size: 20, bold: true }, VIVID.white, { align: 'center' }); // fits: one character
+        label(ctx, format.short ?? format.label, badge.x + badge.w + 8, box.y + box.h / 2, { size: 13, bold: true }, ctx.palette.ink, { maxWidth: box.w - badge.w - 26 });
       });
     });
     return y + 64;
@@ -223,7 +226,7 @@ export class MobileHomeScene {
     this.go('play');
   }
 
-  /** Battles on now (Live) and the teams built (Teams), on gradients. */
+  /** Battles on now (Live) and the teams built (Teams), on white cards. */
   private drawCounts(ctx: UiContext, top: number): void {
     const free = STAGE.h - tabBarHeight() - 14 - top;
     if (free < 72) return;
@@ -234,15 +237,17 @@ export class MobileHomeScene {
       { id: 'count-teams', value: String(this.teamStore.teams().length), text: 'teams built', tab: 'teams', from: VIVID.headerFrom, to: rgba('#6741d9') },
     ];
     // As tall as the room left (up to a point), so the screen ends on them and not on a gap.
-    const h = Math.min(150, free);
+    const h = Math.min(130, free);
     tiles.forEach((tile, i) => {
       const box: Box = { x: MARGIN + i * (w + 10), y: top, w, h };
       const focused = ctx.focus.control({ id: tile.id, ...box, accept: () => this.go(tile.tab) });
       pressed(ctx, tile.id, box, () => {
-        ctx.renderer.rect(box.x, box.y + 5, box.w, box.h - 5, { fill: VIVID.accentShadow, radius: 18 });
-        ctx.renderer.rect(box.x, box.y, box.w, box.h - 5, { fill: tile.from, fillEnd: tile.to, stroke: focused ? ctx.palette.focus : undefined, border: focused ? 3 : 0, radius: 18 });
-        label(ctx, tile.value, box.x + 16, box.y + (box.h - 5) / 2 - 13, { size: 28, bold: true }, VIVID.white, { maxWidth: box.w - 32 });
-        label(ctx, tile.text, box.x + 16, box.y + (box.h - 5) / 2 + 17, { size: 14, bold: true }, VIVID.white, { maxWidth: box.w - 32 });
+        card(ctx, box, 20);
+        if (focused) ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: [0, 0, 0, 0], stroke: ctx.palette.focus, border: 3, radius: 20 });
+        // A thin bar of colour along the top: the only colour on the card.
+        ctx.renderer.rect(box.x + 16, box.y + 14, 36, 6, { fill: tile.from, fillEnd: tile.to, radius: 3 });
+        label(ctx, tile.value, box.x + 16, box.y + box.h / 2 - 4, { size: 30, bold: true }, ctx.palette.ink, { maxWidth: box.w - 32 });
+        label(ctx, tile.text, box.x + 16, box.y + box.h / 2 + 26, { size: 14, bold: true }, ctx.palette.muted, { maxWidth: box.w - 32 });
       });
     });
   }

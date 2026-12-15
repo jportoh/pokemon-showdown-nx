@@ -24,7 +24,7 @@ import { backHeader } from '../ui/screen-header';
 import { Scroller } from '../ui/scroller';
 import { tap } from '../ui/touch';
 import { VIVID, typeColour, typeTint } from '../ui/phone-theme';
-import { typePill } from '../ui/vivid';
+import { moveKind, typePill } from '../ui/vivid';
 import { speciesInfo } from '@core/dex/species';
 import { shortFormat } from './teams-scene';
 
@@ -116,12 +116,13 @@ export class MobileTeamEditorScene {
         return {
           id: option.id,
           name: option.name,
-          detail: `${option.type} · ${option.category}`,
+          move: option.type && option.category ? { type: option.type, category: option.category } : undefined,
           right: option.category === 'Status' ? (option.accuracy ?? '') : `${option.value} · ${option.accuracy}`,
           stripe: option.type ? typeRgba(option.type) : null,
         };
       }
       if (spec.rows === 'ability') return { id: option.id, name: option.name, detail: this.dex.ability(option.name)?.desc ?? '', wrap: true };
+      if (spec.rows === 'item') return { id: option.id, name: option.name, right: option.value, item: option.name };
       return { id: option.id, name: option.name, right: option.value };
     });
     const clear = this.choosers.clearLabel();
@@ -342,10 +343,7 @@ export class MobileTeamEditorScene {
         const right = move ? (move.category === 'Status' ? 'Status' : `${move.basePower} pow`) : '';
         const accuracy = move ? (move.accuracy ? `${move.accuracy}%` : '—') : '';
         label(ctx, name, box.x + 18, box.y + 22, { size: 17, bold: true }, p.ink, { maxWidth: box.w - 110 });
-        if (move) {
-          const pillW = typePill(ctx, move.type, box.x + 18, box.y + 44, 10);
-          label(ctx, move.category, box.x + 18 + pillW + 8, box.y + 44, { size: 12 }, p.muted, { maxWidth: box.w - 128 - pillW });
-        }
+        if (move) moveKind(ctx, move.type, move.category, box.x + 18, box.y + 44);
         label(ctx, right, box.x + box.w - 14, box.y + 22, { size: 12 }, p.muted, { align: 'right', maxWidth: 80 });
         label(ctx, accuracy, box.x + box.w - 14, box.y + 44, { size: 12 }, p.muted, { align: 'right', maxWidth: 80 });
       });
