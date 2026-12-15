@@ -41,6 +41,7 @@ export class GlStageHost {
         canvas,
         (x, y) => this.stage.click(x, y),
         (x, y) => this.stage.hover(x, y),
+        (dx, dy, ended, x, y) => this.stage.drag(dx, dy, ended, x, y),
       );
       pointer.listen();
       this.stage.pointer = pointer;

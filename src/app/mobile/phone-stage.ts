@@ -18,13 +18,14 @@ const PHONE_MAX_SCALE = 3;
 export function phoneStage(): Partial<typeof STAGE> {
   const width = window.innerWidth || PHONE_W;
   const height = window.innerHeight || PREVIEW_H;
-  if (width >= height) return { w: PHONE_W, h: PREVIEW_H, maxScale: PHONE_MAX_SCALE, insetTop: 24, insetBottom: 0 };
+  if (width >= height) return { w: PHONE_W, h: PREVIEW_H, maxScale: PHONE_MAX_SCALE, insetTop: 24, insetBottom: 0, touchScroll: true };
   const toStage = PHONE_W / width;
   const insets = safeAreaInsets();
   return {
     w: PHONE_W,
     h: Math.min(MAX_H, Math.max(MIN_H, Math.round(height * toStage))),
     maxScale: PHONE_MAX_SCALE,
+    touchScroll: true,
     insetTop: Math.round(insets.top * toStage),
     insetBottom: Math.round(insets.bottom * toStage),
   };

@@ -6,6 +6,7 @@ import { STAGE } from '@core/gl/stage-size';
 import { GlTheme } from '@core/gl/ui/gl-theme';
 import { UiContext, label } from '@core/gl/ui/retro-kit';
 import { MobileTab, TabBar, tabBarHeight, tabName } from '../ui/tab-bar';
+import { tap } from '../ui/touch';
 
 /** A tab whose screen isn't built yet: its title, a line saying so, and the tab bar to move on. */
 @Component({
@@ -24,7 +25,7 @@ export class PlaceholderScene {
     const hide = this.stage.show({
       draw: (frame) => this.draw(frame),
       input: (action) => focusInput(this.focus, action) ?? false,
-      click: (x, y) => this.focus.click(x, y),
+      click: (x, y) => tap(this.focus, x, y),
       hover: (x, y) => this.focus.hover(x, y),
     });
     inject(DestroyRef).onDestroy(() => {

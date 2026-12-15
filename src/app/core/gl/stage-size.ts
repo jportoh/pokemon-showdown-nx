@@ -12,6 +12,11 @@ export const STAGE = {
   /** Room the phone's own bars take at the top and bottom (notch, gesture bar), in stage pixels. */
   insetTop: 0,
   insetBottom: 0,
+  /**
+   * Touch scrolls (the phone): a tap counts when the finger lifts without having moved, and a finger
+   * that moves drags the screen (GlScene.drag). The console taps as the finger goes down.
+   */
+  touchScroll: false,
 };
 
 /** Sets the stage's size before the app starts (the phone build). */

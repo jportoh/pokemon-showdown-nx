@@ -19,6 +19,11 @@ const COPIES_MS = 800;
 const BURST_MS = 30;
 /** How near a burst's events are to its first one (farther, it's another finger). */
 const SAME_PRESS_PX = 40;
+/** How far a finger moves before it drags rather than taps (touchScroll), in stage pixels. */
+const DRAG_PX = 8;
+/** The events a moving finger or held mouse arrives as (touchScroll). */
+const MOVE_EVENTS = ['touchmove', 'pointermove', 'mousemove'] as const;
+const MOVE_FAMILY: Record<string, Family> = { touchmove: 'touch', pointermove: 'pointer', mousemove: 'mouse' };
 /** The last raw events kept for the diagnostics (L3 + R3). */
 const LOG_SIZE = 8;
 
@@ -70,11 +75,16 @@ export class PointerInput {
   private readonly seen = new WeakSet<object>();
   /** The last touch: the mouse moves a browser makes up after it don't move the focus. */
   private touchedAt = -Infinity;
+  /** The finger's last point while it drags (touchScroll), and whether it has moved far enough to drag. */
+  private dragPoint: Point | null = null;
+  private dragging = false;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly onTap: (x: number, y: number) => void,
     private readonly onHover: (x: number, y: number) => void,
+    /** A finger dragging (touchScroll): how far it moved since the last call and where it is; `ended` once it lifts. */
+    private readonly onDrag: (dx: number, dy: number, ended: boolean, x: number, y: number) => void = () => undefined,
   ) {}
 
   /** A finger is on the screen (or the mouse button down), from its press until it lifts; false where only lifts are told. */
@@ -91,11 +101,14 @@ export class PointerInput {
       const point = this.point(event as unknown as PressEvent);
       if (point) this.onHover(point.x, point.y);
     };
+    const drag = (event: Event) => this.drag(event as unknown as PressEvent & { buttons?: number });
     for (const type of PRESS_EVENTS) window.addEventListener(type, press, { passive: true });
     window.addEventListener('mousemove', move, { passive: true });
+    if (STAGE.touchScroll) for (const type of MOVE_EVENTS) window.addEventListener(type, drag, { passive: true });
     return () => {
       for (const type of PRESS_EVENTS) window.removeEventListener(type, press);
       window.removeEventListener('mousemove', move);
+      for (const type of MOVE_EVENTS) window.removeEventListener(type, drag);
     };
   }
 
@@ -118,6 +131,10 @@ export class PointerInput {
     this.burstAt = now;
     if (sameBurst) return;
     this.burstPoint = point;
+    if (STAGE.touchScroll) {
+      this.pressOnLift(event, point, now);
+      return;
+    }
     let tap: boolean;
     if (DOWNS.has(event.type)) {
       tap = true;
@@ -132,8 +149,51 @@ export class PointerInput {
     this.onTap(point.x, point.y);
   }
 
-  /** The event's point in stage coordinates, or null when it has none or falls outside the stage. */
-  private point(event: PressEvent): Point | null {
+  /**
+   * A press where touch scrolls (touchScroll): the finger going down only marks where; lifting it
+   * taps there, unless it moved far enough to drag (then the drag ends instead).
+   */
+  private pressOnLift(event: PressEvent, point: Point | null, now: number): void {
+    if (DOWNS.has(event.type)) {
+      this.held = point;
+      this.dragPoint = point;
+      this.dragging = false;
+      return;
+    }
+    const down = this.held;
+    const dragged = this.dragging;
+    this.held = null;
+    this.dragPoint = null;
+    this.dragging = false;
+    if (dragged) {
+      this.onDrag(0, 0, true, point?.x ?? 0, point?.y ?? 0);
+      return;
+    }
+    // Nothing held: a screen that only tells lifts; the lift's own point is the tap.
+    const tap = down ?? point;
+    if (!tap) return;
+    this.lastTap = tap;
+    this.lastTapAt = now;
+    this.onTap(tap.x, tap.y);
+  }
+
+  /** A finger (or the held mouse) moving (touchScroll): past DRAG_PX it drags, from then on by every move. */
+  private drag(event: PressEvent & { buttons?: number }): void {
+    const from = this.dragPoint;
+    if (!from || !this.held) return;
+    // Only the leading family's moves: the others are copies of the same finger.
+    if (this.leader && MOVE_FAMILY[event.type] !== this.leader) return;
+    if (event.type === 'mousemove' && !(event.buttons ?? 0)) return;
+    const point = this.point(event, true);
+    if (!point) return;
+    if (!this.dragging && distance(point, this.held) < DRAG_PX) return;
+    this.dragging = true;
+    this.dragPoint = point;
+    this.onDrag(point.x - from.x, point.y - from.y, false, point.x, point.y);
+  }
+
+  /** The event's point in stage coordinates, or null when it has none or falls outside the stage (`anywhere`: kept, for a drag that leaves it). */
+  private point(event: PressEvent, anywhere = false): Point | null {
     const source = event.changedTouches?.[0] ?? event.touches?.[0] ?? event;
     const rect = this.canvas.getBoundingClientRect?.();
     const width = rect?.width || STAGE.w;
@@ -154,7 +214,7 @@ export class PointerInput {
     }
     x = (x * STAGE.w) / width;
     y = (y * STAGE.h) / height;
-    if (x < 0 || y < 0 || x >= STAGE.w || y >= STAGE.h) return null;
+    if (!anywhere && (x < 0 || y < 0 || x >= STAGE.w || y >= STAGE.h)) return null;
     return { x, y };
   }
 
