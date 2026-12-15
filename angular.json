@@ -74,6 +74,9 @@
             },
             "mobile": {
               "buildTarget": "pokemon-showdown-nx:build:development,mobile"
+            },
+            "mobile-production": {
+              "buildTarget": "pokemon-showdown-nx:build:production,mobile"
             }
           },
           "defaultConfiguration": "development"

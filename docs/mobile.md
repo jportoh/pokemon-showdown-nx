@@ -29,7 +29,11 @@ teams, formats, settings, themes) and the same one-canvas rendering, with its ow
 
 Home (mockup B) and Teams (the team list and the Pokémon editor: Details, Stats with sliders,
 searchable lists, the team's menu) are built; Battle, Live and More are placeholders. To try it on a
-phone on the same network: `npm run start:mobile -- --host 0.0.0.0` and open the PC's address on
-port 4300. In a browser a guest connects but gets
+phone on the same network: `npm run preview:mobile` (the production build, a tenth of the dev build's
+JavaScript) and open the PC's address on port 4300.
+
+On the phone, images decode in the browser (off the main thread), not with the console's JavaScript
+decoder, which froze the screen for a whole sprite sheet (1.6 s at 6x CPU throttling); and the page
+takes no gestures of its own (`touch-action: none`), so a finger's moves all reach the canvas. In a browser a guest connects but gets
 no name: Showdown's login server only answers its own site. A packaged app (Capacitor) would ask it
 natively.
