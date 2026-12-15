@@ -58,7 +58,21 @@
             },
             "mobile": {
               "browser": "src/main.mobile.ts",
-              "outputPath": "dist/mobile"
+              "index": {
+                "input": "src/index.mobile.html",
+                "output": "index.html"
+              },
+              "outputPath": "dist/mobile",
+              "assets": [
+                {
+                  "glob": "**/*",
+                  "input": "public"
+                },
+                {
+                  "glob": "**/*",
+                  "input": "src/mobile-public"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"

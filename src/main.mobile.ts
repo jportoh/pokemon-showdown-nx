@@ -17,3 +17,9 @@ document.body.style.touchAction = 'none';
 bootstrapApplication(App, mobileConfig)
   .then(() => markAppBooted())
   .catch((err) => console.error(err));
+
+// Installable as an app (manifest.webmanifest, sw.js). A service worker needs a secure origin: on
+// plain http (the dev server on the network) it's left out and the page runs as a page.
+if (isSecureContext && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch((err) => console.warn('No service worker:', err));
+}
