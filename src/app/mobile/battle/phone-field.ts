@@ -12,7 +12,7 @@ import { BattleCamera } from '@features/battle/gl/battle-camera';
 import { BackdropPainter, scenerySheet } from '@features/battle/gl/backdrops/backdrop';
 import { BACKDROPS } from '@features/battle/gl/backdrops/backdrops';
 import { GROUND_Y, STAT_NAMES, TERRAIN_COLORS, TERRAIN_SKY, WEATHER_SKY, feetGap } from '@features/battle/gl/field-layout';
-import { EffectPoint, EffectTarget, GlEffects, easeOut, glowDot, outAndBack } from '@features/battle/gl/gl-effects';
+import { EffectPoint, EffectTarget, GlEffects, easeOut, effectColor, glowDot, outAndBack } from '@features/battle/gl/gl-effects';
 import { drains, isContactMark, movePattern } from '@features/battle/gl/move-patterns';
 import { LungeStyle, MoveStage, StageActor, StageTarget, Visual } from '@features/battle/gl/move-stage';
 import { BITE_SNAP_MS, contactMark, drainLights, signatureMove } from '@features/battle/gl/signature-moves';
@@ -52,6 +52,10 @@ const SWITCH_PX = 110;
 /** A send-out waits this long at most for its sprite (the phone's network can be slow). */
 const IMAGE_WAIT_MS = 3000;
 const TAILWIND_MS = 1600;
+const ROOM_MS = 800;
+const TRICK_ROOM: Rgba = rgba('#a855f7');
+/** Trick Room's grid squares, in phone px. */
+const TRICK_ROOM_CELL = 34;
 const TAILWIND_STREAKS = 26;
 const ENTRY_WAIT_MS = 250;
 const MEGA_MS = 900;
@@ -382,6 +386,8 @@ export class PhoneField {
       renderer.rect(field.x, horizon + (i * groundH) / bands, field.w, groundH / bands + 1, { fill: mixRgba(mixRgba(ground, WHITE, 0.12), ground, i / (bands - 1)) });
     }
     renderer.rect(field.x, horizon, field.w, 4, { fill: withAlpha(rgba(backdrop.ground.edge), 0.35) });
+    const trickRoom = this.store.field().rooms.some((room) => room.id === 'Trick Room');
+    if (trickRoom) this.drawTrickRoomGrid(renderer, field, horizon, now);
 
     let shakeX = 0;
     if (this.shake) {
@@ -406,7 +412,45 @@ export class PhoneField {
     this.effects.draw(renderer);
     renderer.originX = baseX;
     this.drawWeather(renderer, field, dt, weather ? (WEATHER_KIND[weather.id] ?? null) : null, now);
+    if (trickRoom) {
+      const pulse = 0.75 + 0.25 * Math.sin(now / 300);
+      renderer.rect(field.x, field.y, field.w, field.h, { fill: [0, 0, 0, 0], stroke: withAlpha(TRICK_ROOM, pulse), border: 4 });
+    }
     renderer.clip(null);
+  }
+
+  /**
+   * Trick Room's twisted space behind the Pokémon, as the console's for a portrait field: a violet
+   * wall of squares over the horizon and a floor in perspective under it, its lines breathing.
+   */
+  private drawTrickRoomGrid(renderer: GlRenderer, field: Box, horizon: number, now: number): void {
+    const color = withAlpha(TRICK_ROOM, 0.3 + 0.08 * Math.sin(now / 600));
+    const bottom = field.y + field.h;
+    const mid = field.x + field.w / 2;
+    renderer.rect(field.x, field.y, field.w, field.h, { fill: withAlpha(TRICK_ROOM, 0.1) });
+    for (let x = field.x + ((field.w / 2) % TRICK_ROOM_CELL); x < field.x + field.w; x += TRICK_ROOM_CELL) renderer.rect(x - 1, field.y, 2, horizon - field.y, { fill: color });
+    for (let y = horizon - TRICK_ROOM_CELL; y > field.y - TRICK_ROOM_CELL; y -= TRICK_ROOM_CELL) renderer.rect(field.x, y - 1, field.w, 2, { fill: color });
+    const depth = bottom - horizon;
+    for (let i = 1; i <= 8; i++) renderer.rect(field.x, horizon + depth * (i / 8) * (i / 8) - 1, field.w, 2, { fill: color });
+    const vanishY = horizon - depth * 1.5;
+    const narrowing = (horizon - vanishY) / (bottom - vanishY);
+    for (let i = -8; i <= 8; i++) {
+      const bottomX = mid + i * TRICK_ROOM_CELL * 2;
+      const topX = mid + (bottomX - mid) * narrowing;
+      const length = Math.hypot(bottomX - topX, bottom - horizon);
+      renderer.rect((topX + bottomX) / 2 - length / 2, (horizon + bottom) / 2 - 1, length, 2, { fill: color, angle: Math.atan2(bottom - horizon, bottomX - topX) });
+    }
+  }
+
+  /** A room's move (Trick Room, Wonder Room…): the field pulses twice in its colour, edge to edge. */
+  private roomPulse(move: string, type: string): void {
+    const box = this.box;
+    const color = toId(move) === 'trickroom' ? TRICK_ROOM : effectColor(type);
+    this.effects.tween(ROOM_MS, (r, p) => {
+      const pulse = Math.abs(Math.sin(p * Math.PI * 2));
+      r.rect(box.x, box.y, box.w, box.h, { fill: withAlpha(color, 0.45 * pulse) });
+      r.rect(box.x, box.y, box.w, box.h, { fill: [0, 0, 0, 0], stroke: withAlpha(color, pulse), border: 8, softness: 1 });
+    });
   }
 
   /** A terrain's motes, floating up from the ground. */
@@ -637,7 +681,14 @@ export class PhoneField {
     });
   }
 
+  /**
+   * Plays the store's latest move and field event if they're new. Run from an effect too, between
+   * frames: the slots are read again first, or a send-out would be matched against the Pokémon the
+   * slot held at the last frame, and the next frame (seeing a new Pokémon there) would wipe its
+   * animation, the Pokémon then popping up standing in place.
+   */
   private catchUp(): void {
+    if (this.box.w > 0) this.slotList = this.layout(this.box);
     const action = this.store.action();
     if (action && action.id !== this.lastAction) {
       this.lastAction = action.id;
@@ -886,7 +937,7 @@ export class PhoneField {
       }
       return;
     }
-    if (pattern === 'room') effects.roomPulse(action.move, action.type);
+    if (pattern === 'room') this.roomPulse(action.move, action.type);
     if (pattern === 'tailwind') this.tailwind(action.attacker.slice(0, 2));
     this.lunge(
       action,

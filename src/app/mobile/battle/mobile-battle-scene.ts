@@ -1,4 +1,6 @@
-import { Component, DestroyRef, computed, inject, linkedSignal, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
+import { AudioEngine } from '@core/audio/audio-engine';
+import { Soundtrack } from '@core/audio/soundtrack';
 import { Router } from '@angular/router';
 import { CanvasFocus, focusInput } from '@core/gl/canvas-ui';
 import { rgba, withAlpha } from '@core/gl/gl-renderer';
@@ -39,6 +41,8 @@ import { RAISED_DEPTH, card, chip, ctaStyle, moveKind, plainStyle, raised } from
 const MARGIN = 14;
 /** The command panel under the field: the prompt's row and the moves' 2x2 grid. */
 const PROMPT_H = 52;
+/** How long the end's victory or defeat music plays before it fades out (the phone's menus are silent). */
+const END_MUSIC_MS = 7000;
 /** A field condition's chip. */
 const CONDITION_H = 22;
 const MOVE_H = 74;
@@ -74,6 +78,8 @@ export class MobileBattleScene {
   protected readonly store = inject(BattleStore);
   protected readonly choices = inject(BattleChoices);
   private readonly inspection = inject(PokemonInspection);
+  private readonly audio = inject(AudioEngine);
+  private readonly soundtrack = inject(Soundtrack);
   /** The field: backdrop, Pokémon and the console's animations, laid out in portrait. */
   private readonly field = new PhoneField();
   /** The team member whose sheet is open (its side, and its place in the side's team), and whether it came from the team list. */
@@ -115,6 +121,15 @@ export class MobileBattleScene {
     const rematches = this.rooms.started.subscribe((roomId) => {
       if (this.store.result() || this.store.lost()) this.startLive(roomId);
     });
+    // The battle over: its end music for a moment, then quiet (the console's goes on into the menus' music).
+    // (Not cancelled with the screen: leaving it by the tab bar mustn't leave the music on.)
+    effect(() => {
+      if (!this.store.result()) return;
+      const battle = untracked(() => this.store.battleId());
+      setTimeout(() => {
+        if (this.store.battleId() === battle && this.store.result()) this.audio.stopMusic();
+      }, END_MUSIC_MS);
+    });
     const hide = this.stage.show({
       draw: (frame) => this.draw(frame),
       input: (action) => (action === 'back' ? (this.back(), true) : (focusInput(this.focus, action) ?? false)),
@@ -152,6 +167,9 @@ export class MobileBattleScene {
     const watching = this.store.watching();
     if (!watching) this.challenges.cancelChallenge();
     this.store.close();
+    // Closing a battle starts the menus' music on the console; the phone's menus have none.
+    this.soundtrack.leave();
+    this.audio.stopMusic();
     void this.router.navigateByUrl(watching ? '/live' : '/play');
   }
 
