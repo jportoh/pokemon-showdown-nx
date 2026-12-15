@@ -87,10 +87,12 @@
               "buildTarget": "pokemon-showdown-nx:build:development"
             },
             "mobile": {
-              "buildTarget": "pokemon-showdown-nx:build:development,mobile"
+              "buildTarget": "pokemon-showdown-nx:build:development,mobile",
+              "proxyConfig": "src/mobile-proxy.json"
             },
             "mobile-production": {
-              "buildTarget": "pokemon-showdown-nx:build:production,mobile"
+              "buildTarget": "pokemon-showdown-nx:build:production,mobile",
+              "proxyConfig": "src/mobile-proxy.json"
             }
           },
           "defaultConfiguration": "development"

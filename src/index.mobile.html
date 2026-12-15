@@ -5,7 +5,7 @@
   <title>Pokémon Showdown NX</title>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#d3e3ee">
+  <meta name="theme-color" content="#5a32c8">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -13,6 +13,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Showdown NX">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <style>
+    /* The phone's typeface, Nunito (SIL OFL, fonts/OFL.txt): the canvas asks for normal and bold, which
+       get its 700 and 900 weights, as the mockup sets them. */
+    @font-face { font-family: Nunito; font-weight: 400; font-display: block; src: url(fonts/nunito-700.ttf) format('truetype'); }
+    @font-face { font-family: Nunito; font-weight: 700; font-display: block; src: url(fonts/nunito-900.ttf) format('truetype'); }
+    html body { font-family: Nunito, Roboto, sans-serif; }
+  </style>
 </head>
 <body>
   <app-root></app-root>

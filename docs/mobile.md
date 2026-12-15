@@ -20,6 +20,12 @@ teams, formats, settings, themes) and the same one-canvas rendering, with its ow
   arrow instead. Everything is portrait, battles included. Touch only.
 - **Touch**: with `STAGE.touchScroll` a tap counts when the finger lifts without moving, and a
   moving finger drags (lists scroll, sliders slide). Taps leave no focus ring (`mobile/ui/touch.ts`).
+- **Look**: the phone has its own (canvas mockup 2, "Juego móvil"), whatever the console's theme
+  setting says. `mobile/ui/phone-theme.ts` stands in for GlTheme (its palette: pale lavender ground,
+  white cards, purple accent) and holds the type colours; `mobile/ui/vivid.ts` draws the pieces
+  (gradient header, raised buttons and chips, cards on a soft shadow, type pills). The typeface is
+  Nunito (SIL OFL), bundled in `src/mobile-public/fonts/`: the canvas asks for normal and bold, which
+  get its 700 and 900 weights; `main.mobile.ts` waits for it before the app starts.
 - **Typing**: the one exception to the canvas-only rule. The phone types with the device's own
   keyboard, not CanvasKeyboard: `mobile/ui/device-keyboard.ts` keeps one invisible text input,
   focused from the tap on a canvas field (`mobile/ui/text-field.ts`), and the canvas draws its text.
@@ -29,7 +35,7 @@ teams, formats, settings, themes) and the same one-canvas rendering, with its ow
 
 Home (mockup B), Teams (the team list and the Pokémon editor: Details, Stats with sliders,
 searchable lists, the team's menu) and Battle (the lobby: formats, team, ladder search, challenges
-sent and received) are built; Live and More are placeholders. A battle found opens a provisional
+sent and received; the popular formats as chips, every format in a sheet) are built; Live and More are placeholders. A battle found opens a provisional
 screen (who, the turn, forfeit) until the portrait battle screen exists. To try it on a
 phone on the same network: `npm run preview:mobile` (the production build, a tenth of the dev build's
 JavaScript) and open the PC's address on port 4300.
@@ -44,3 +50,7 @@ decoder, which froze the screen for a whole sprite sheet (1.6 s at 6x CPU thrott
 takes no gestures of its own (`touch-action: none`), so a finger's moves all reach the canvas. In a browser a guest connects but gets
 no name: Showdown's login server only answers its own site. A packaged app (Capacitor) would ask it
 natively.
+
+Showdown's sprite server sends no CORS header either, so a browser can't read its item icons or the
+sprites not bundled. The dev server proxies them (`src/mobile-proxy.json`, used by `preview:mobile`)
+and `mobile/sprite-proxy.ts` sends those requests there, except in a packaged app.

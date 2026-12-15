@@ -1,7 +1,8 @@
-import { Texture, withAlpha } from '@core/gl/gl-renderer';
+import { Texture } from '@core/gl/gl-renderer';
 import { maskTexture } from '@core/gl/gl-textures';
 import { STAGE } from '@core/gl/stage-size';
 import { UiContext, label, pressed } from '@core/gl/ui/retro-kit';
+import { VIVID } from './phone-theme';
 
 /** The phone's top-level screens, one per tab, as their routes. '' is Home. */
 export type MobileTab = '' | 'play' | 'teams' | 'live' | 'more';
@@ -122,8 +123,8 @@ export function tabName(tab: MobileTab): string {
 
 /**
  * The bar of the phone's five top-level screens, along the bottom: only those screens show it (one
- * opened from them, a battle or a team being edited, has a back arrow instead). The current one is
- * in the accent colour; a tap on another goes there.
+ * opened from them, a battle or a team being edited, has a back arrow instead). White on a soft
+ * shadow; the current one in the accent colour on a lilac pill; a tap on another goes there.
  */
 export class TabBar {
   private icons: Texture[] | null = null;
@@ -133,19 +134,20 @@ export class TabBar {
     const { renderer } = ctx;
     this.icons ??= TABS.map((spec) => maskTexture(renderer, spec.icon));
     const top = STAGE.h - tabBarHeight();
+    renderer.rect(0, top - 6, STAGE.w, tabBarHeight() + 6, { fill: VIVID.cardShadow, softness: 14 });
     renderer.rect(0, top, STAGE.w, tabBarHeight(), { fill: p.panel });
-    renderer.rect(0, top, STAGE.w, 2, { fill: p.outline });
     const width = STAGE.w / TABS.length;
     TABS.forEach((spec, i) => {
-      const box = { x: i * width, y: top + 2, w: width, h: BAR_H - 2 };
+      const box = { x: i * width, y: top, w: width, h: BAR_H };
       const on = spec.tab === active;
       const focused = ctx.focus.control({ id: `tab-${spec.name}`, ...box, accept: () => !on && go(spec.tab) });
       const color = on ? p.accent : p.muted;
       pressed(ctx, `tab-${spec.name}`, box, () => {
-        if (focused) renderer.rect(box.x + 6, box.y + 4, box.w - 12, box.h - 8, { fill: withAlpha(p.select, 0.8), radius: 10 });
+        const pill = { x: box.x + box.w / 2 - 28, y: box.y + 8, w: 56, h: 30 };
+        if (on || focused) renderer.rect(pill.x, pill.y, pill.w, pill.h, { fill: p.select, stroke: focused ? p.focus : undefined, border: focused ? 2 : 0, radius: 15 });
         const icon = this.icons![i];
-        renderer.rect(box.x + (box.w - ICON) / 2, box.y + 10, ICON, ICON, { fill: color, texture: icon });
-        label(ctx, spec.name, box.x + box.w / 2, box.y + 46, { size: 11, bold: on }, color, { align: 'center' }); // fits: five short names in a fifth of 390
+        renderer.rect(box.x + (box.w - ICON) / 2, pill.y + (pill.h - ICON) / 2, ICON, ICON, { fill: color, texture: icon });
+        label(ctx, spec.name, box.x + box.w / 2, box.y + 50, { size: 11, bold: on }, color, { align: 'center' }); // fits: five short names in a fifth of 390
       });
     });
   }
