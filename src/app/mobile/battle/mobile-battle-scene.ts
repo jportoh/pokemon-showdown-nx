@@ -28,6 +28,8 @@ import { SpriteSet, spriteId } from '@shared/utils/sprite-id';
 import { toId } from '@shared/utils/to-id';
 import { PickerSheet, SheetRow, SheetSpec } from '../ui/picker-sheet';
 import { PhoneField } from './phone-field';
+import { conditionColor, conditionTurns } from '@features/battle/state/field-conditions';
+import { FieldCondition } from '@features/battle/models/battle';
 import { CardMove, PokemonCard, drawPokemonSheet } from './pokemon-sheet';
 import { VIVID, typeColour } from '../ui/phone-theme';
 import { backHeader } from '../ui/screen-header';
@@ -37,6 +39,8 @@ import { RAISED_DEPTH, card, chip, ctaStyle, moveKind, plainStyle, raised } from
 const MARGIN = 14;
 /** The command panel under the field: the prompt's row and the moves' 2x2 grid. */
 const PROMPT_H = 52;
+/** A field condition's chip. */
+const CONDITION_H = 22;
 const MOVE_H = 74;
 const PANEL_H = PROMPT_H + 10 + MOVE_H * 2 + 10 + 16;
 const BOX_H = 42;
@@ -229,7 +233,42 @@ export class MobileBattleScene {
       const x = doubles ? MARGIN + i * (colW + 8) : STAGE.w - MARGIN - colW;
       this.statusBox(ctx, { x, y: field.y + field.h - BOX_H - 6, w: colW, h: BOX_H }, `p1${i ? 'b' : 'a'}`, true, choosingSlot === i);
     }
+    this.drawConditions(ctx, field);
     this.field.drawLabels(ctx, ctx.now);
+  }
+
+  /**
+   * What lasts on the field, as small chips with the turns left: under their boxes their side's
+   * (Tailwind, Reflect, hazards) on the left and the whole field's (weather, terrain, rooms) on the
+   * right; over our boxes our side's.
+   */
+  private drawConditions(ctx: UiContext, field: Box): void {
+    const state = this.store.field();
+    const turn = this.store.turn();
+    const text = (c: FieldCondition): string => {
+      const turns = conditionTurns(c, turn);
+      return turns ? `${c.name} ${turns.left}` : c.layers > 1 ? `${c.name} ×${c.layers}` : c.name;
+    };
+    const whole = [state.weather, state.terrain, ...state.rooms].filter((c): c is FieldCondition => !!c);
+    const top = field.y + 6 + BOX_H + 6;
+    let x = MARGIN;
+    for (const c of state.sides.p2) x = this.conditionChip(ctx, c, text(c), x, top, 'left') + 6;
+    let right = STAGE.w - MARGIN;
+    for (const c of whole) right = this.conditionChip(ctx, c, text(c), right, top, 'right') - 6;
+    x = MARGIN;
+    const ownTop = field.y + field.h - BOX_H - 6 - 6 - CONDITION_H;
+    for (const c of state.sides.p1) x = this.conditionChip(ctx, c, text(c), x, ownTop, 'left') + 6;
+  }
+
+  /** One condition: a dark pill with its colour's dot. Returns its far edge. */
+  private conditionChip(ctx: UiContext, condition: FieldCondition, text: string, at: number, y: number, from: 'left' | 'right'): number {
+    const style = { size: 11, bold: true };
+    const w = Math.min(150, ctx.text.measure(text, style) + 28);
+    const x = from === 'left' ? at : at - w;
+    ctx.renderer.rect(x, y, w, CONDITION_H, { fill: [0.06, 0.09, 0.16, 0.78], radius: CONDITION_H / 2 });
+    ctx.renderer.circle(x + 11, y + CONDITION_H / 2, 4, rgba(conditionColor(condition)));
+    label(ctx, text, x + 19, y + CONDITION_H / 2, style, VIVID.white, { maxWidth: w - 25 });
+    return from === 'left' ? x + w : x;
   }
 
   /** A Pokémon's box: its name, HP bar (sliding to a new value), HP (ours exact, theirs in percent) and status. A tap opens its sheet. */
@@ -465,7 +504,8 @@ export class MobileBattleScene {
   /** A chip on the panel's top row, from the right edge leftwards; returns where the next one ends. */
   private headerChip(ctx: UiContext, id: string, text: string, right: number, top: number, accept: () => void): number {
     const w = Math.min(96, ctx.text.measure(text, { size: 14, bold: true }) + 28);
-    chip(ctx, id, { x: right - w, y: top + 4, w, h: 40 + RAISED_DEPTH }, text, false, true, accept);
+    // Its face centred on the title's line, clear of the message box under it.
+    chip(ctx, id, { x: right - w, y: top, w, h: 32 + RAISED_DEPTH }, text, false, true, accept);
     return right - w - 8;
   }
 

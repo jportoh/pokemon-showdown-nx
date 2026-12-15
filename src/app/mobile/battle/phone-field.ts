@@ -1,5 +1,8 @@
 import { computed, effect, inject, untracked } from '@angular/core';
 import { AudioEngine } from '@core/audio/audio-engine';
+import { ChampionsDex } from '@core/dex/champions-dex';
+import { ImagePriority, SpriteBitmaps } from '@core/gl/sprite-bitmaps';
+import { spriteSource } from '@core/gl/sprite-sheets';
 import { GlRenderer, Rgba, Texture, mixRgba, rgba, withAlpha } from '@core/gl/gl-renderer';
 import { GlSprites } from '@core/gl/gl-sprites';
 import { Box, UiContext, label } from '@core/gl/ui/retro-kit';
@@ -17,6 +20,8 @@ import { BattlePokemon, FieldEvent, MoveAction, SlotKey } from '@features/battle
 import { BattleStore } from '@features/battle/state/battle-store';
 import { STATUS } from '@features/battle/state/status-conditions';
 import { battlefieldFor } from '@shared/data/battlefields';
+import { spriteId } from '@shared/utils/sprite-id';
+import { toId } from '@shared/utils/to-id';
 
 // The choreography's lengths and distances, as the console's field (battle-field-scene.ts) has them,
 // scaled to the phone's sprites where they're in pixels. At normal speed: the replay speed divides them.
@@ -44,7 +49,10 @@ const FAINT_MS = 500;
 const FAINT_DROP_PX = 44;
 const SWITCH_MS = 450;
 const SWITCH_PX = 110;
-const IMAGE_WAIT_MS = 1500;
+/** A send-out waits this long at most for its sprite (the phone's network can be slow). */
+const IMAGE_WAIT_MS = 3000;
+const TAILWIND_MS = 1600;
+const TAILWIND_STREAKS = 26;
 const ENTRY_WAIT_MS = 250;
 const MEGA_MS = 900;
 const CONFUSED_MS = 1000;
@@ -64,6 +72,36 @@ const STAT_SOUND_GAP_MS = 400;
 const POP_MS = 180;
 const HP_BAR_MS = 500;
 const WHITE: Rgba = [1, 1, 1, 1];
+
+/** Each weather's moving parts, and how many (about one for every 2,000 px² of a phone's field). */
+type WeatherKind = 'rain' | 'snow' | 'sand' | 'sun' | 'wind' | null;
+const WEATHER_KIND: Record<string, WeatherKind> = {
+  RainDance: 'rain',
+  PrimordialSea: 'rain',
+  Snowscape: 'snow',
+  Snow: 'snow',
+  Hail: 'snow',
+  Sandstorm: 'sand',
+  SunnyDay: 'sun',
+  DesolateLand: 'sun',
+  DeltaStream: 'wind',
+};
+const WEATHER_COUNT: Record<Exclude<WeatherKind, null>, number> = { rain: 90, snow: 70, sand: 90, sun: 0, wind: 14 };
+/** Motes floating up from a terrain, in a brighter shade of its colour. */
+const TERRAIN_MOTES: Record<string, Rgba> = {
+  'Grassy Terrain': rgba('#8ce060'),
+  'Psychic Terrain': rgba('#f080e0'),
+  'Electric Terrain': rgba('#ffe650'),
+  'Misty Terrain': rgba('#ffc0e6'),
+};
+
+interface Mote {
+  x: number;
+  y: number;
+  speed: number;
+  phase: number;
+  size: number;
+}
 
 /** Where the horizon is, as a share of the field's height from its top. */
 const HORIZON = 0.4;
@@ -116,6 +154,13 @@ export class PhoneField {
   private readonly cries = inject(BattleCries);
   private readonly audio = inject(AudioEngine);
   private readonly settings = inject(AppSettings);
+  private readonly dex = inject(ChampionsDex);
+  private readonly bitmaps = inject(SpriteBitmaps);
+  private readonly preloaded = new Set<string>();
+  private weatherKind: WeatherKind = null;
+  private weather: Mote[] = [];
+  private terrainId: string | null = null;
+  private motes: Mote[] = [];
 
   private readonly backdrop = computed(() => BACKDROPS[battlefieldFor(this.store.battleRoom(), this.settings.settings().battlefield)]);
   /** Never aimed: at rest the console's camera draws the backdrop where its field coordinates say. */
@@ -179,11 +224,30 @@ export class PhoneField {
       fill: popup.kind === 'item' ? rgba('#0b7285') : popup.kind === 'notice' ? rgba('#495057') : rgba('#5a32c8'),
       ms: POPUP_MS,
     }));
-    // Team preview's Pokémon cry when they come out: fetched ahead.
+    // Team preview's Pokémon (and their Megas), and their cries, are fetched ahead: a send-out then
+    // has its sprite ready rather than waiting for it.
     effect(() => {
       const { p1, p2 } = this.store.sides();
-      untracked(() => [...p1.preview, ...p2.preview].forEach((species) => this.cries.preload(species)));
+      untracked(() => {
+        p1.preview.forEach((species) => this.preloadWithMegas(species, true));
+        p2.preview.forEach((species) => this.preloadWithMegas(species, false));
+        [...p1.preview, ...p2.preview].forEach((species) => this.cries.preload(species));
+      });
     });
+  }
+
+  /** A species' sprites (ours from the back too) and its Megas', asked for ahead of the field. */
+  private preloadWithMegas(species: string, back: boolean): void {
+    const sprite = this.dex.species(species)?.sprite ?? spriteId(species);
+    const sprites = [sprite, ...this.dex.allMegas.filter((m) => m.base === toId(species)).map((m) => m.sprite)];
+    for (const one of sprites) {
+      for (const b of back ? [true, false] : [false]) {
+        const url = spriteSource(one, b, this.store.spriteSet());
+        if (this.preloaded.has(url)) continue;
+        this.preloaded.add(url);
+        this.bitmaps.request(url, one === sprite ? ImagePriority.Screen : ImagePriority.Ahead);
+      }
+    }
   }
 
   /** The stage's resources, once (the first frame). */
@@ -337,10 +401,137 @@ export class PhoneField {
       renderer.rect(slot.feetX - w / 2 + 3, slot.feetY - h / 2 + 3, w - 6, h - 6, { fill: platform, texture: this.disc! });
     }
     painter.at(null);
+    this.drawMotes(renderer, field, horizon, dt, terrain?.id ?? null, now);
     for (const slot of this.slotList) this.drawPokemon(renderer, slot, now);
     this.effects.draw(renderer);
     renderer.originX = baseX;
+    this.drawWeather(renderer, field, dt, weather ? (WEATHER_KIND[weather.id] ?? null) : null, now);
     renderer.clip(null);
+  }
+
+  /** A terrain's motes, floating up from the ground. */
+  private drawMotes(renderer: GlRenderer, field: Box, horizon: number, dt: number, terrain: string | null, now: number): void {
+    const color = terrain ? TERRAIN_MOTES[terrain] : null;
+    if (terrain !== this.terrainId) {
+      this.terrainId = terrain;
+      this.motes = color ? Array.from({ length: 22 }, () => this.newMote(field, horizon, true)) : [];
+    }
+    if (!color) return;
+    for (const mote of this.motes) {
+      mote.y -= mote.speed * dt;
+      if (mote.y < horizon - 30) Object.assign(mote, this.newMote(field, horizon, false));
+      const sway = Math.sin(now / 600 + mote.phase) * 6;
+      const fade = Math.min(1, (mote.y - (horizon - 30)) / 50);
+      glowDot(renderer, mote.x + sway, mote.y, mote.size, color, 0.8 * fade, true);
+    }
+  }
+
+  private newMote(field: Box, horizon: number, anywhere: boolean): Mote {
+    return {
+      x: field.x + Math.random() * field.w,
+      y: anywhere ? horizon + Math.random() * (field.y + field.h - horizon) : field.y + field.h + 10,
+      speed: 16 + Math.random() * 24,
+      phase: Math.random() * 10,
+      size: 2.5 + Math.random() * 3,
+    };
+  }
+
+  /** Rain, snow, sand, sun rays or wind across the field, as the console's (scaled to the phone). */
+  private drawWeather(renderer: GlRenderer, field: Box, dt: number, kind: WeatherKind, now: number): void {
+    if (kind !== this.weatherKind) {
+      this.weatherKind = kind;
+      this.weather = Array.from({ length: kind ? WEATHER_COUNT[kind] : 0 }, () => ({
+        x: field.x + Math.random() * field.w,
+        y: field.y + Math.random() * field.h,
+        speed: 0.6 + Math.random() * 0.6,
+        phase: Math.random() * 10,
+        size: 1 + Math.random(),
+      }));
+    }
+    const { x: left, y: top, w, h } = field;
+    const t = now / 1000;
+    switch (kind) {
+      case 'rain':
+        renderer.rect(left, top, w, h, { fill: [0.1, 0.15, 0.25, 0.14] });
+        for (const drop of this.weather) {
+          drop.y += 700 * drop.speed * dt;
+          drop.x -= 160 * drop.speed * dt;
+          if (drop.y > top + h + 20) {
+            drop.y = top - 20;
+            drop.x = left + Math.random() * (w + 120);
+          }
+          if (drop.x < left - 20) drop.x += w + 40;
+          renderer.rect(drop.x - 1, drop.y - 10, 2, 18 * drop.speed, { fill: [0.85, 0.9, 1, 0.6], radius: 1, angle: 0.24 });
+        }
+        return;
+      case 'snow':
+        for (const flake of this.weather) {
+          flake.y += 50 * flake.speed * dt;
+          if (flake.y > top + h + 10) {
+            flake.y = top - 10;
+            flake.x = left + Math.random() * w;
+          }
+          glowDot(renderer, flake.x + Math.sin(t * 1.5 + flake.phase) * 12, flake.y, 2 * flake.size + 1, WHITE, 0.9, false);
+        }
+        return;
+      case 'sand':
+        renderer.rect(left, top, w, h, { fill: [0.85, 0.7, 0.4, 0.16] });
+        for (const grain of this.weather) {
+          grain.x += 300 * grain.speed * dt;
+          grain.y += Math.sin(t * 3 + grain.phase) * 20 * dt;
+          if (grain.x > left + w + 10) {
+            grain.x = left - 10;
+            grain.y = top + Math.random() * h;
+          }
+          renderer.rect(grain.x, grain.y, 5 * grain.size, 1.6 * grain.size, { fill: [0.7, 0.55, 0.3, 0.7], radius: grain.size });
+        }
+        return;
+      case 'sun':
+        renderer.rect(left, top, w, h, { fill: [1, 0.8, 0.4, 0.06], additive: true });
+        for (let i = 0; i < 4; i++) {
+          const x = left + 30 + i * (w / 3.5) + Math.sin(t * 0.6 + i * 1.7) * 14;
+          const alpha = 0.1 + 0.06 * Math.sin(t * 1.3 + i);
+          renderer.rect(x - 24, top - 80, 48, h + 160, { fill: [1, 0.95, 0.75, alpha], radius: 24, softness: 24, angle: 0.35, additive: true });
+        }
+        glowDot(renderer, left + 30, top + 20, 80, [1, 0.95, 0.7, 1], 0.5, true);
+        return;
+      case 'wind':
+        for (const gust of this.weather) {
+          gust.x += 420 * gust.speed * dt;
+          if (gust.x > left + w + 120) {
+            gust.x = left - 120;
+            gust.y = top + Math.random() * h;
+          }
+          renderer.rect(gust.x, gust.y, 100, 3, { fill: [0.85, 0.92, 1, 0.45], radius: 2, softness: 2, additive: true });
+        }
+        return;
+      default:
+        return;
+    }
+  }
+
+  /**
+   * Tailwind, drawn for a portrait field (the console's gusts blow sideways across a wide one): streaks
+   * of wind rush up the field from our side towards theirs, or down from theirs towards ours.
+   */
+  private tailwind(side: string): void {
+    const box = this.box;
+    const up = side === 'p1';
+    const streaks = Array.from({ length: TAILWIND_STREAKS }, (_, i) => ({
+      x: box.x + ((i * 0.618 + 0.1) % 1) * box.w,
+      delay: ((i * 0.37) % 1) * 0.45,
+      length: 46 + ((i * 29) % 48),
+    }));
+    this.effects.tween(TAILWIND_MS, (r, q) => {
+      for (const streak of streaks) {
+        const p = (q - streak.delay) / 0.55;
+        if (p <= 0 || p >= 1) continue;
+        const travel = box.h + streak.length * 2;
+        const y = up ? box.y + box.h + streak.length - p * travel : box.y - streak.length * 2 + p * travel;
+        const alpha = Math.sin(p * Math.PI) * 0.85;
+        r.rect(streak.x + (up ? 1 : -1) * p * 24, y, 5, streak.length, { fill: [0.88, 0.94, 1, alpha], radius: 2, softness: 2, angle: up ? 0.12 : -0.12, additive: true });
+      }
+    });
   }
 
   /** The labels over the Pokémon: drawn after the boxes, so they go over everything on the field. */
@@ -360,11 +551,11 @@ export class PhoneField {
       const cx = Math.min(this.box.x + this.box.w - w / 2 - 6, Math.max(this.box.x + w / 2 + 6, slot.left + slot.size / 2));
       const headY = slot.top + slot.size * (slot.own ? 0.25 : 0.2);
       const y = headY - h - level * (h + 4) - (item.rise ? Math.min(1, age / 600) * 10 : 0);
-      const k = 0.7 + 0.3 * easeOut(pop);
+      const k = 0.85 + 0.15 * easeOut(pop);
       const alpha = Math.min(1, (item.until - now) / 200);
       ctx.renderer.rect(cx - (w * k) / 2, y + 3, w * k, h * k, { fill: [0, 0, 0, 0.2 * alpha], radius: 14, softness: 6 });
       ctx.renderer.rect(cx - (w * k) / 2, y, w * k, h * k, { fill: withAlpha(item.fill, alpha), stroke: withAlpha(WHITE, alpha), border: 2, radius: 14 });
-      if (pop >= 1) label(ctx, item.text, cx, y + h / 2, style, withAlpha(item.ink, alpha), { align: 'center', maxWidth: 220 });
+      label(ctx, item.text, cx, y + h / 2, style, withAlpha(item.ink, alpha), { align: 'center', maxWidth: 220 });
     }
   }
 
@@ -500,10 +691,16 @@ export class PhoneField {
     return { x: Math.round(slot.left + slot.size / 2), y: Math.round(slot.top + slot.size * 0.24) };
   }
 
-  private pending(slot: PhoneSlot | undefined): () => boolean {
-    const sprite = slot?.pokemon?.sprite ?? '';
-    const own = !!slot?.own;
-    return () => !this.sprites?.pending(sprite, own, this.store.spriteSet());
+  /**
+   * Whether the slot's sprite is ready, read when asked (not when the event came): the Pokémon a
+   * send-out brings can reach the slot after the event, and an empty sprite would count as ready.
+   */
+  private pending(key: SlotKey): () => boolean {
+    return () => {
+      const slot = this.slotData(key);
+      const sprite = slot?.pokemon?.sprite;
+      return !!sprite && !!this.sprites && !this.sprites.pending(sprite, slot.own, this.store.spriteSet());
+    };
   }
 
   private playEvent(event: FieldEvent): void {
@@ -552,7 +749,7 @@ export class PhoneField {
             }
             if (!leaving) v.bright = 1 + 1.5 * (1 - p);
           },
-          leaving ? { done: () => this.withdrawn.add(event.slot) } : { waitFor: this.pending(slot) },
+          leaving ? { done: () => this.withdrawn.add(event.slot) } : { waitFor: this.pending(event.slot) },
         );
         return;
       }
@@ -575,7 +772,7 @@ export class PhoneField {
             const glow = (1 - p) * (0.5 + 0.5 * Math.cos(p * 4 * Math.PI));
             v.bright = 1 + 3 * glow;
           },
-          { waitFor: this.pending(slot) },
+          { waitFor: this.pending(event.slot) },
         );
         return;
       }
@@ -690,14 +887,7 @@ export class PhoneField {
       return;
     }
     if (pattern === 'room') effects.roomPulse(action.move, action.type);
-    if (pattern === 'tailwind') {
-      const side = action.attacker.slice(0, 2);
-      const ys = this.slotList
-        .filter((s) => s.key.startsWith(side))
-        .map((s) => this.effectPoint(s.key)?.y)
-        .filter((y): y is number => y !== undefined);
-      if (ys.length > 0) effects.gusts(side === 'p1', Math.min(...ys) - size * 0.3, Math.max(...ys) + size * 0.2, size);
-    }
+    if (pattern === 'tailwind') this.tailwind(action.attacker.slice(0, 2));
     this.lunge(
       action,
       () => {

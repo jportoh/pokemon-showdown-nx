@@ -70,6 +70,8 @@ export interface RaisedStyle {
   ink: Rgba;
   size: number;
   radius?: number;
+  /** An outline round the face: a white button on a white panel would show only its shadow. */
+  edge?: Rgba;
 }
 
 /**
@@ -88,8 +90,8 @@ export function raised(ctx: UiContext, id: string, box: Box, text: string, style
     renderer.rect(face.x, y, face.w, face.h, {
       fill: enabled ? style.fill : p.button,
       fillEnd: enabled ? style.fillEnd : undefined,
-      stroke: focused ? p.focus : undefined,
-      border: focused ? 3 : 0,
+      stroke: focused ? p.focus : enabled ? style.edge : undefined,
+      border: focused ? 3 : enabled && style.edge ? 1.5 : 0,
       radius,
     });
     label(ctx, text, face.x + face.w / 2, y + face.h / 2, { size: style.size, bold: true }, enabled ? style.ink : withAlpha(p.muted, 0.8), {
@@ -106,7 +108,7 @@ export function ctaStyle(size = 22): RaisedStyle {
 
 /** A secondary button: white on a lilac shadow. */
 export function plainStyle(ctx: UiContext, size = 15): RaisedStyle {
-  return { fill: ctx.palette.panel, shadow: VIVID.buttonShadow, ink: ctx.palette.ink, size, radius: 16 };
+  return { fill: ctx.palette.panel, shadow: VIVID.buttonShadow, ink: ctx.palette.ink, size, radius: 16, edge: VIVID.buttonShadow };
 }
 
 /** A pill chip: purple when chosen, white otherwise, both raised. `box.h` includes its shadow; `hit` is the part a tap counts on. */
@@ -114,7 +116,7 @@ export function chip(ctx: UiContext, id: string, box: Box, text: string, on: boo
   const p = ctx.palette;
   const style: RaisedStyle = on
     ? { fill: p.accent, shadow: VIVID.accentShadow, ink: VIVID.white, size: 14, radius: (box.h - RAISE) / 2 }
-    : { fill: p.panel, shadow: VIVID.buttonShadow, ink: p.ink, size: 14, radius: (box.h - RAISE) / 2 };
+    : { fill: p.panel, shadow: VIVID.buttonShadow, ink: p.ink, size: 14, radius: (box.h - RAISE) / 2, edge: VIVID.buttonShadow };
   raised(ctx, id, box, text, style, enabled || on, accept, hit);
 }
 
