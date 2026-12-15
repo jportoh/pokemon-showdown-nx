@@ -1,27 +1,34 @@
 import { Component, DestroyRef, computed, inject, linkedSignal, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { CanvasFocus, focusInput } from '@core/gl/canvas-ui';
-import { Rgba, mixRgba, rgba, withAlpha } from '@core/gl/gl-renderer';
+import { rgba, withAlpha } from '@core/gl/gl-renderer';
 import { GlStage, StageFrame } from '@core/gl/gl-stage';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
 import { STAGE } from '@core/gl/stage-size';
 import { GlTheme } from '@core/gl/ui/gl-theme';
 import { Box, UiContext, label, paragraph, pressed } from '@core/gl/ui/retro-kit';
+import { statRows } from '@core/dex/generations';
 import { moveInfo } from '@core/dex/moves';
+import { abilityName, itemName } from '@core/dex/names';
 import { barColor } from '@features/battle/gl/hp-bar';
 import { ShowdownBattleConnection } from '@features/battle/live/showdown-battle-connection';
 import { SpectateBattleConnection } from '@features/battle/live/spectate-battle-connection';
 import { ReplayBattleConnection } from '@features/battle/replay/replay-battle-connection';
-import { BattleLogEntry, BattlePokemon, BattleRequest, RequestMove } from '@features/battle/models/battle';
+import { pokemonInfoView } from '@features/battle/gl/screen/pokemon-info-view';
+import { BattleLogEntry, BattleRequest, RequestMove, SideId, SlotKey } from '@features/battle/models/battle';
 import { BattleChoices, TargetOption } from '@features/battle/state/battle-choices';
 import { BattleSession } from '@features/battle/state/battle-session';
+import { PokemonInspection } from '@features/battle/state/pokemon-inspection';
 import { BattleStore, parseCondition, timerSecondsLeft } from '@features/battle/state/battle-store';
 import { STATUS } from '@features/battle/state/status-conditions';
 import { BattleRooms } from '@features/connection/battle-rooms';
 import { ShowdownChallenges } from '@features/connection/showdown-challenges';
 import { ShowdownLogin } from '@features/connection/showdown-login';
 import { SpriteSet, spriteId } from '@shared/utils/sprite-id';
+import { toId } from '@shared/utils/to-id';
 import { PickerSheet, SheetRow, SheetSpec } from '../ui/picker-sheet';
+import { PhoneField } from './phone-field';
+import { CardMove, PokemonCard, drawPokemonSheet } from './pokemon-sheet';
 import { VIVID, typeColour } from '../ui/phone-theme';
 import { backHeader } from '../ui/screen-header';
 import { tap } from '../ui/touch';
@@ -32,15 +39,9 @@ const MARGIN = 14;
 const PROMPT_H = 52;
 const MOVE_H = 74;
 const PANEL_H = PROMPT_H + 10 + MOVE_H * 2 + 10 + 16;
-const BOX_H = 44;
-const FOE_SPRITE = 112;
-const OWN_SPRITE = 132;
-const SKY_TOP: Rgba = rgba('#cfe0ff');
-const SKY_BOTTOM: Rgba = rgba('#f3efff');
-const PLATFORM: Rgba = rgba('#b9c7ee');
-const PLATFORM_RIM: Rgba = rgba('#9fb0e2');
+const BOX_H = 42;
 
-type Sheet = 'switch' | 'menu' | 'forfeit' | null;
+type Sheet = 'switch' | 'menu' | 'forfeit' | 'team' | 'info' | null;
 
 /**
  * The battle, in portrait (mockup "dobles en vertical"): under the header, the field from the
@@ -68,6 +69,13 @@ export class MobileBattleScene {
   private readonly challenges = inject(ShowdownChallenges);
   protected readonly store = inject(BattleStore);
   protected readonly choices = inject(BattleChoices);
+  private readonly inspection = inject(PokemonInspection);
+  /** The field: backdrop, Pokémon and the console's animations, laid out in portrait. */
+  private readonly field = new PhoneField();
+  /** The team member whose sheet is open (its side, and its place in the side's team), and whether it came from the team list. */
+  private readonly inspected = signal<{ side: SideId; index: number; fromTeam: boolean } | null>(null);
+  /** The team list's side. */
+  private readonly teamSide = signal<SideId>('p1');
 
   private readonly focus = new CanvasFocus();
   private readonly sheetView = new PickerSheet();
@@ -113,6 +121,7 @@ export class MobileBattleScene {
     inject(DestroyRef).onDestroy(() => {
       hide();
       rematches.unsubscribe();
+      this.field.stop();
     });
   }
 
@@ -127,7 +136,8 @@ export class MobileBattleScene {
 
   /** The back arrow (or B): closes what's open, steps back a choice, else goes to the lobby with the battle kept. */
   private back(): void {
-    if (this.sheet()) this.sheet.set(null);
+    if (this.sheet() === 'info' && this.inspected()?.fromTeam) this.sheet.set('team');
+    else if (this.sheet()) this.sheet.set(null);
     else if (this.store.watching()) this.leave();
     else if (this.choices.pendingMove()) this.choices.back();
     else if (this.over) this.leave();
@@ -169,7 +179,7 @@ export class MobileBattleScene {
     } else if (this.previewRequest() || this.store.teamPreview()) {
       this.drawTeamPreview(ctx, field, panelTop);
     } else {
-      this.drawField(ctx, field);
+      this.drawField(ctx, field, frame.dt);
       this.drawPanel(ctx, panelTop);
     }
     this.drawSheet(ctx, frame.dt);
@@ -187,118 +197,159 @@ export class MobileBattleScene {
     return parts.filter(Boolean).join(' · ');
   }
 
-  /** The sky, the opponent's boxes and Pokémon, the message, ours. */
-  private drawField(ctx: UiContext, field: Box): void {
-    const { renderer } = ctx;
-    renderer.clip(field);
-    // The sky, top to foot, in bands (the renderer's gradients run sideways).
-    const bands = 24;
-    const bandH = (field.h + 30) / bands;
-    for (let i = 0; i < bands; i++) renderer.rect(field.x, field.y - 30 + i * bandH, field.w, bandH + 1, { fill: mixRgba(SKY_TOP, SKY_BOTTOM, i / (bands - 1)) });
-    renderer.clip(null);
-
-    const { p1, p2 } = this.store.sides();
+  /**
+   * The field (PhoneField: the backdrop, the Pokémon and their animations), the opponent's status
+   * boxes along its top and ours along its foot. A tap on a Pokémon or its box opens its sheet; while a
+   * move's target is picked, the ones it can hit are ringed and take the tap instead.
+   */
+  private drawField(ctx: UiContext, field: Box, dt: number): void {
+    this.field.draw(ctx, field, ctx.now, dt);
     const doubles = this.store.gameType() === 'doubles';
     const targets = this.over ? [] : this.choices.targetOptions();
     const choosingSlot = this.over || this.choices.pendingMove() ? null : this.choices.slot();
-    const columns = doubles ? 2 : 1;
-    const colW = (STAGE.w - MARGIN * 2 - 8 * (columns - 1)) / columns;
 
-    // The opponent: theirs face us at the top, their right-hand Pokémon (slot 2) on our left.
-    const foeOrder = doubles ? [1, 0] : [0];
-    const foeBoxY = field.y + 6;
-    const foeSpriteY = foeBoxY + BOX_H + 8;
-    foeOrder.forEach((slot, i) => {
-      const pokemon = p2.active[slot] ?? null;
-      const x = MARGIN + i * (colW + 8);
-      this.statusBox(ctx, { x, y: foeBoxY, w: colW, h: BOX_H }, pokemon, false, false);
-      const cx = doubles ? x + colW / 2 + 14 : STAGE.w * 0.62;
-      const target = targets.find((t) => t.foe && t.target === slot + 1);
-      this.fieldSprite(ctx, `foe-${slot}`, pokemon, cx, foeSpriteY, FOE_SPRITE, false, target);
-    });
-
-    // Ours, from the back, at the foot.
-    const ownBoxY = field.y + field.h - BOX_H - 6;
-    const ownSpriteY = ownBoxY - OWN_SPRITE + 4;
-    const ownOrder = doubles ? [0, 1] : [0];
-    ownOrder.forEach((slot, i) => {
-      const pokemon = p1.active[slot] ?? null;
-      const x = MARGIN + i * (colW + 8);
-      const cx = doubles ? x + colW / 2 - 14 : STAGE.w * 0.36;
-      const target = targets.find((t) => !t.foe && t.target === -(slot + 1));
-      this.fieldSprite(ctx, `own-${slot}`, pokemon, cx, ownSpriteY, OWN_SPRITE, true, target);
-      this.statusBox(ctx, { x, y: ownBoxY, w: colW, h: BOX_H }, pokemon, true, choosingSlot === slot);
-    });
-
-    // The latest message, between the two sides.
-    const entry = latestMessage(this.store.log());
-    if (entry) {
-      const middle = (foeSpriteY + FOE_SPRITE + ownSpriteY) / 2;
-      const w = STAGE.w - MARGIN * 2;
-      const lines = ctx.text.wrap(entry.text, { size: 14, bold: true }, w - 28).slice(0, 2);
-      const h = 18 + lines.length * 19;
-      renderer.rect(MARGIN, middle - h / 2, w, h, { fill: withAlpha(VIVID.white, 0.82), radius: 16 });
-      lines.forEach((line, i) =>
-        label(ctx, line, STAGE.w / 2, middle - ((lines.length - 1) * 19) / 2 + i * 19, { size: 14, bold: true }, ctx.palette.ink, { align: 'center', maxWidth: w - 28 }),
-      );
+    for (const slot of this.field.slots) {
+      if (!slot.pokemon || !this.field.visible(slot.key)) continue;
+      const index = slot.key[2] === 'b' ? 1 : 0;
+      const target = targets.find((t) => (slot.own ? !t.foe && t.target === -(index + 1) : t.foe && t.target === index + 1));
+      const hit = { x: slot.left + slot.size * 0.15, y: slot.top + slot.size * 0.2, w: slot.size * 0.7, h: slot.size * 0.72 };
+      if (target?.allowed) this.targetRing(ctx, slot.key, hit, target);
+      else ctx.focus.control({ id: `info-${slot.key}`, ...hit, accept: () => this.openInfo(slot.key) });
     }
+
+    // The boxes: theirs along the top (their first Pokémon on our right), ours along the foot.
+    const columns = doubles ? 2 : 1;
+    const colW = doubles ? (STAGE.w - MARGIN * 2 - 8) / 2 : 210;
+    const foeOrder = doubles ? [1, 0] : [0];
+    foeOrder.forEach((index, i) => {
+      const x = doubles ? MARGIN + i * (colW + 8) : MARGIN;
+      this.statusBox(ctx, { x, y: field.y + 6, w: colW, h: BOX_H }, `p2${index ? 'b' : 'a'}`, false, false);
+    });
+    for (let i = 0; i < columns; i++) {
+      const x = doubles ? MARGIN + i * (colW + 8) : STAGE.w - MARGIN - colW;
+      this.statusBox(ctx, { x, y: field.y + field.h - BOX_H - 6, w: colW, h: BOX_H }, `p1${i ? 'b' : 'a'}`, true, choosingSlot === i);
+    }
+    this.field.drawLabels(ctx, ctx.now);
   }
 
-  /** A Pokémon's box: its name, HP bar, HP (ours exact, theirs in percent) and status. */
-  private statusBox(ctx: UiContext, box: Box, pokemon: BattlePokemon | null, own: boolean, choosing: boolean): void {
+  /** A Pokémon's box: its name, HP bar (sliding to a new value), HP (ours exact, theirs in percent) and status. A tap opens its sheet. */
+  private statusBox(ctx: UiContext, box: Box, key: SlotKey, own: boolean, choosing: boolean): void {
+    const pokemon = this.store.sides()[own ? 'p1' : 'p2'].active[key[2] === 'b' ? 1 : 0];
     if (!pokemon) return;
     const p = ctx.palette;
     const { renderer } = ctx;
-    renderer.rect(box.x, box.y + 3, box.w, box.h, { fill: VIVID.cardShadow, radius: 12, softness: 8 });
-    renderer.rect(box.x, box.y, box.w, box.h, { fill: p.panel, stroke: choosing ? p.accent : undefined, border: choosing ? 3 : 0, radius: 12 });
-    const fraction = pokemon.maxHp ? pokemon.hp / pokemon.maxHp : 0;
-    const hpText = pokemon.fainted ? 'Fainted' : own && !this.store.watching() ? `${pokemon.hp}/${pokemon.maxHp}` : `${Math.ceil(fraction * 100)}%`;
-    const hpW = Math.min(70, ctx.text.measure(hpText, { size: 11 }) + 2);
-    const status = STATUS[pokemon.status];
-    const statusW = status ? 34 : 0;
-    label(ctx, pokemon.name, box.x + 10, box.y + 15, { size: 13, bold: true }, p.ink, { maxWidth: box.w - 24 - hpW - statusW });
-    if (status) {
-      const sx = box.x + box.w - 10 - hpW - statusW;
-      renderer.rect(sx, box.y + 8, 30, 14, { fill: rgba(status.color), radius: 7 });
-      label(ctx, status.text, sx + 15, box.y + 15, { size: 9, bold: true }, VIVID.white, { align: 'center' }); // fits: three capitals
-    }
-    label(ctx, hpText, box.x + box.w - 10, box.y + 15, { size: 11 }, p.muted, { align: 'right', maxWidth: 70 });
-    const bar = { x: box.x + 10, y: box.y + 28, w: box.w - 20, h: 7 };
-    renderer.rect(bar.x, bar.y, bar.w, bar.h, { fill: p.segmentFree, radius: 4 });
-    if (fraction > 0) renderer.rect(bar.x, bar.y, Math.max(7, bar.w * fraction), bar.h, { fill: rgba(barColor(fraction)), radius: 4 });
+    const id = `box-${key}`;
+    ctx.focus.control({ id, ...box, accept: () => this.openInfo(key) });
+    pressed(ctx, id, box, () => {
+      renderer.rect(box.x, box.y + 3, box.w, box.h, { fill: VIVID.cardShadow, radius: 12, softness: 8 });
+      renderer.rect(box.x, box.y, box.w, box.h, { fill: withAlpha(p.panel, 0.94), stroke: choosing ? p.accent : undefined, border: choosing ? 3 : 0, radius: 12 });
+      const fraction = this.field.hpShown(key, pokemon, ctx.now);
+      const exact = own && !this.store.watching();
+      const hpText = pokemon.fainted ? 'Fainted' : exact ? `${Math.round(fraction * pokemon.maxHp)}/${pokemon.maxHp}` : `${Math.ceil(fraction * 100)}%`;
+      const hpW = Math.min(70, ctx.text.measure(hpText, { size: 11, bold: true }) + 2);
+      const status = STATUS[pokemon.status];
+      const statusW = status ? 34 : 0;
+      const name = `${pokemon.name}${pokemon.level !== 100 && pokemon.level !== 50 ? ` L${pokemon.level}` : ''}`;
+      label(ctx, name, box.x + 10, box.y + 14, { size: 13, bold: true }, p.ink, { maxWidth: box.w - 24 - hpW - statusW });
+      if (status) {
+        const sx = box.x + box.w - 10 - hpW - statusW;
+        renderer.rect(sx, box.y + 7, 30, 14, { fill: rgba(status.color), radius: 7 });
+        label(ctx, status.text, sx + 15, box.y + 14, { size: 9, bold: true }, VIVID.white, { align: 'center' }); // fits: three capitals
+      }
+      label(ctx, hpText, box.x + box.w - 10, box.y + 14, { size: 11, bold: true }, p.muted, { align: 'right', maxWidth: 70 });
+      const bar = { x: box.x + 10, y: box.y + 26, w: box.w - 20, h: 8 };
+      renderer.rect(bar.x, bar.y, bar.w, bar.h, { fill: p.segmentFree, radius: 4 });
+      if (fraction > 0) renderer.rect(bar.x, bar.y, Math.max(8, bar.w * fraction), bar.h, { fill: rgba(barColor(fraction)), radius: 4 });
+    });
   }
 
-  /**
-   * A Pokémon on its platform, centred on `cx` from `y` down. While a move's target is picked, the
-   * ones it can hit pulse and take a tap.
-   */
-  private fieldSprite(ctx: UiContext, id: string, pokemon: BattlePokemon | null, cx: number, y: number, size: number, back: boolean, target?: TargetOption): void {
+  /** A Pokémon the move can hit, while its target is picked: a pulsing ring and a tag; a tap picks it. */
+  private targetRing(ctx: UiContext, key: SlotKey, box: Box, target: TargetOption): void {
     const { renderer } = ctx;
-    const platformW = size * 1.25;
-    renderer.rect(cx - platformW / 2, y + size - 26, platformW, 34, { fill: PLATFORM, stroke: PLATFORM_RIM, border: 2, radius: 17 });
-    if (!pokemon || pokemon.fainted) return;
-    const box = { x: cx - size / 2, y, w: size, h: size };
-    const draw = (): void => {
-      const texture = ctx.images.sprite(pokemon.sprite, back, ImagePriority.Screen, this.store.spriteSet() as SpriteSet);
-      if (!texture) return;
-      renderer.rect(box.x, box.y, box.w, box.h, { fill: [1, 1, 1, 1], texture, uv: texture.uv ?? [0, 0, 1, 1] });
-    };
-    if (!target?.allowed) {
-      draw();
-      return;
-    }
     const pulse = 0.5 + 0.5 * Math.sin(ctx.now / 220);
-    const ring = { x: box.x - 6, y: box.y - 6, w: box.w + 12, h: box.h + 12 };
-    ctx.focus.control({ id: `target-${id}`, ...ring, accept: () => this.choices.chooseTarget(target.target) });
-    pressed(ctx, `target-${id}`, ring, () => {
-      renderer.rect(ring.x, ring.y, ring.w, ring.h, { fill: withAlpha(VIVID.white, 0.35 + pulse * 0.2), stroke: target.foe ? VIVID.ctaFrom : ctx.palette.accent, border: 4, radius: ring.w / 2 });
-      draw();
+    const ring = { x: box.x - 8, y: box.y - 8, w: box.w + 16, h: box.h + 16 };
+    const colour = target.foe ? VIVID.ctaFrom : ctx.palette.accent;
+    ctx.focus.control({ id: `target-${key}`, ...ring, accept: () => this.choices.chooseTarget(target.target) });
+    pressed(ctx, `target-${key}`, ring, () => {
+      renderer.rect(ring.x, ring.y, ring.w, ring.h, { fill: withAlpha(VIVID.white, 0.12 + pulse * 0.12), stroke: withAlpha(colour, 0.7 + pulse * 0.3), border: 4, radius: Math.min(ring.w, ring.h) / 2 });
       const tag = target.foe ? 'Tap' : 'Ally';
       // Under theirs; over ours, whose status box sits under them.
-      const tagY = target.foe ? ring.y + ring.h - 12 : ring.y - 10;
-      renderer.rect(box.x + box.w / 2 - 24, tagY, 48, 22, { fill: target.foe ? VIVID.ctaFrom : ctx.palette.accent, radius: 11 });
-      label(ctx, tag, box.x + box.w / 2, tagY + 11, { size: 12, bold: true }, VIVID.white, { align: 'center' }); // fits: one short word
+      const tagY = target.foe ? ring.y + ring.h - 14 : ring.y - 10;
+      renderer.rect(ring.x + ring.w / 2 - 26, tagY, 52, 24, { fill: colour, radius: 12 });
+      label(ctx, tag, ring.x + ring.w / 2, tagY + 12, { size: 13, bold: true }, VIVID.white, { align: 'center' }); // fits: one short word
     });
+  }
+
+  // ---------------------------------------------------------------- Pokémon sheets
+
+  /** Opens the sheet of the Pokémon in a place on the field. */
+  private openInfo(key: SlotKey): void {
+    const side = key.slice(0, 2) as SideId;
+    const pokemon = this.store.sides()[side].active[key[2] === 'b' ? 1 : 0];
+    if (!pokemon) return;
+    const team = this.inspection.teams()[side];
+    let index = team.findIndex((entry) => entry.member.seen?.ident === pokemon.ident);
+    if (index < 0) index = team.findIndex((entry) => entry.member.active && toId(entry.member.species) === toId(pokemon.species));
+    if (index < 0) return;
+    this.inspected.set({ side, index, fromTeam: false });
+    this.sheet.set('info');
+  }
+
+  private openTeams(): void {
+    this.teamSide.set('p1');
+    this.sheetView.reset();
+    this.sheet.set('team');
+  }
+
+  /** What the open sheet shows of its Pokémon: the battle's knowledge, and for ours (while playing) our own request's. */
+  private infoCard(): PokemonCard | null {
+    const target = this.inspected();
+    if (!target) return null;
+    const entry = this.inspection.teams()[target.side][target.index];
+    if (!entry) return null;
+    const { member } = entry;
+    const gen = this.store.gen();
+    const owner = this.store.sides()[target.side].name;
+    const view = pokemonInfoView(entry, owner, gen);
+    const seen = member.seen;
+    const own = target.side === 'p1' && !this.store.watching();
+    const request = own
+      ? this.store.request()?.side.pokemon.find((p) => (seen && p.ident === seen.ident) || toId(p.details.split(',')[0]) === toId(member.species))
+      : undefined;
+    const condition = request ? parseCondition(request.condition, 100) : null;
+    const rows = statRows(gen);
+    const moves: CardMove[] = request
+      ? request.moves.map((id) => {
+          const info = moveInfo(id, gen);
+          return { name: info?.name ?? id, type: info?.type ?? '', category: info?.category ?? '' };
+        })
+      : view.moves.map((move) => {
+          const info = move.known ? moveInfo(move.name, gen) : null;
+          return { name: move.name, type: info?.type ?? '', category: info?.category ?? '' };
+        });
+    const hp = condition ? (condition.maxHp ? condition.hp / condition.maxHp : 0) : seen ? (seen.fainted || !seen.maxHp ? 0 : seen.hp / seen.maxHp) : null;
+    const status = view.status ?? (condition?.status ? STATUS[condition.status] : null) ?? null;
+    return {
+      sprite: seen?.sprite ?? spriteId(member.species),
+      name: view.name,
+      subtitle: [owner ? `${owner}'s` : '', view.subtitle].filter(Boolean).join(' · '),
+      types: seen?.tera ? [seen.tera] : view.types.map((type) => type.text),
+      tera: !!seen?.tera,
+      hp,
+      hpText: condition ? (condition.hp > 0 ? `${condition.hp}/${condition.maxHp} HP` : 'Fainted') : (view.hp ? `${view.hp.text} HP` : 'Not seen yet'),
+      status: status ? { text: status.text, color: status.color } : null,
+      note: view.note,
+      stats: view.stats.map((stat, i) => {
+        const id = rows[i]?.id;
+        const real = id === 'hp' ? condition?.maxHp : id ? request?.stats?.[id] : undefined;
+        return { label: stat.label, base: stat.value, stage: stat.stage, real };
+      }),
+      item: request ? (request.item ? itemName(request.item) : 'No item') : view.item,
+      itemId: request ? request.item : view.itemId,
+      ability: request ? abilityName(request.ability ?? request.baseAbility ?? '') : view.ability,
+      moves,
+      movesSeen: !request && !entry.sheet,
+    };
   }
 
   // ---------------------------------------------------------------- the panel
@@ -388,27 +439,50 @@ export class MobileBattleScene {
     });
   }
 
-  /** While the turn plays or the opponent chooses: what we chose and the last few messages; Undo while it can. */
+  /**
+   * While the turn plays or the opponent chooses: the battle's latest message in a box (as the games
+   * show it, under the field), what we chose, Undo while it can and Teams.
+   */
   private drawWaiting(ctx: UiContext, body: Box): void {
     const p = ctx.palette;
     const waiting = !!this.store.request()?.wait || this.choices.submitted().length > 0;
     const rival = this.store.sides().p2.name || 'your opponent';
     const title = this.store.request() && waiting ? `Waiting for ${rival}…` : this.store.started() ? 'The turn plays' : 'The battle is starting…';
-    const undo = this.store.canUndo();
-    if (undo) chip(ctx, 'undo-choice', { x: body.x + body.w - 88, y: body.y + 4, w: 88, h: 40 + RAISED_DEPTH }, 'Undo', false, true, () => this.store.undo());
-    label(ctx, title, body.x, body.y + 16, { size: 16, bold: true }, p.ink, { maxWidth: body.w - (undo ? 100 : 0) });
+    let right = body.x + body.w;
+    right = this.headerChip(ctx, 'teams', 'Teams', right, body.y, () => this.openTeams());
+    if (this.store.canUndo()) right = this.headerChip(ctx, 'undo-choice', 'Undo', right, body.y, () => this.store.undo());
+    label(ctx, title, body.x, body.y + 16, { size: 16, bold: true }, p.ink, { maxWidth: right - body.x - 8 });
     const plans = this.choices.submitted();
-    const lines =
-      plans.length > 0 ? plans.map((plan) => `${plan.name}: ${plan.action}${plan.detail ? ` (${plan.detail})` : ''}`) : recentMessages(this.store.log(), 6).map((entry) => entry.text);
-    let y = body.y + PROMPT_H;
-    for (const line of lines) {
-      if (y > body.y + body.h - 30) break;
-      label(ctx, line, body.x, y, { size: 13 }, p.muted, { maxWidth: body.w });
-      y += 22;
+    const plansH = plans.length * 20;
+    this.messageBox(ctx, { x: body.x, y: body.y + PROMPT_H - 4, w: body.w, h: body.h - PROMPT_H - 8 - plansH - (plansH ? 6 : 0) });
+    let y = body.y + body.h - plansH - 2;
+    for (const plan of plans) {
+      label(ctx, `${plan.name}: ${plan.action}${plan.detail ? ` (${plan.detail})` : ''}`, body.x + 4, y + 10, { size: 13 }, p.muted, { maxWidth: body.w - 8 });
+      y += 20;
     }
   }
 
-  /** The result, and Leave (with a rematch to accept when they asked for one). */
+  /** A chip on the panel's top row, from the right edge leftwards; returns where the next one ends. */
+  private headerChip(ctx: UiContext, id: string, text: string, right: number, top: number, accept: () => void): number {
+    const w = Math.min(96, ctx.text.measure(text, { size: 14, bold: true }) + 28);
+    chip(ctx, id, { x: right - w, y: top + 4, w, h: 40 + RAISED_DEPTH }, text, false, true, accept);
+    return right - w - 8;
+  }
+
+  /** The battle's latest message, big, in a box: the one before it smaller above when there's room. */
+  private messageBox(ctx: UiContext, box: Box): void {
+    const p = ctx.palette;
+    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.button, radius: 18 });
+    const messages = recentMessages(this.store.log(), 2).filter((entry) => entry.kind !== 'turn');
+    const latest = messages[messages.length - 1];
+    if (!latest) return;
+    const style = { size: 17, bold: true };
+    const lineH = 23;
+    const lines = Math.max(1, Math.min(3, Math.floor((box.h - 20) / lineH)));
+    paragraph(ctx, latest.text, box.x + 16, box.y + 14, box.w - 32, lineH, style, p.ink, lines);
+  }
+
+  /** The result, and Leave  /** The result, and Leave (with a rematch to accept when they asked for one). */
   private drawEnd(ctx: UiContext, body: Box): void {
     const p = ctx.palette;
     const me = this.login.userId();
@@ -433,18 +507,11 @@ export class MobileBattleScene {
     const paused = this.store.paused();
     const title = replay ? (paused ? 'Replay · paused' : 'Replay') : 'Live';
     if (!replay) ctx.renderer.circle(body.x + 6, body.y + 16, 5, VIVID.liveRed);
-    label(ctx, title, body.x + (replay ? 0 : 18), body.y + 16, { size: 16, bold: true }, p.ink, { maxWidth: body.w / 2 });
-    const turn = this.store.turn();
-    label(ctx, turn > 0 ? `Turn ${turn}` : 'Starting', body.x + body.w, body.y + 16, { size: 14, bold: true }, p.muted, { align: 'right', maxWidth: body.w / 2 - 10 });
+    const right = this.headerChip(ctx, 'teams', 'Teams', body.x + body.w, body.y, () => this.openTeams());
+    label(ctx, title, body.x + (replay ? 0 : 18), body.y + 16, { size: 16, bold: true }, p.ink, { maxWidth: right - body.x - 26 });
 
     const controlsH = replay ? 56 + RAISED_DEPTH : 0;
-    const messagesBottom = body.y + body.h - controlsH - 12;
-    const shown = Math.max(1, Math.floor((messagesBottom - body.y - 36) / 21));
-    let y = body.y + 42;
-    for (const entry of recentMessages(this.store.log(), shown)) {
-      label(ctx, entry.text, body.x, y, { size: 13 }, p.muted, { maxWidth: body.w });
-      y += 21;
-    }
+    this.messageBox(ctx, { x: body.x, y: body.y + PROMPT_H - 4, w: body.w, h: body.h - PROMPT_H - (controlsH ? controlsH + 14 : 4) });
     if (!replay) return;
 
     const gap = 8;
@@ -599,6 +666,13 @@ export class MobileBattleScene {
   // ---------------------------------------------------------------- sheets
 
   private drawSheet(ctx: UiContext, dt: number): void {
+    if (this.sheet() === 'info') {
+      const card = this.infoCard();
+      if (card) {
+        drawPokemonSheet(ctx, card, this.store.spriteSet() as SpriteSet, () => this.back(), () => this.sheet.set(null));
+        return;
+      }
+    }
     const spec = this.sheetSpec();
     if (spec) this.sheetView.draw(ctx, spec, dt);
   }
@@ -633,6 +707,40 @@ export class MobileBattleScene {
           this.choices.chooseSwitch(option.index);
         },
         close: () => (forced ? this.choices.canGoBack() && this.choices.back() : this.sheet.set(null)),
+      };
+    }
+    if (this.sheet() === 'team') {
+      const sides = this.store.sides();
+      const side = this.teamSide();
+      const watching = this.store.watching();
+      const names: Record<SideId, string> = { p1: watching ? sides.p1.name || 'Player 1' : 'Your team', p2: sides.p2.name || 'Opponent' };
+      const rows: SheetRow[] = this.inspection.teams()[side].map(({ member }, i) => {
+        const seen = member.seen;
+        const status = seen?.status ? STATUS[seen.status]?.text ?? seen.status.toUpperCase() : '';
+        const hp = !seen ? 'Not sent out yet' : seen.fainted ? 'Fainted' : `HP ${Math.max(1, Math.round((seen.hp / (seen.maxHp || 1)) * 100))}%`;
+        return {
+          id: String(i),
+          name: seen?.name ?? member.species,
+          sprite: seen?.sprite ?? spriteId(member.species),
+          detail: [hp, status, member.active ? 'On the field' : ''].filter(Boolean).join(' · '),
+        };
+      });
+      return {
+        ...base,
+        filters: [names.p1, names.p2],
+        filter: side === 'p1' ? 0 : 1,
+        setFilter: (index) => {
+          this.teamSide.set(index === 0 ? 'p1' : 'p2');
+          this.sheetView.reset();
+        },
+        subtitle: 'Tap one to see it',
+        title: 'Teams',
+        rows,
+        pick: (id) => {
+          this.inspected.set({ side, index: Number(id), fromTeam: true });
+          this.sheet.set('info');
+        },
+        close: () => this.sheet.set(null),
       };
     }
     if (this.sheet() === 'menu') {
@@ -675,11 +783,6 @@ export class MobileBattleScene {
 }
 
 /** The log's latest message (not its smaller detail lines, nor the chat). */
-function latestMessage(log: readonly BattleLogEntry[]): BattleLogEntry | null {
-  for (let i = log.length - 1; i >= 0; i--) if (log[i].kind === 'message' || log[i].kind === 'result') return log[i];
-  return null;
-}
-
 /** The log's last `count` messages, oldest first. */
 function recentMessages(log: readonly BattleLogEntry[], count: number): BattleLogEntry[] {
   return log.filter((entry) => entry.kind === 'message' || entry.kind === 'result' || entry.kind === 'turn').slice(-count);

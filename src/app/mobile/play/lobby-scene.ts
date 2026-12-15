@@ -27,10 +27,9 @@ import { toId } from '@shared/utils/to-id';
 import { DeviceKeyboard } from '../ui/device-keyboard';
 import { VIVID, typeTint } from '../ui/phone-theme';
 import { PickerSheet, SheetSpec } from '../ui/picker-sheet';
-import { Scroller } from '../ui/scroller';
 import { MobileTab, TabBar, tabBarHeight } from '../ui/tab-bar';
 import { tap } from '../ui/touch';
-import { RAISED_DEPTH, card, chip, ctaStyle, gradientHeader, plainStyle, pokeBall, raised, sectionLabel, typePill, typePillWidth } from '../ui/vivid';
+import { RAISED_DEPTH, card, ctaStyle, gradientHeader, plainStyle, pokeBall, raised, sectionLabel, typePill, typePillWidth } from '../ui/vivid';
 import { FormatChips } from './format-chips';
 import { FormatSheet, formatTile } from './format-sheet';
 
