@@ -14,7 +14,15 @@ export const mobileRoutes: Routes = [
     pathMatch: 'full',
     loadComponent: () => import('./home/mobile-home-scene').then((c) => c.MobileHomeScene),
   },
-  placeholder('play'),
+  {
+    path: 'play',
+    loadComponent: () => import('./play/lobby-scene').then((c) => c.MobileLobbyScene),
+  },
+  {
+    // A battle found or accepted (App opens it). Provisional until the portrait battle screen.
+    path: 'battle',
+    loadComponent: () => import('./play/battle-stub-scene').then((c) => c.MobileBattleStubScene),
+  },
   {
     path: 'teams',
     loadComponent: () => import('./teams/teams-scene').then((c) => c.MobileTeamsScene),

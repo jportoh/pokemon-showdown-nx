@@ -27,8 +27,10 @@ teams, formats, settings, themes) and the same one-canvas rendering, with its ow
 
 ## State of the prototype
 
-Home (mockup B) and Teams (the team list and the Pokémon editor: Details, Stats with sliders,
-searchable lists, the team's menu) are built; Battle, Live and More are placeholders. To try it on a
+Home (mockup B), Teams (the team list and the Pokémon editor: Details, Stats with sliders,
+searchable lists, the team's menu) and Battle (the lobby: formats, team, ladder search, challenges
+sent and received) are built; Live and More are placeholders. A battle found opens a provisional
+screen (who, the turn, forfeit) until the portrait battle screen exists. To try it on a
 phone on the same network: `npm run preview:mobile` (the production build, a tenth of the dev build's
 JavaScript) and open the PC's address on port 4300.
 
