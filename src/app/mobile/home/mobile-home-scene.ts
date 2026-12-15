@@ -16,6 +16,7 @@ import { avatarUrl } from '@features/trainer-card/data/avatar-url';
 import { TEAM_PLAY_FORMATS } from '@shared/data/formats';
 import { groupDigits } from '@shared/utils/group-digits';
 import { MobileTab, TabBar, tabBarHeight } from '../ui/tab-bar';
+import { tap } from '../ui/touch';
 
 const MARGIN = 14;
 /** Quick battle's Pokémon while there's no team yet (the console home's too). */
@@ -64,7 +65,7 @@ export class MobileHomeScene {
     const hide = this.stage.show({
       draw: (frame) => this.draw(frame),
       input: (action) => focusInput(this.focus, action) ?? false,
-      click: (x, y) => this.focus.click(x, y),
+      click: (x, y) => tap(this.focus, x, y),
       hover: (x, y) => this.focus.hover(x, y),
     });
     const stopStats = this.stats.watch();

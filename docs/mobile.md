@@ -18,9 +18,27 @@ teams, formats, settings, themes) and the same one-canvas rendering, with its ow
 - **Screens**: `src/app/mobile/`. Top-level screens show the tab bar (`mobile/ui/tab-bar.ts`: Home,
   Battle, Teams, Live, More); a screen opened from them (a battle, a team being edited) has a back
   arrow instead. Everything is portrait, battles included. Touch only.
+- **Touch**: with `STAGE.touchScroll` a tap counts when the finger lifts without moving, and a
+  moving finger drags (lists scroll, sliders slide). Taps leave no focus ring (`mobile/ui/touch.ts`).
+- **Typing**: the one exception to the canvas-only rule. The phone types with the device's own
+  keyboard, not CanvasKeyboard: `mobile/ui/device-keyboard.ts` keeps one invisible text input,
+  focused from the tap on a canvas field (`mobile/ui/text-field.ts`), and the canvas draws its text.
+  A phone only opens its keyboard from a finger's own tap, so a field never opens it on its own.
 
 ## State of the prototype
 
-Home (mockup B) is built; the other tabs are placeholders. In a browser a guest connects but gets
+Home (mockup B) and Teams (the team list and the Pokémon editor: Details, Stats with sliders,
+searchable lists, the team's menu) are built; Battle, Live and More are placeholders. To try it on a
+phone on the same network: `npm run preview:mobile` (the production build, a tenth of the dev build's
+JavaScript) and open the PC's address on port 4300.
+
+**Installable (PWA)**: the phone build has its own page (`src/index.mobile.html`) and files
+(`src/mobile-public/`: manifest, icons, `sw.js`), so the console build doesn't carry them. The
+service worker is network first, with the cache only as a fallback. Browsers only install from a
+secure origin (https, or localhost): from the PC's address on plain http the page runs as a page.
+
+On the phone, images decode in the browser (off the main thread), not with the console's JavaScript
+decoder, which froze the screen for a whole sprite sheet (1.6 s at 6x CPU throttling); and the page
+takes no gestures of its own (`touch-action: none`), so a finger's moves all reach the canvas. In a browser a guest connects but gets
 no name: Showdown's login server only answers its own site. A packaged app (Capacitor) would ask it
 natively.

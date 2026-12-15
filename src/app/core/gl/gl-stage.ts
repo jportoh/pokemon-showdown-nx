@@ -57,6 +57,11 @@ export interface GlScene {
   /** A tap or a click; true when it pressed a control (it then sounds like A). */
   click?(x: number, y: number): boolean | void;
   hover?(x: number, y: number): void;
+  /**
+   * A finger dragging (the phone's touch scrolling): how far it moved since the last call and where it
+   * is now (its first call: where it started is `x - dx`, `y - dy`); `ended` once it lifts.
+   */
+  drag?(dx: number, dy: number, ended: boolean, x: number, y: number): void;
   /** The scene's own lines in the diagnostics (L3 + R3), worked out every half second. */
   diagnostics?(): string[];
 }
@@ -208,6 +213,12 @@ export class GlStage {
 
   hover(x: number, y: number): void {
     (this.overlay ?? this.top())?.hover?.(x, y);
+  }
+
+  /** A finger dragging (touchScroll): the overlay's, else the top scene's. */
+  drag(dx: number, dy: number, ended: boolean, x: number, y: number): void {
+    (this.overlay ?? this.top())?.drag?.(dx, dy, ended, x, y);
+    this.renderScheduler.request();
   }
 
   private top(): GlScene | undefined {
