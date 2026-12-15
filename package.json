@@ -7,6 +7,8 @@
     "build": "ng build",
     "build:nro": "ng build && node scripts/build-nro.mjs",
     "build:nro:probe": "node scripts/build-nro.mjs --probe",
+    "start:mobile": "ng serve -c mobile --port 4300",
+    "build:mobile": "ng build -c production,mobile",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "update:calc-sets": "node scripts/update-calc-sets.mjs",

@@ -12,7 +12,9 @@ import { GlyphAtlas } from './glyph-atlas';
 import { PerfHud } from './perf-hud';
 import type { PointerInput } from './pointer-input';
 import { SpriteBitmaps } from './sprite-bitmaps';
+import { STAGE } from './stage-size';
 
+/** The console's stage, which its scenes lay themselves out on (the phone build has its own size: STAGE). */
 export const STAGE_W = 1280;
 export const STAGE_H = 720;
 /** The diagnostics' few lines of text (new ones every half second): two small pages, one cleared while the other shows. */
@@ -120,7 +122,7 @@ export class GlStage {
   attach(canvas: HTMLCanvasElement): void {
     let renderer: GlRenderer;
     try {
-      renderer = new GlRenderer(canvas, STAGE_W, STAGE_H);
+      renderer = new GlRenderer(canvas, STAGE.w, STAGE.h);
     } catch (error) {
       this.failure.set(String(error));
       return;
@@ -238,7 +240,7 @@ export class GlStage {
       // The overlay draws over the finished scene (end() only flushes, nothing is cleared) and ends its own drawing.
       this.overlay?.draw(frame);
       if (this.hud.shown) {
-        this.hud.draw(frame, STAGE_W);
+        this.hud.draw(frame, STAGE.w);
         // Where the last tap landed, to check the touchscreen's coordinates.
         const tap = this.pointer?.lastTap;
         if (tap) resources.renderer.rect(tap.x - 6, tap.y - 6, 12, 12, { fill: [1, 0.2, 0.4, 0.9], radius: 6 });
