@@ -19,9 +19,9 @@ export const mobileRoutes: Routes = [
     loadComponent: () => import('./play/lobby-scene').then((c) => c.MobileLobbyScene),
   },
   {
-    // A battle found or accepted (App opens it). Provisional until the portrait battle screen.
+    // A battle found or accepted (App opens it).
     path: 'battle',
-    loadComponent: () => import('./play/battle-stub-scene').then((c) => c.MobileBattleStubScene),
+    loadComponent: () => import('./battle/mobile-battle-scene').then((c) => c.MobileBattleScene),
   },
   {
     path: 'teams',
