@@ -55,6 +55,8 @@ export const VIVID = {
   glass: rgba('#ffffff', 0.18),
   online: rgba('#7dff9a'),
   ballRed: rgba('#ff5a5a'),
+  /** The dot of a battle being played right now. */
+  liveRed: rgba('#e03131'),
   white: rgba('#ffffff'),
   softInk: rgba('#3f3a60'),
   /** Second lines on the header's gradient: white too (a paler tint fails AA on its blue end). */

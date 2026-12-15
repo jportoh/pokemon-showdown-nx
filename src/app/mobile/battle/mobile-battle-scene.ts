@@ -10,6 +10,8 @@ import { Box, UiContext, label, paragraph, pressed } from '@core/gl/ui/retro-kit
 import { moveInfo } from '@core/dex/moves';
 import { barColor } from '@features/battle/gl/hp-bar';
 import { ShowdownBattleConnection } from '@features/battle/live/showdown-battle-connection';
+import { SpectateBattleConnection } from '@features/battle/live/spectate-battle-connection';
+import { ReplayBattleConnection } from '@features/battle/replay/replay-battle-connection';
 import { BattleLogEntry, BattlePokemon, BattleRequest, RequestMove } from '@features/battle/models/battle';
 import { BattleChoices, TargetOption } from '@features/battle/state/battle-choices';
 import { BattleSession } from '@features/battle/state/battle-session';
@@ -49,7 +51,8 @@ type Sheet = 'switch' | 'menu' | 'forfeit' | null;
  * forced switch) opens the team as a sheet. Team preview, the wait for the opponent and the end take
  * the panel's place. The battle itself is the console's (BattleStore, BattleChoices): only the
  * drawing is the phone's. The back arrow goes to the lobby with the battle kept; ⋯ holds the timer and
- * forfeiting.
+ * forfeiting. A battle watched (a live one from the Live tab, or a replay) shows both teams by name and
+ * the panel turns into the playback's controls; the back arrow leaves it for the Live tab.
  */
 @Component({
   selector: 'app-mobile-battle-scene',
@@ -94,6 +97,7 @@ export class MobileBattleScene {
   constructor() {
     const start = this.session.takeStartRequest();
     if (start?.kind === 'live') this.startLive(start.roomId);
+    else if (start?.kind === 'spectate') this.store.start(new SpectateBattleConnection(this.rooms, start.roomId));
     else if (!this.session.active()) void this.router.navigateByUrl('/play');
     // A rematch accepted while this one's over takes its place.
     const rematches = this.rooms.started.subscribe((roomId) => {
@@ -124,15 +128,23 @@ export class MobileBattleScene {
   /** The back arrow (or B): closes what's open, steps back a choice, else goes to the lobby with the battle kept. */
   private back(): void {
     if (this.sheet()) this.sheet.set(null);
+    else if (this.store.watching()) this.leave();
     else if (this.choices.pendingMove()) this.choices.back();
     else if (this.over) this.leave();
     else void this.router.navigateByUrl('/play');
   }
 
   private leave(): void {
-    this.challenges.cancelChallenge();
+    const watching = this.store.watching();
+    if (!watching) this.challenges.cancelChallenge();
     this.store.close();
-    void this.router.navigateByUrl('/play');
+    void this.router.navigateByUrl(watching ? '/live' : '/play');
+  }
+
+  /** The replay being watched, from its start again. */
+  private restartReplay(): void {
+    const replay = this.store.replay();
+    if (replay) this.store.start(new ReplayBattleConnection(replay));
   }
 
   // ---------------------------------------------------------------- drawing
@@ -145,11 +157,16 @@ export class MobileBattleScene {
 
     const sides = this.store.sides();
     const rival = sides.p2.name || 'your opponent';
-    const top = backHeader(ctx, `vs ${rival}`, this.subtitle(), () => this.back(), this.over ? undefined : () => this.sheet.set('menu'));
+    const watching = this.store.watching();
+    const title = watching ? `${sides.p1.name || 'Player 1'} vs ${sides.p2.name || 'Player 2'}` : `vs ${rival}`;
+    const top = backHeader(ctx, title, this.subtitle(), () => this.back(), this.over || watching ? undefined : () => this.sheet.set('menu'));
     const panelTop = STAGE.h - STAGE.insetBottom - PANEL_H;
     const field = { x: 0, y: top + 6, w: STAGE.w, h: panelTop - top - 12 };
 
-    if (this.previewRequest() || this.store.teamPreview()) {
+    if (watching && this.store.teamPreview()) {
+      this.drawWatchedPreview(ctx, field);
+      this.drawPanel(ctx, panelTop);
+    } else if (this.previewRequest() || this.store.teamPreview()) {
       this.drawTeamPreview(ctx, field, panelTop);
     } else {
       this.drawField(ctx, field);
@@ -166,7 +183,7 @@ export class MobileBattleScene {
     const timer = this.store.battleTimer();
     const seconds = timer ? timerSecondsLeft(timer, Date.now()) : null;
     const parts = [turn > 0 ? `Turn ${turn}` : this.store.teamPreview() ? 'Team preview' : 'Starting', format];
-    if (seconds !== null && !this.over) parts.push(`⏱ ${seconds}s`);
+    if (seconds !== null && !this.over && !this.store.watching()) parts.push(`⏱ ${seconds}s`);
     return parts.filter(Boolean).join(' · ');
   }
 
@@ -235,7 +252,7 @@ export class MobileBattleScene {
     renderer.rect(box.x, box.y + 3, box.w, box.h, { fill: VIVID.cardShadow, radius: 12, softness: 8 });
     renderer.rect(box.x, box.y, box.w, box.h, { fill: p.panel, stroke: choosing ? p.accent : undefined, border: choosing ? 3 : 0, radius: 12 });
     const fraction = pokemon.maxHp ? pokemon.hp / pokemon.maxHp : 0;
-    const hpText = pokemon.fainted ? 'Fainted' : own ? `${pokemon.hp}/${pokemon.maxHp}` : `${Math.ceil(fraction * 100)}%`;
+    const hpText = pokemon.fainted ? 'Fainted' : own && !this.store.watching() ? `${pokemon.hp}/${pokemon.maxHp}` : `${Math.ceil(fraction * 100)}%`;
     const hpW = Math.min(70, ctx.text.measure(hpText, { size: 11 }) + 2);
     const status = STATUS[pokemon.status];
     const statusW = status ? 34 : 0;
@@ -293,6 +310,7 @@ export class MobileBattleScene {
     renderer.rect(0, top, STAGE.w, STAGE.h - top + 30, { fill: p.panel, radius: 26 });
     const body = { x: MARGIN, y: top + 12, w: STAGE.w - MARGIN * 2, h: PANEL_H - 12 };
     if (this.over) return this.drawEnd(ctx, body);
+    if (this.store.watching()) return this.drawWatching(ctx, body);
     if (this.choices.slot() !== null && this.choices.pendingMove()) return this.drawTargets(ctx, body);
     if (this.choices.slot() !== null && !this.choices.forceSwitch()) return this.drawMoves(ctx, body);
     this.drawWaiting(ctx, body);
@@ -396,10 +414,85 @@ export class MobileBattleScene {
     const me = this.login.userId();
     const winner = this.store.winner();
     const lost = this.store.lost();
+    if (this.store.watching()) return this.drawWatchedEnd(ctx, body, winner);
     const title = lost ? 'The battle was lost' : !winner ? 'A tie' : toIdLike(winner) === me ? 'You won!' : 'You lost';
     label(ctx, title, body.x + body.w / 2, body.y + 26, { size: 26, bold: true }, p.ink, { align: 'center', maxWidth: body.w });
     if (lost) paragraph(ctx, lost, body.x, body.y + 52, body.w, 18, { size: 13 }, p.muted, 3);
     raised(ctx, 'leave', { x: body.x, y: body.y + body.h - 74, w: body.w, h: 60 }, 'Back to the lobby', ctaStyle(20), true, () => this.leave());
+  }
+
+  // ---------------------------------------------------------------- watching
+
+  /**
+   * A battle watched: whether it's live or a replay (paused), the last few messages, and for a replay
+   * the playback's controls: from the start, play or pause, the speed, and the next turn at once.
+   */
+  private drawWatching(ctx: UiContext, body: Box): void {
+    const p = ctx.palette;
+    const replay = this.store.replay();
+    const paused = this.store.paused();
+    const title = replay ? (paused ? 'Replay · paused' : 'Replay') : 'Live';
+    if (!replay) ctx.renderer.circle(body.x + 6, body.y + 16, 5, VIVID.liveRed);
+    label(ctx, title, body.x + (replay ? 0 : 18), body.y + 16, { size: 16, bold: true }, p.ink, { maxWidth: body.w / 2 });
+    const turn = this.store.turn();
+    label(ctx, turn > 0 ? `Turn ${turn}` : 'Starting', body.x + body.w, body.y + 16, { size: 14, bold: true }, p.muted, { align: 'right', maxWidth: body.w / 2 - 10 });
+
+    const controlsH = replay ? 56 + RAISED_DEPTH : 0;
+    const messagesBottom = body.y + body.h - controlsH - 12;
+    const shown = Math.max(1, Math.floor((messagesBottom - body.y - 36) / 21));
+    let y = body.y + 42;
+    for (const entry of recentMessages(this.store.log(), shown)) {
+      label(ctx, entry.text, body.x, y, { size: 13 }, p.muted, { maxWidth: body.w });
+      y += 21;
+    }
+    if (!replay) return;
+
+    const gap = 8;
+    const w = (body.w - gap * 3) / 4;
+    const top = body.y + body.h - controlsH - 4;
+    const button = (i: number, id: string, text: string, on: boolean, accept: () => void): void =>
+      chip(ctx, id, { x: body.x + i * (w + gap), y: top, w, h: controlsH }, text, on, true, accept);
+    button(0, 'replay-restart', 'Restart', false, () => this.restartReplay());
+    button(1, 'replay-pause', paused ? 'Play' : 'Pause', paused, () => this.store.togglePause());
+    const speed = this.store.speed();
+    button(2, 'replay-speed', `Speed ×${speed}`, speed > 1, () => this.store.setSpeed(speed >= 4 ? 1 : speed * 2));
+    button(3, 'replay-next', 'Next turn', false, () => this.store.nextTurn());
+  }
+
+  /** The end of a battle watched: who won, and back to the Live tab (or the replay again). */
+  private drawWatchedEnd(ctx: UiContext, body: Box, winner: string | null): void {
+    const p = ctx.palette;
+    label(ctx, winner ? `${winner} won!` : 'A tie', body.x + body.w / 2, body.y + 30, { size: 24, bold: true }, p.ink, { align: 'center', maxWidth: body.w });
+    const turn = this.store.turn();
+    label(ctx, `After ${turn} ${turn === 1 ? 'turn' : 'turns'}`, body.x + body.w / 2, body.y + 60, { size: 14 }, p.muted, { align: 'center', maxWidth: body.w });
+    const foot = { y: body.y + body.h - 74, h: 60 };
+    if (this.store.replay()) {
+      const w = (body.w - 10) / 2;
+      raised(ctx, 'watch-again', { x: body.x, y: foot.y, w, h: foot.h }, 'Watch again', plainStyle(ctx, 18), true, () => this.restartReplay());
+      raised(ctx, 'leave', { x: body.x + w + 10, y: foot.y, w, h: foot.h }, 'Back to Live', ctaStyle(18), true, () => this.leave());
+    } else {
+      raised(ctx, 'leave', { x: body.x, y: foot.y, w: body.w, h: foot.h }, 'Back to Live', ctaStyle(20), true, () => this.leave());
+    }
+  }
+
+  /** Team preview watched: both players' six, by name, while they pick. */
+  private drawWatchedPreview(ctx: UiContext, field: Box): void {
+    const p = ctx.palette;
+    const { p1, p2 } = this.store.sides();
+    const cardW = (STAGE.w - MARGIN * 2 - 2 * 10) / 3;
+    const cardH = Math.min(cardW, (field.h - 2 * 34 - 4 * 10) / 4);
+    let y = field.y + 10;
+    for (const side of [p2, p1]) {
+      label(ctx, `${(side.name || 'Player').toUpperCase()}'S TEAM`, MARGIN + 2, y + 8, { size: 12, bold: true }, p.muted, { maxWidth: STAGE.w - MARGIN * 2 });
+      y += 24;
+      side.preview.slice(0, 6).forEach((species, i) => {
+        const box = { x: MARGIN + (i % 3) * (cardW + 10), y: y + Math.floor(i / 3) * (cardH + 10), w: cardW, h: cardH };
+        card(ctx, box, 16);
+        const size = Math.min(box.w, box.h) - 8;
+        this.drawSpecies(ctx, species, { x: box.x + (box.w - size) / 2, y: box.y + 4, w: size, h: size });
+      });
+      y += 2 * (cardH + 10) + 10;
+    }
   }
 
   // ---------------------------------------------------------------- team preview
