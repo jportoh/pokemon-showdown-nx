@@ -35,12 +35,12 @@ teams, formats, settings, themes) and the same one-canvas rendering, with its ow
 
 Home (mockup B), Teams (the team list and the Pokémon editor: Details, Stats with sliders,
 searchable lists, the team's menu) and Battle (the lobby: formats, team, ladder search, challenges
-sent and received; the popular formats as chips, every format in a sheet) are built; Live and More are placeholders. A battle found opens the portrait battle screen
+sent and received; the popular formats as chips, every format in a sheet) are built, and so is Live (`mobile/live/`: the battles being played in a format, or its latest replays, picked with the same format chips); More is a placeholder. A battle found opens the portrait battle screen
 (`mobile/battle/`): the field top to bottom (their boxes and Pokémon, the latest message, ours),
 and under it the command panel (the moves in a 2x2 grid, Mega or Tera, Switch as a sheet, targets
 picked with a tap on the field), team preview with the line-up, the wait and the end. It draws the
 console's battle services (BattleStore, BattleChoices): only the drawing is the phone's; no
-animations yet. To try it on a
+animations yet. A battle watched from Live opens the same screen: both players by name, the panel showing the last messages, and for a replay its controls (Restart, Play or Pause, Speed, Next turn). Replays are also the quickest way to try changes to the battle screen: no battle has to be played. To try it on a
 phone on the same network: `npm run preview:mobile` (the production build, a tenth of the dev build's
 JavaScript) and open the PC's address on port 4300.
 

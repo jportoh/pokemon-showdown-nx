@@ -31,14 +31,10 @@ import { Scroller } from '../ui/scroller';
 import { MobileTab, TabBar, tabBarHeight } from '../ui/tab-bar';
 import { tap } from '../ui/touch';
 import { RAISED_DEPTH, card, chip, ctaStyle, gradientHeader, plainStyle, pokeBall, raised, sectionLabel, typePill, typePillWidth } from '../ui/vivid';
+import { FormatChips } from './format-chips';
 import { FormatSheet, formatTile } from './format-sheet';
 
 const MARGIN = 14;
-const CHIP_H = 40;
-/** The chips over the team: the most played formats (the rest are behind All formats). */
-const POPULAR: readonly PlayableFormat[] = ['gen9championsvgc2026regmd', 'gen9randombattle', 'gen3randombattle', 'gen9championsbssregmd'].flatMap(
-  (id) => PLAYABLE_FORMATS.find((format) => format.id === id) ?? [],
-);
 const MAX_NAME_LENGTH = 18;
 
 /** Which of the Battle page's two formats the phone's lobby shows: the team one or the random one. */
@@ -79,7 +75,7 @@ export class MobileLobbyScene {
 
   private readonly focus = new CanvasFocus();
   private readonly tabBar = new TabBar();
-  private readonly chipScroll = new Scroller();
+  private readonly formatChips = new FormatChips();
   private readonly sheetView = new PickerSheet();
   private readonly formatSheet = new FormatSheet();
   private readonly sheet = signal<Sheet>(null);
@@ -88,8 +84,6 @@ export class MobileLobbyScene {
   private readonly typing = signal(false);
   /** Challenges left for later (by the challenger's ID): no sheet for them until asked for. */
   private readonly postponed = signal<readonly string[]>([]);
-  /** The chips' row this frame, for a drag that starts on it. */
-  private chipRow: Box = { x: 0, y: 0, w: 0, h: 0 };
   private dragging: 'chips' | 'sheet' | null = null;
   private searchSince = 0;
 
@@ -156,7 +150,8 @@ export class MobileLobbyScene {
 
     const counts = this.stats.counts();
     const headerBottom = gradientHeader(ctx, 'Battle', counts ? `${groupDigits(counts.users)} on now` : undefined);
-    const chipsBottom = this.drawChips(ctx, headerBottom + 12, frame.dt);
+    const locked = this.searching() || this.rooms.joining();
+    const chipsBottom = this.formatChips.draw(ctx, headerBottom + 12, frame.dt, this.format(), (format) => this.setFormat(format), () => this.openSheet('formats'), locked);
     label(ctx, this.format().rules, MARGIN, chipsBottom + 14, { size: 12 }, p.muted, { maxWidth: STAGE.w - MARGIN * 2 });
     const actionsTop = STAGE.h - tabBarHeight() - ACTIONS_H;
     this.drawTeam(ctx, { x: MARGIN, y: chipsBottom + 30, w: STAGE.w - MARGIN * 2, h: actionsTop - chipsBottom - 30 });
@@ -176,50 +171,6 @@ export class MobileLobbyScene {
     void this.router.navigateByUrl(`/${tab}`);
   }
 
-  /**
-   * "Popular" with the link to every format, then the popular formats as chips in a row a finger slides
-   * sideways (the one picked first, when it isn't one of them). Returns the row's bottom.
-   */
-  private drawChips(ctx: UiContext, top: number, dt: number): number {
-    const p = ctx.palette;
-    const locked = this.searching() || this.rooms.joining();
-    sectionLabel(ctx, 'Popular', MARGIN, top + 14, 160);
-    const allBox = { x: STAGE.w - MARGIN - 130, y: top - 6, w: 130 + 8, h: 40 };
-    ctx.focus.control({ id: 'all-formats', ...allBox, accept: () => !locked && this.openSheet('formats') });
-    pressed(ctx, 'all-formats', allBox, () => {
-      const right = STAGE.w - MARGIN;
-      label(ctx, 'All formats', right - 16, top + 14, { size: 14, bold: true }, locked ? p.muted : p.accentText, { align: 'right' }); // fits: fixed, in its 130
-      // A chevron: two short arms meeting at the right.
-      for (let i = 0; i <= 3; i++) {
-        ctx.renderer.rect(right - 10 + i * 1.5, top + 14 - 6 + i * 1.5, 3, 3, { fill: locked ? p.muted : p.accentText, radius: 1 });
-        ctx.renderer.rect(right - 10 + i * 1.5, top + 14 + 3 - i * 1.5, 3, 3, { fill: locked ? p.muted : p.accentText, radius: 1 });
-      }
-    });
-
-    const rowTop = top + 32;
-    const current = this.format();
-    const formats = POPULAR.some((format) => format.id === current.id) ? POPULAR : [current, ...POPULAR];
-    const style = { size: 14, bold: true };
-    const widths = formats.map((format) => ctx.text.measure(chipName(format), style) + 34);
-    const content = widths.reduce((sum, w) => sum + w + 8, MARGIN * 2 - 8);
-    const h = CHIP_H + RAISED_DEPTH;
-    this.chipRow = { x: 0, y: rowTop, w: STAGE.w, h };
-    this.chipScroll.step(dt, STAGE.w, content);
-    ctx.renderer.clip({ x: 0, y: rowTop - 4, w: STAGE.w, h: h + 8 });
-    let x = MARGIN - this.chipScroll.offset;
-    formats.forEach((format, i) => {
-      const w = widths[i];
-      const box = { x, y: rowTop, w, h };
-      x += w + 8;
-      if (box.x + w < 0 || box.x > STAGE.w) return;
-      const left = Math.max(0, box.x);
-      const visible = { ...box, x: left, w: Math.min(STAGE.w, box.x + w) - left };
-      chip(ctx, `chip-${format.id}`, box, chipName(format), format.id === current.id, !locked, () => this.setFormat(format), visible);
-    });
-    ctx.renderer.clip(null);
-    return rowTop + h;
-  }
-
   private setFormat(format: PlayableFormat): void {
     this.state.random.set(format.randomTeams);
     if (format.randomTeams) this.selection.randomFormat.set(format.id);
@@ -228,7 +179,7 @@ export class MobileLobbyScene {
 
   private pickFormat(format: PlayableFormat): void {
     this.setFormat(format);
-    this.chipScroll.offset = 0;
+    this.formatChips.reset();
     this.closeSheet();
   }
 
@@ -381,15 +332,14 @@ export class MobileLobbyScene {
   private drag(dx: number, dy: number, ended: boolean, x: number, y: number): void {
     if (!this.dragging) {
       const startY = y - dy;
-      const row = this.chipRow;
-      this.dragging = this.sheet() ? 'sheet' : startY >= row.y && startY < row.y + row.h ? 'chips' : null;
+      this.dragging = this.sheet() ? 'sheet' : this.formatChips.holds(startY) ? 'chips' : null;
     }
     if (this.dragging === 'sheet') {
       if (this.sheet() === 'formats') this.formatSheet.drag(dy, ended);
       else this.sheetView.drag(dy, ended);
     }
     // The chips slide sideways: the scroller's "down" is their "left".
-    else if (this.dragging === 'chips') this.chipScroll.drag(dx, ended);
+    else if (this.dragging === 'chips') this.formatChips.drag(dx, ended);
     if (ended) this.dragging = null;
   }
 
@@ -515,11 +465,6 @@ export class MobileLobbyScene {
 
 /** The action panel's height, over the tab bar. */
 const ACTIONS_H = 180;
-
-/** A format as its chip names it. */
-function chipName(format: PlayableFormat): string {
-  return format.label.replace(/^VGC 2026 /, 'VGC ').replace(/ Random Battle$/, ' Random');
-}
 
 /** m:ss. */
 function clock(ms: number): string {

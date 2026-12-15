@@ -32,7 +32,11 @@ export const mobileRoutes: Routes = [
     path: 'teams/:id',
     loadComponent: () => import('./teams/team-editor-scene').then((c) => c.MobileTeamEditorScene),
   },
-  placeholder('live'),
+  {
+    // Battles to watch: live ones and replays, opened on the battle screen.
+    path: 'live',
+    loadComponent: () => import('./live/mobile-live-scene').then((c) => c.MobileLiveScene),
+  },
   placeholder('more'),
   { path: '**', redirectTo: '' },
 ];
