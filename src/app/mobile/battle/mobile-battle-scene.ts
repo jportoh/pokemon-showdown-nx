@@ -183,7 +183,7 @@ export class MobileBattleScene {
     const { p1, p2 } = this.store.sides();
     const doubles = this.store.gameType() === 'doubles';
     const targets = this.over ? [] : this.choices.targetOptions();
-    const choosingSlot = this.choices.pendingMove() ? null : this.choices.slot();
+    const choosingSlot = this.over || this.choices.pendingMove() ? null : this.choices.slot();
     const columns = doubles ? 2 : 1;
     const colW = (STAGE.w - MARGIN * 2 - 8 * (columns - 1)) / columns;
 
