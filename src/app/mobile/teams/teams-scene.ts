@@ -1,10 +1,10 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { CanvasFocus, focusInput } from '@core/gl/canvas-ui';
-import { Rgba } from '@core/gl/gl-renderer';
 import { GlStage, StageFrame } from '@core/gl/gl-stage';
 import { STAGE } from '@core/gl/stage-size';
 import { ChampionsDex } from '@core/dex/champions-dex';
+import { speciesInfo } from '@core/dex/species';
 import { GlTheme } from '@core/gl/ui/gl-theme';
 import { drawSprite } from '@core/gl/ui/menu-kit';
 import { Box, UiContext, label, pressed } from '@core/gl/ui/retro-kit';
@@ -13,16 +13,17 @@ import { Team } from '@features/teambuilder/models/team';
 import { TeamStore } from '@features/teambuilder/state/team-store';
 import { formatLabel } from '@shared/data/formats';
 import { spriteId } from '@shared/utils/sprite-id';
+import { VIVID, typeTint } from '../ui/phone-theme';
 import { Scroller } from '../ui/scroller';
 import { MobileTab, TabBar, tabBarHeight } from '../ui/tab-bar';
 import { tap } from '../ui/touch';
+import { RAISED_DEPTH, card, chip, ctaStyle, gradientHeader, raised } from '../ui/vivid';
 
 const MARGIN = 14;
-const CARD_H = 104;
-const CARD_GAP = 10;
-const SLOT = 48;
-const CHIP_H = 40;
-const WHITE: Rgba = [1, 1, 1, 1];
+const CARD_H = 112;
+const CARD_GAP = 14;
+const SLOT = 46;
+const CHIP_H = 40 + RAISED_DEPTH;
 
 interface Chip {
   format: string | null;
@@ -35,8 +36,8 @@ export function shortFormat(format: string): string {
 }
 
 /**
- * The Teams tab (mockup "Teambuilder con pestañas"): the player's teams as cards (name, format,
- * their six), filtered by format with chips along the top, scrolled with a finger; New team floats
+ * The Teams tab (mockup "Teambuilder con pestañas", in the Juego móvil look): the player's teams as
+ * cards (name, format, their six on their types' colours), filtered by format with chips along the top, scrolled with a finger; New team floats
  * over the tab bar. A card opens its team.
  */
 @Component({
@@ -89,11 +90,11 @@ export class MobileTeamsScene {
     const p = this.theme.palette();
     const ctx: UiContext = { ...frame, focus: this.focus, palette: p };
     const { renderer } = frame;
-    renderer.begin(frame.now / 1000, p.bg, p.rim);
+    renderer.beginPlain(p.bg);
     this.focus.begin();
     const headerBottom = this.drawHeader(ctx);
     const chipsBottom = this.drawChips(ctx, headerBottom + 12);
-    const list = { x: 0, y: chipsBottom + 12, w: STAGE.w, h: STAGE.h - tabBarHeight() - chipsBottom - 12 };
+    const list = { x: 0, y: chipsBottom + 8, w: STAGE.w, h: STAGE.h - tabBarHeight() - chipsBottom - 8 };
     this.drawList(ctx, list, frame.dt);
     this.drawNewTeam(ctx);
     this.tabBar.draw(ctx, 'teams', (tab) => this.go(tab));
@@ -106,36 +107,18 @@ export class MobileTeamsScene {
   }
 
   private drawHeader(ctx: UiContext): number {
-    const p = ctx.palette;
-    const top = STAGE.insetTop + 12;
-    const bottom = top + 56;
-    ctx.renderer.rect(0, 0, STAGE.w, bottom, { fill: p.bar });
-    ctx.renderer.rect(0, bottom - 2, STAGE.w, 2, { fill: p.outline });
-    label(ctx, 'Teambuilder', 16, top + 27, { size: 20, bold: true }, p.ink); // fits: the screen's fixed title
-    return bottom;
+    const count = this.store.teams().length;
+    return gradientHeader(ctx, 'Teams', `${count} ${count === 1 ? 'team' : 'teams'}`, false);
   }
 
   /** The format chips, as many as fit on one line. Returns their bottom. */
   private drawChips(ctx: UiContext, top: number): number {
-    const p = ctx.palette;
-    const style = { size: 14, bold: false };
+    const style = { size: 14, bold: true };
     let x = MARGIN;
-    for (const chip of this.chips()) {
-      const on = chip.format === this.filter();
-      const w = Math.min(STAGE.w - MARGIN * 2, ctx.text.measure(chip.text, { ...style, bold: on }) + 30);
+    for (const one of this.chips()) {
+      const w = Math.min(STAGE.w - MARGIN * 2, ctx.text.measure(one.text, style) + 30);
       if (x + w > STAGE.w - MARGIN) break;
-      const box = { x, y: top, w, h: CHIP_H };
-      const id = `chip-${chip.format ?? 'all'}`;
-      const focused = ctx.focus.control({ id, ...box, accept: () => this.setFilter(chip.format) });
-      pressed(ctx, id, box, () => {
-        ctx.renderer.rect(box.x, box.y, box.w, box.h, {
-          fill: on ? p.accent : p.panel,
-          stroke: focused ? p.focus : on ? p.accentHover : p.outline,
-          border: focused ? 3 : 2,
-          radius: CHIP_H / 2,
-        });
-        label(ctx, chip.text, box.x + box.w / 2, box.y + CHIP_H / 2, { ...style, bold: on }, on ? WHITE : p.ink, { align: 'center', maxWidth: box.w - 20 });
-      });
+      chip(ctx, `chip-${one.format ?? 'all'}`, { x, y: top, w, h: CHIP_H }, one.text, one.format === this.filter(), true, () => this.setFilter(one.format));
       x += w + 8;
     }
     return top + CHIP_H;
@@ -150,7 +133,7 @@ export class MobileTeamsScene {
   private drawList(ctx: UiContext, list: Box, dt: number): void {
     const teams = this.shown();
     // Room under the last card for New team, which floats over the list's bottom.
-    const content = teams.length * (CARD_H + CARD_GAP) + 76;
+    const content = teams.length * (CARD_H + CARD_GAP) + 96;
     this.scroller.step(dt, list.h, content);
     if (teams.length === 0) {
       const p = ctx.palette;
@@ -160,7 +143,7 @@ export class MobileTeamsScene {
     }
     ctx.renderer.clip(list);
     teams.forEach((team, i) => {
-      const y = list.y + i * (CARD_H + CARD_GAP) - this.scroller.offset;
+      const y = list.y + 6 + i * (CARD_H + CARD_GAP) - this.scroller.offset;
       if (y + CARD_H < list.y || y > list.y + list.h) return;
       this.drawCard(ctx, team, { x: MARGIN, y, w: STAGE.w - MARGIN * 2, h: CARD_H }, list);
     });
@@ -175,41 +158,39 @@ export class MobileTeamsScene {
     const bottom = Math.min(box.y + box.h, list.y + list.h);
     const focused = ctx.focus.control({ id, x: box.x, y: top, w: box.w, h: bottom - top, accept: () => this.open(team) });
     pressed(ctx, id, box, () => {
-      ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.panel, stroke: focused ? p.focus : p.outline, border: focused ? 3 : 2, radius: 12 });
+      card(ctx, box, 20);
+      if (focused) ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: [0, 0, 0, 0], stroke: p.focus, border: 3, radius: 20 });
       const format = shortFormat(team.format);
-      const formatW = Math.min(150, ctx.text.measure(format, { size: 12 }));
+      const formatStyle = { size: 12, bold: true };
+      const formatW = Math.min(150, ctx.text.measure(format, formatStyle)) + 20;
       const name = `${team.favourite ? '★ ' : ''}${team.name || 'Untitled'}`;
-      label(ctx, name, box.x + 14, box.y + 24, { size: 17, bold: true }, p.ink, { maxWidth: box.w - 28 - formatW - 12 });
-      label(ctx, format, box.x + box.w - 14, box.y + 24, { size: 12 }, p.muted, { align: 'right', maxWidth: 150 });
-      const gap = (box.w - 28 - SLOT * 6) / 5;
+      label(ctx, name, box.x + 16, box.y + 26, { size: 18, bold: true }, p.ink, { maxWidth: box.w - 32 - formatW - 10 });
+      const pill = { x: box.x + box.w - 14 - formatW, y: box.y + 14, w: formatW, h: 24 };
+      ctx.renderer.rect(pill.x, pill.y, pill.w, pill.h, { fill: p.select, radius: 12 });
+      label(ctx, format, pill.x + pill.w / 2, pill.y + 12, formatStyle, p.accentText, { align: 'center', maxWidth: 150 });
+      const gap = (box.w - 32 - SLOT * 6) / 5;
       for (let i = 0; i < 6; i++) {
-        const x = box.x + 14 + i * (SLOT + gap);
-        const y = box.y + 44;
+        const x = box.x + 16 + i * (SLOT + gap);
+        const y = box.y + 52;
         const set = team.sets[i];
         if (!set) {
-          ctx.renderer.rect(x, y, SLOT, SLOT, { fill: [0, 0, 0, 0], stroke: p.outline, border: 2, radius: SLOT / 2 });
+          ctx.renderer.rect(x, y, SLOT, SLOT, { fill: p.button, stroke: p.rim, border: 2, radius: SLOT / 2 });
           continue;
         }
-        ctx.renderer.rect(x, y, SLOT, SLOT, { fill: p.select, stroke: p.rim, border: 2, radius: SLOT / 2 });
-        const sprite = this.dex.mega(set.species, set.item)?.sprite ?? spriteId(set.species);
-        drawSprite(ctx, sprite, x - 8, y - 12, SLOT + 16, 1);
+        const mega = this.dex.mega(set.species, set.item);
+        const types = mega?.types ?? this.dex.species(set.species)?.types ?? speciesInfo(set.species)?.types ?? [];
+        ctx.renderer.rect(x, y, SLOT, SLOT, { fill: typeTint(types[0] ?? 'normal'), radius: SLOT / 2 });
+        drawSprite(ctx, mega?.sprite ?? spriteId(set.species), x - 8, y - 12, SLOT + 16, 1);
       }
     });
   }
 
   /** New team: a pill floating over the list's bottom right, above the tab bar. */
   private drawNewTeam(ctx: UiContext): void {
-    const p = ctx.palette;
-    const w = 150;
-    const box = { x: STAGE.w - 18 - w, y: STAGE.h - tabBarHeight() - 16 - 56, w, h: 56 };
-    const focused = ctx.focus.control({ id: 'new-team', ...box, accept: () => this.newTeam() });
-    pressed(ctx, 'new-team', box, () => {
-      ctx.renderer.rect(box.x, box.y + 4, box.w, box.h, { fill: p.accentHover, radius: 28 });
-      ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.accent, stroke: focused ? p.focus : p.accentHover, border: focused ? 3 : 2, radius: 28 });
-      ctx.renderer.rect(box.x + 24, box.y + 26, 16, 4, { fill: WHITE, radius: 1 });
-      ctx.renderer.rect(box.x + 30, box.y + 20, 4, 16, { fill: WHITE, radius: 1 });
-      label(ctx, 'New team', box.x + 50, box.y + 28, { size: 17, bold: true }, WHITE); // fits: fixed, in its 150
-    });
+    const w = 164;
+    const box = { x: STAGE.w - 18 - w, y: STAGE.h - tabBarHeight() - 18 - 61, w, h: 61 };
+    ctx.renderer.rect(box.x, box.y + 8, box.w, box.h, { fill: VIVID.cardShadow, radius: 28, softness: 16 });
+    raised(ctx, 'new-team', box, '+  New team', { ...ctaStyle(18), radius: 28 }, true, () => this.newTeam());
   }
 
   /** A new empty team in the format shown (or the Battle page's), opened. */

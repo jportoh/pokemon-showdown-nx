@@ -21,7 +21,7 @@ export function textField(
   const id = `${FIELD_ID}${name}`;
   const focused = ctx.focus.control({ id, ...box, accept: edit });
   pressed(ctx, id, box, () => {
-    renderer.rect(box.x, box.y, box.w, box.h, { fill: p.input, stroke: typing || focused ? p.focus : p.outline, border: typing || focused ? 3 : 2, radius: 10 });
+    renderer.rect(box.x, box.y, box.w, box.h, { fill: p.input, stroke: typing || focused ? p.focus : undefined, border: typing || focused ? 3 : 0, radius: 16 });
     let x = box.x + 14;
     const cy = box.y + box.h / 2;
     if (icon) {

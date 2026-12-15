@@ -6,14 +6,21 @@ import { GlStage, StageFrame } from '@core/gl/gl-stage';
 import { STAGE } from '@core/gl/stage-size';
 import { GlTheme } from '@core/gl/ui/gl-theme';
 import { drawSprite } from '@core/gl/ui/menu-kit';
-import { Box, UiContext, button, label, pressed } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, label, pressed } from '@core/gl/ui/retro-kit';
+import { ChampionsDex } from '@core/dex/champions-dex';
+import { speciesInfo } from '@core/dex/species';
 import { ServerStats } from '@features/connection/server-stats';
 import { ShowdownLogin } from '@features/connection/showdown-login';
 import { HomeSummary } from '@features/home/state/home-summary';
 import { PlaySelection } from '@features/play/state/play-selection';
 import { TeamStore } from '@features/teambuilder/state/team-store';
 import { avatarUrl } from '@features/trainer-card/data/avatar-url';
-import { TEAM_PLAY_FORMATS } from '@shared/data/formats';
+import { PLAYABLE_FORMATS, TEAM_PLAY_FORMATS } from '@shared/data/formats';
+import { spriteId } from '@shared/utils/sprite-id';
+import { formatTile } from '../play/format-sheet';
+import { MobileLobbyState } from '../play/lobby-scene';
+import { VIVID, typeTint } from '../ui/phone-theme';
+import { card, ctaStyle, gradientBand, raised, sectionLabel } from '../ui/vivid';
 import { groupDigits } from '@shared/utils/group-digits';
 import { MobileTab, TabBar, tabBarHeight } from '../ui/tab-bar';
 import { tap } from '../ui/touch';
@@ -22,16 +29,18 @@ const MARGIN = 14;
 /** Quick battle's Pokémon while there's no team yet (the console home's too). */
 const NO_TEAM = ['garchomp', 'incineroar'];
 const ART_SIZE = 84;
-const WHITE: Rgba = [1, 1, 1, 1];
 /** The connection dot's colours: named, on the way, no name. */
-const DOT_ONLINE = rgba('#16804a');
-const DOT_PENDING = rgba('#d9a400');
-const DOT_ERROR = rgba('#a4231b');
+const DOT_ONLINE = rgba('#7dff9a');
+const DOT_PENDING = rgba('#ffd43b');
+const DOT_ERROR = rgba('#ff8a80');
+/** The random formats offered as one-tap tiles. */
+const QUICK_RANDOM = ['gen9randombattle', 'gen9championsrandombattle', 'gen3randombattle'];
 
 /**
- * The phone's home (mockup Home B): who's playing in the header, a quick battle (the Battle page's
- * format, and Find a match), the default team, and two live counts, over the tab bar. Offline, the
- * header offers to connect as a guest.
+ * The phone's home (mockup Home B, in the Juego móvil look): who's playing in the gradient header, a
+ * quick battle (the Battle page's format, and Find a match), the default team on its types' colours,
+ * random formats a tap away, and two live counts, over the tab bar. Offline, the header offers to
+ * connect as a guest.
  */
 @Component({
   selector: 'app-mobile-home-scene',
@@ -46,6 +55,8 @@ export class MobileHomeScene {
   private readonly selection = inject(PlaySelection);
   private readonly summary = inject(HomeSummary);
   private readonly teamStore = inject(TeamStore);
+  private readonly dex = inject(ChampionsDex);
+  private readonly lobby = inject(MobileLobbyState);
 
   private readonly focus = new CanvasFocus();
   private readonly tabBar = new TabBar();
@@ -79,12 +90,12 @@ export class MobileHomeScene {
   private draw(frame: StageFrame): void {
     const p = this.theme.palette();
     const ctx: UiContext = { ...frame, focus: this.focus, palette: p };
-    // The console's animated backdrop: slow bands of the theme's rim over its background.
-    frame.renderer.begin(frame.now / 1000, p.bg, p.rim);
+    frame.renderer.beginPlain(p.bg);
     this.focus.begin();
     let y = this.drawHeader(ctx);
-    y = this.drawQuickBattle(ctx, y + 16);
+    y = this.drawQuickBattle(ctx, y + 34);
     y = this.drawTeam(ctx, y + 14);
+    y = this.drawRandom(ctx, y + 16);
     this.drawCounts(ctx, y + 14);
     this.tabBar.draw(ctx, '', (tab) => this.go(tab));
     this.focus.end();
@@ -95,39 +106,32 @@ export class MobileHomeScene {
     void this.router.navigateByUrl(`/${tab}`);
   }
 
-  /** The player: avatar, name, connection; a Connect button while offline. Returns its bottom. */
+  /** The player on the gradient: avatar, name, connection; Connect while offline. Returns its bottom. */
   private drawHeader(ctx: UiContext): number {
     const p = ctx.palette;
     const { renderer } = ctx;
-    const top = STAGE.insetTop + 12;
-    const bottom = top + 64;
-    renderer.rect(0, 0, STAGE.w, bottom, { fill: p.hero });
-    renderer.rect(0, bottom - 2, STAGE.w, 2, { fill: p.outline });
+    const top = STAGE.insetTop + 14;
+    const bottom = gradientBand(ctx, top + 76);
     const login = this.login.state();
-    // The avatar in a round frame.
-    const avatarBox = { x: 16, y: top + 6, w: 48, h: 48 };
-    renderer.rect(avatarBox.x, avatarBox.y, avatarBox.w, avatarBox.h, { fill: p.panel, stroke: p.outline, border: 2, radius: 24 });
+    const avatarBox = { x: 16, y: top + 6, w: 56, h: 56 };
+    renderer.rect(avatarBox.x, avatarBox.y, avatarBox.w, avatarBox.h, { fill: p.panel, radius: 28 });
     const avatar = ctx.images.pixelArt(avatarUrl(login.mode === null ? '' : login.avatar));
-    if (avatar) renderer.rect(avatarBox.x + 4, avatarBox.y + 2, 40, 40, { fill: WHITE, texture: avatar });
+    if (avatar) renderer.rect(avatarBox.x + 6, avatarBox.y + 4, 44, 44, { fill: VIVID.white, texture: avatar });
 
-    const connectW = 96;
+    const connectW = 104;
     const textX = avatarBox.x + avatarBox.w + 12;
     const textRight = login.mode === null ? STAGE.w - 16 - connectW - 8 : STAGE.w - 16;
     const name = login.mode === null || !login.name ? 'Trainer' : login.name;
-    label(ctx, name, textX, top + 20, { size: 18, bold: true }, p.ink, { maxWidth: textRight - textX });
+    label(ctx, name, textX, top + 22, { size: 22, bold: true }, VIVID.white, { maxWidth: textRight - textX });
     const status = this.status();
     let statusX = textX;
     if (status.dot) {
-      renderer.rect(statusX, top + 39, 8, 8, { fill: status.dot, radius: 4 });
+      renderer.circle(statusX + 4, top + 47, 4, status.dot);
       statusX += 14;
     }
-    label(ctx, status.text, statusX, top + 43, { size: 12 }, p.ink, { maxWidth: textRight - statusX });
+    label(ctx, status.text, statusX, top + 47, { size: 13 }, VIVID.white, { maxWidth: textRight - statusX });
     if (login.mode === null) {
-      button(ctx, 'connect', { x: STAGE.w - 16 - connectW, y: top + 10, w: connectW, h: 44 }, 'Connect', {
-        primary: true,
-        size: 15,
-        accept: () => this.login.connectAsGuest(),
-      });
+      raised(ctx, 'connect', { x: STAGE.w - 16 - connectW, y: top + 12, w: connectW, h: 49 }, 'Connect', { fill: p.panel, shadow: VIVID.accentShadow, ink: p.accentText, size: 16, radius: 16 }, true, () => this.login.connectAsGuest());
     }
     return bottom;
   }
@@ -135,75 +139,110 @@ export class MobileHomeScene {
   /** The Battle page's format (a tap turns to the next one) and Find a match. Returns its bottom. */
   private drawQuickBattle(ctx: UiContext, top: number): number {
     const p = ctx.palette;
-    const card = { x: MARGIN, y: top, w: STAGE.w - MARGIN * 2, h: 176 };
-    panel(ctx, card);
-    const inner = card.w - 32;
-    label(ctx, 'QUICK BATTLE', card.x + 16, card.y + 24, { size: 12, bold: true }, p.muted);
-    // The team's first two (or two stand-ins) peek over the card's top, behind the format.
+    const box = { x: MARGIN, y: top, w: STAGE.w - MARGIN * 2, h: 180 };
+    card(ctx, box);
+    const inner = box.w - 32;
+    sectionLabel(ctx, 'Quick battle', box.x + 16, box.y + 24, 160);
+    // The team's first two (or two stand-ins) peek over the card's top.
     const art = this.summary.team()?.sprites.slice(0, 2) ?? NO_TEAM;
-    art.forEach((sprite, i) => drawSprite(ctx, sprite, card.x + card.w - 12 - ART_SIZE * (art.length - i) + (art.length - 1 - i) * 28, card.y - 26, ART_SIZE, 1, i === 0));
+    art.forEach((sprite, i) => drawSprite(ctx, sprite, box.x + box.w - 12 - ART_SIZE * (art.length - i) + (art.length - 1 - i) * 28, box.y - 34, ART_SIZE, 1, i === 0));
 
-    const formatBox = { x: card.x + 16, y: card.y + 40, w: inner, h: 48 };
+    const formatBox = { x: box.x + 16, y: box.y + 42, w: inner, h: 50 };
     const format = this.selection.playFormat();
     const focused = ctx.focus.control({ id: 'format', ...formatBox, accept: () => this.nextFormat() });
     pressed(ctx, 'format', formatBox, () => {
-      ctx.renderer.rect(formatBox.x, formatBox.y, formatBox.w, formatBox.h, { fill: p.button, stroke: focused ? p.focus : p.outline, border: focused ? 3 : 2, radius: 8 });
-      const change = 'Change ▸';
-      const changeW = ctx.text.measure(change, { size: 13 });
-      label(ctx, format.label, formatBox.x + 12, formatBox.y + 24, { size: 16, bold: true }, p.ink, { maxWidth: formatBox.w - changeW - 36 });
-      label(ctx, change, formatBox.x + formatBox.w - 12, formatBox.y + 24, { size: 13 }, p.muted, { align: 'right' }); // fits: a short fixed word
+      ctx.renderer.rect(formatBox.x, formatBox.y, formatBox.w, formatBox.h, { fill: p.button, stroke: focused ? p.focus : undefined, border: focused ? 3 : 0, radius: 16 });
+      const change = 'Change ›';
+      const changeW = ctx.text.measure(change, { size: 14, bold: true });
+      label(ctx, format.label, formatBox.x + 14, formatBox.y + 25, { size: 17, bold: true }, p.ink, { maxWidth: formatBox.w - changeW - 40 });
+      label(ctx, change, formatBox.x + formatBox.w - 14, formatBox.y + 25, { size: 14, bold: true }, p.accentText, { align: 'right' }); // fits: a short fixed word
     });
 
     const challenger = this.summary.challenger();
-    button(ctx, 'find', { x: card.x + 16, y: card.y + 104, w: inner, h: 56 }, challenger ? `${challenger} wants to battle!` : 'Find a match', {
-      primary: true,
-      size: 20,
-      accept: () => this.go('play'),
-    });
-    return card.y + card.h;
+    raised(ctx, 'find', { x: box.x + 16, y: box.y + 106, w: inner, h: 60 }, challenger ? `${challenger} wants to battle!` : 'Find a match', ctaStyle(20), true, () => this.go('play'));
+    return box.y + box.h;
   }
 
-  /** The Battle page's team: its name and its Pokémon. Returns its bottom. */
+  /** The Battle page's team: its name and its Pokémon, each on its type's colour. Returns its bottom. */
   private drawTeam(ctx: UiContext, top: number): number {
     const p = ctx.palette;
-    const card = { x: MARGIN, y: top, w: STAGE.w - MARGIN * 2, h: 120 };
-    const team = this.summary.team();
-    const focused = ctx.focus.control({ id: 'team', ...card, accept: () => this.go('teams') });
-    pressed(ctx, 'team', card, () => {
-      panel(ctx, card, focused);
-      label(ctx, 'TEAM', card.x + 16, card.y + 22, { size: 12, bold: true }, p.muted);
-      const teams = this.summary.teambuilder();
-      label(ctx, teams, card.x + card.w - 16, card.y + 22, { size: 12 }, p.muted, { align: 'right' }); // fits: "12 teams"
-      if (!team) {
-        label(ctx, 'No team for this format yet', card.x + 16, card.y + 62, { size: 16, bold: true }, p.ink, { maxWidth: card.w - 32 });
-        label(ctx, 'Tap to build one', card.x + 16, card.y + 88, { size: 13 }, p.muted, { maxWidth: card.w - 32 });
+    const box = { x: MARGIN, y: top, w: STAGE.w - MARGIN * 2, h: 128 };
+    const team = this.selection.team();
+    const focused = ctx.focus.control({ id: 'team', ...box, accept: () => this.go('teams') });
+    pressed(ctx, 'team', box, () => {
+      card(ctx, box);
+      if (focused) ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: [0, 0, 0, 0], stroke: p.focus, border: 3, radius: 22 });
+      sectionLabel(ctx, 'Your team', box.x + 16, box.y + 22, 160);
+      label(ctx, this.summary.teambuilder(), box.x + box.w - 16, box.y + 22, { size: 13, bold: true }, p.accentText, { align: 'right' }); // fits: "12 teams"
+      if (!team || team.sets.length === 0) {
+        label(ctx, 'No team for this format yet', box.x + 16, box.y + 62, { size: 17, bold: true }, p.ink, { maxWidth: box.w - 32 });
+        label(ctx, 'Tap to build one', box.x + 16, box.y + 88, { size: 14 }, p.muted, { maxWidth: box.w - 32 });
         return;
       }
-      label(ctx, team.name, card.x + 16, card.y + 46, { size: 17, bold: true }, p.ink, { maxWidth: card.w - 32 });
-      const size = 48;
-      const gap = (card.w - 32 - size * 6) / 5;
-      team.sprites.forEach((sprite, i) => drawSprite(ctx, sprite, card.x + 16 + i * (size + gap), card.y + 62, size, 1));
+      label(ctx, `${team.favourite ? '★ ' : ''}${team.name}`, box.x + 16, box.y + 46, { size: 18, bold: true }, p.ink, { maxWidth: box.w - 32 });
+      const size = 46;
+      const gap = (box.w - 32 - size * 6) / 5;
+      team.sets.slice(0, 6).forEach((set, i) => {
+        const x = box.x + 16 + i * (size + gap);
+        const y = box.y + 66;
+        const mega = this.dex.mega(set.species, set.item);
+        const types = mega?.types ?? this.dex.species(set.species)?.types ?? speciesInfo(set.species)?.types ?? [];
+        ctx.renderer.rect(x, y, size, size, { fill: typeTint(types[0] ?? 'normal'), radius: size / 2 });
+        drawSprite(ctx, mega?.sprite ?? spriteId(set.species), x - 8, y - 12, size + 16, 1);
+      });
     });
-    return card.y + card.h;
+    return box.y + box.h;
   }
 
-  /** Battles on now (Live) and the teams built (Teams). */
+  /** Random formats as coloured tiles: a tap picks one on the Battle tab. Returns their bottom. */
+  private drawRandom(ctx: UiContext, top: number): number {
+    sectionLabel(ctx, 'Jump into a random battle', MARGIN, top + 8, STAGE.w - MARGIN * 2);
+    const y = top + 22;
+    const gap = 10;
+    const w = (STAGE.w - MARGIN * 2 - gap * 2) / 3;
+    QUICK_RANDOM.forEach((id, i) => {
+      const format = PLAYABLE_FORMATS.find((f) => f.id === id);
+      const tile = formatTile(id);
+      if (!format || !tile) return;
+      const box = { x: MARGIN + i * (w + gap), y, w, h: 64 };
+      const tileId = `random-${id}`;
+      const focused = ctx.focus.control({ id: tileId, ...box, accept: () => this.playRandom(id) });
+      pressed(ctx, tileId, box, () => {
+        ctx.renderer.rect(box.x, box.y + 4, box.w, box.h - 4, { fill: [0, 0, 0, 0.25], radius: 16 });
+        ctx.renderer.rect(box.x, box.y, box.w, box.h - 4, { fill: tile.colour, stroke: focused ? ctx.palette.focus : undefined, border: focused ? 3 : 0, radius: 16 });
+        label(ctx, tile.glyph, box.x + box.w / 2, box.y + 22, { size: 24, bold: true }, VIVID.white, { align: 'center' }); // fits: one character
+        label(ctx, format.short ?? format.label, box.x + box.w / 2, box.y + 45, { size: 11, bold: true }, VIVID.white, { align: 'center', maxWidth: box.w - 10 });
+      });
+    });
+    return y + 64;
+  }
+
+  private playRandom(id: string): void {
+    this.lobby.random.set(true);
+    this.selection.randomFormat.set(id);
+    this.go('play');
+  }
+
+  /** Battles on now (Live) and the teams built (Teams), on gradients. */
   private drawCounts(ctx: UiContext, top: number): void {
     const free = STAGE.h - tabBarHeight() - 14 - top;
-    if (free < 64) return;
+    if (free < 72) return;
     const counts = this.stats.counts();
     const w = (STAGE.w - MARGIN * 2 - 10) / 2;
-    const tiles: { id: string; value: string; text: string; tab: MobileTab }[] = [
-      { id: 'count-live', value: counts ? groupDigits(counts.battles) : '—', text: 'battles to watch', tab: 'live' },
-      { id: 'count-teams', value: String(this.teamStore.teams().length), text: 'teams built', tab: 'teams' },
+    const tiles: { id: string; value: string; text: string; tab: MobileTab; from: Rgba; to: Rgba }[] = [
+      { id: 'count-live', value: counts ? groupDigits(counts.battles) : '—', text: 'battles to watch', tab: 'live', from: VIVID.headerTo, to: rgba('#1864ab') },
+      { id: 'count-teams', value: String(this.teamStore.teams().length), text: 'teams built', tab: 'teams', from: VIVID.headerFrom, to: rgba('#6741d9') },
     ];
+    // As tall as the room left (up to a point), so the screen ends on them and not on a gap.
+    const h = Math.min(150, free);
     tiles.forEach((tile, i) => {
-      const box = { x: MARGIN + i * (w + 10), y: top, w, h: 72 };
+      const box: Box = { x: MARGIN + i * (w + 10), y: top, w, h };
       const focused = ctx.focus.control({ id: tile.id, ...box, accept: () => this.go(tile.tab) });
       pressed(ctx, tile.id, box, () => {
-        panel(ctx, box, focused);
-        label(ctx, tile.value, box.x + 14, box.y + 26, { size: 24, bold: true }, ctx.palette.ink, { maxWidth: box.w - 28 });
-        label(ctx, tile.text, box.x + 14, box.y + 52, { size: 13 }, ctx.palette.muted, { maxWidth: box.w - 28 });
+        ctx.renderer.rect(box.x, box.y + 5, box.w, box.h - 5, { fill: VIVID.accentShadow, radius: 18 });
+        ctx.renderer.rect(box.x, box.y, box.w, box.h - 5, { fill: tile.from, fillEnd: tile.to, stroke: focused ? ctx.palette.focus : undefined, border: focused ? 3 : 0, radius: 18 });
+        label(ctx, tile.value, box.x + 16, box.y + (box.h - 5) / 2 - 13, { size: 28, bold: true }, VIVID.white, { maxWidth: box.w - 32 });
+        label(ctx, tile.text, box.x + 16, box.y + (box.h - 5) / 2 + 17, { size: 14, bold: true }, VIVID.white, { maxWidth: box.w - 32 });
       });
     });
   }
@@ -215,8 +254,3 @@ export class MobileHomeScene {
   }
 }
 
-/** A card: the panel colour, outlined (in the focus colour while focused). */
-function panel(ctx: UiContext, box: Box, focused = false): void {
-  const p = ctx.palette;
-  ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.panel, stroke: focused ? p.focus : p.outline, border: focused ? 3 : 2, radius: 12 });
-}
