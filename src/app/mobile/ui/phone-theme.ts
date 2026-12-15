@@ -26,6 +26,7 @@ const PHONE_HEX: Partial<Record<PaletteRole, string>> = {
   danger: '#c92a2a',
   hero: '#d9d0ff',
   focus: '#d6336c',
+  segmentFree: '#d9dcf2',
 };
 
 const PALETTE: Palette = (() => {
@@ -56,6 +57,8 @@ export const VIVID = {
   ballRed: rgba('#ff5a5a'),
   white: rgba('#ffffff'),
   softInk: rgba('#3f3a60'),
+  /** Second lines on the header's gradient: white too (a paler tint fails AA on its blue end). */
+  paleInk: rgba('#ffffff'),
 } as const;
 
 /** Each type's colour (white text on it passes AA) and its pale tint (for a card behind a Pokémon). */

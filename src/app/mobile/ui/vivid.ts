@@ -1,5 +1,6 @@
 import { Rgba, withAlpha } from '@core/gl/gl-renderer';
 import { STAGE } from '@core/gl/stage-size';
+import { categoryIcon } from '@core/gl/ui/category-icons';
 import { Box, UiContext, label, pressed } from '@core/gl/ui/retro-kit';
 import { VIVID, typeColour } from './phone-theme';
 
@@ -13,25 +14,31 @@ const RAISE = 5;
 
 /**
  * A top-level screen's header: a purple-to-blue band with rounded lower corners, a Poké Ball, the
- * title in white and, at the right, a frosted pill (the people online). Returns its bottom.
+ * title in white and, at the right, a frosted pill (with a green dot when `live`: the people online).
+ * Returns its bottom.
  */
-export function gradientHeader(ctx: UiContext, title: string, pill?: string): number {
+export function gradientHeader(ctx: UiContext, title: string, pill?: string, live = true): number {
   const { renderer } = ctx;
   const top = STAGE.insetTop + 14;
-  const bottom = top + 64;
-  // Its top corners sit above the screen: only the lower ones show rounded.
-  renderer.rect(0, -28, STAGE.w, bottom + 28, { fill: VIVID.headerFrom, fillEnd: VIVID.headerTo, radius: 26 });
+  const bottom = gradientBand(ctx, top + 64);
   const cy = top + 30;
   pokeBall(ctx, 30, cy, 13, VIVID.ballRed, ctx.palette.ink);
   label(ctx, title, 54, cy, { size: 28, bold: true }, VIVID.white, { maxWidth: 170 });
   if (pill) {
     const style = { size: 13, bold: true };
-    const width = Math.min(170, ctx.text.measure(pill, style)) + 36;
+    const width = Math.min(170, ctx.text.measure(pill, style)) + (live ? 36 : 24);
     const box = { x: STAGE.w - 16 - width, y: cy - 15, w: width, h: 30 };
     renderer.rect(box.x, box.y, box.w, box.h, { fill: VIVID.glass, radius: 15 });
-    renderer.circle(box.x + 14, cy, 4, VIVID.online);
-    label(ctx, pill, box.x + 24, cy, style, VIVID.white, { maxWidth: 170 });
+    if (live) renderer.circle(box.x + 14, cy, 4, VIVID.online);
+    label(ctx, pill, box.x + (live ? 24 : 12), cy, style, VIVID.white, { maxWidth: 170 });
   }
+  return bottom;
+}
+
+/** The header's band, from the screen's top to `bottom`, with rounded lower corners. Returns `bottom`. */
+export function gradientBand(ctx: UiContext, bottom: number): number {
+  // Its top corners sit above the screen: only the lower ones show rounded.
+  ctx.renderer.rect(0, -28, STAGE.w, bottom + 28, { fill: VIVID.headerFrom, fillEnd: VIVID.headerTo, radius: 26 });
   return bottom;
 }
 
@@ -111,19 +118,32 @@ export function chip(ctx: UiContext, id: string, box: Box, text: string, on: boo
   raised(ctx, id, box, text, style, enabled || on, accept, hit);
 }
 
-/** A type's pill (white capitals on its colour). Returns its width. */
-export function typePill(ctx: UiContext, type: string, x: number, cy: number): number {
-  const style = { size: 9, bold: true };
+/** A type's pill (white capitals on its colour), its text `size` px. Returns its width. */
+export function typePill(ctx: UiContext, type: string, x: number, cy: number, size = 9): number {
+  const style = { size, bold: true };
   const text = type.toUpperCase();
-  const width = ctx.text.measure(text, style) + 12;
-  ctx.renderer.rect(x, cy - 7, width, 14, { fill: typeColour(type), radius: 7 });
-  label(ctx, text, x + 6, cy, style, VIVID.white); // fits: the pill is as wide as its type
+  const width = typePillWidth(ctx, type, size);
+  const h = Math.round(size * 1.6);
+  ctx.renderer.rect(x, cy - h / 2, width, h, { fill: typeColour(type), radius: h / 2 });
+  label(ctx, text, x + width / 2, cy, style, VIVID.white, { align: 'center' }); // fits: the pill is as wide as its type
   return width;
 }
 
 /** How wide a type pill is. */
-export function typePillWidth(ctx: UiContext, type: string): number {
-  return ctx.text.measure(type.toUpperCase(), { size: 9, bold: true }) + 12;
+export function typePillWidth(ctx: UiContext, type: string, size = 9): number {
+  return ctx.text.measure(type.toUpperCase(), { size, bold: true }) + Math.round(size * 1.4);
+}
+
+/** How big a move category's icon is drawn beside a size-11 type pill (the 60x26 icon, scaled). */
+const CATEGORY_W = 41;
+const CATEGORY_H = 18;
+
+/** A move's type pill and its category's icon (Physical, Special, Status) after it, centred on `cy`. Returns their width. */
+export function moveKind(ctx: UiContext, type: string, category: string, x: number, cy: number): number {
+  const pillW = typePill(ctx, type, x, cy, 11);
+  const icon = categoryIcon(ctx.renderer, category);
+  if (icon) ctx.renderer.rect(x + pillW + 6, cy - CATEGORY_H / 2, CATEGORY_W, CATEGORY_H, { fill: VIVID.white, texture: icon });
+  return pillW + 6 + CATEGORY_W;
 }
 
 /** A small section heading in spaced capitals. */

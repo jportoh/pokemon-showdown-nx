@@ -2,10 +2,10 @@ import { Rgba, withAlpha } from '@core/gl/gl-renderer';
 import { STAGE } from '@core/gl/stage-size';
 import { drawSprite } from '@core/gl/ui/menu-kit';
 import { Box, UiContext, label, paragraph, pressed } from '@core/gl/ui/retro-kit';
-import { typePills } from '@features/teambuilder/gl/tb-draw';
 import { DeviceKeyboard } from './device-keyboard';
 import { Scroller } from './scroller';
 import { textField } from './text-field';
+import { moveKind, typePill } from './vivid';
 
 const WHITE: Rgba = [1, 1, 1, 1];
 const HEADER_H = 64;
@@ -26,6 +26,10 @@ export interface SheetRow {
   danger?: boolean;
   /** A move's type colour, as a stripe down the row's left. */
   stripe?: Rgba | null;
+  /** An item's icon, before its name. */
+  item?: string;
+  /** A move's type and category: its pill and its icon under the name. */
+  move?: { type: string; category: string };
   /** A species' sprite and types. */
   sprite?: string;
   types?: readonly string[];
@@ -92,8 +96,8 @@ export class PickerSheet {
     const top = STAGE.insetTop + 72;
     this.top = top;
     ctx.focus.control({ id: 'sheet-outside', x: 0, y: 0, w: STAGE.w, h: top, accept: spec.close, skip: true });
-    renderer.rect(0, top, STAGE.w, STAGE.h - top + 20, { fill: p.panel, stroke: p.outline, border: 2, radius: 18 });
-    renderer.rect(STAGE.w / 2 - 22, top + 8, 44, 5, { fill: p.rim, radius: 3 });
+    renderer.rect(0, top, STAGE.w, STAGE.h - top + 20, { fill: p.panel, radius: 28 });
+    renderer.rect(STAGE.w / 2 - 22, top + 8, 44, 5, { fill: p.outline, radius: 3 });
 
     label(ctx, spec.subtitle, 16, top + 26, { size: 12 }, p.muted, { maxWidth: STAGE.w - 80 });
     label(ctx, spec.title, 16, top + 48, { size: 20, bold: true }, p.ink, { maxWidth: STAGE.w - 80 });
@@ -131,7 +135,7 @@ export class PickerSheet {
       const id = `sheet-filter-${i}`;
       const focused = ctx.focus.control({ id, ...box, accept: () => this.setFilter(spec, i) });
       pressed(ctx, id, box, () => {
-        ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: on ? p.accent : p.button, stroke: focused ? p.focus : on ? p.accentHover : p.outline, border: focused ? 3 : 2, radius: CHIP_H / 2 });
+        ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: on ? p.accent : p.button, stroke: focused ? p.focus : undefined, border: focused ? 3 : 0, radius: CHIP_H / 2 });
         label(ctx, name, box.x + box.w / 2, box.y + CHIP_H / 2, { size: 13, bold: on }, on ? WHITE : p.ink, { align: 'center', maxWidth: box.w - 12 });
       });
       x += w + 6;
@@ -172,13 +176,17 @@ export class PickerSheet {
     const focused = bottom > top && ctx.focus.control({ id, x: box.x, y: top, w: box.w, h: bottom - top, accept: pick });
     pressed(ctx, id, box, () => {
       renderer.rect(box.x, box.y, box.w, box.h, {
-        fill: selected ? p.select : p.panel,
-        stroke: focused ? p.focus : selected ? p.accent : p.rim,
-        border: focused || selected ? 2 : 1,
-        radius: 10,
+        fill: selected ? p.select : p.button,
+        stroke: focused ? p.focus : selected ? p.accent : undefined,
+        border: focused || selected ? 2 : 0,
+        radius: 16,
       });
       let x = box.x + 14;
       if (row.stripe) renderer.rect(box.x + 4, box.y + 8, 5, box.h - 16, { fill: row.stripe, radius: 2 });
+      if (row.item) {
+        ctx.images.drawItem(row.item, x - 4, box.y + (box.h - 28) / 2, 28);
+        x += 30;
+      }
       if (row.sprite) {
         drawSprite(ctx, row.sprite, box.x + 4, box.y - 2, box.h + 4, 1);
         x = box.x + box.h + 12;
@@ -187,9 +195,13 @@ export class PickerSheet {
       const maxWidth = box.x + box.w - 12 - rightW - x;
       const name = `${selected ? '✓ ' : ''}${row.name}`;
       const ink = row.danger ? p.danger : p.ink;
-      if (row.types?.length) {
+      if (row.move) {
         label(ctx, name, x, box.y + box.h / 2 - 10, { size: 16, bold: true }, ink, { maxWidth });
-        typePills(ctx, row.types, x, box.y + box.h / 2 + 4, 62, 68, 18, 11);
+        moveKind(ctx, row.move.type, row.move.category, x, box.y + box.h / 2 + 13);
+      } else if (row.types?.length) {
+        label(ctx, name, x, box.y + box.h / 2 - 10, { size: 16, bold: true }, ink, { maxWidth });
+        let pillX = x;
+        for (const type of row.types) pillX += typePill(ctx, type, pillX, box.y + box.h / 2 + 13, 11) + 6;
       } else if (row.detail && row.wrap) {
         label(ctx, name, x, box.y + 20, { size: 16, bold: true }, ink, { maxWidth });
         paragraph(ctx, row.detail, x, box.y + 32, maxWidth, 17, { size: 12 }, p.muted, 2);

@@ -12,7 +12,7 @@ import { MAX_STAT_POINTS, MAX_TOTAL_STAT_POINTS, NATURES, STAT_IDS, calcStat, to
 import { matching, searchWords } from '@features/teambuilder/gl/chooser-view';
 import { MOVE_FIELDS, SetChoosers } from '@features/teambuilder/gl/set-choosers';
 import { DetailsField } from '@features/teambuilder/gl/set-rows-view';
-import { typePills, typeRgba } from '@features/teambuilder/gl/tb-draw';
+import { typeRgba } from '@features/teambuilder/gl/tb-draw';
 import { MAX_TEAM_SIZE, PokemonSet, StatId } from '@features/teambuilder/models/team';
 import { TeamStore } from '@features/teambuilder/state/team-store';
 import { TEAM_FORMATS } from '@shared/data/formats';
@@ -23,6 +23,9 @@ import { DeviceKeyboard } from '../ui/device-keyboard';
 import { backHeader } from '../ui/screen-header';
 import { Scroller } from '../ui/scroller';
 import { tap } from '../ui/touch';
+import { VIVID, typeColour, typeTint } from '../ui/phone-theme';
+import { moveKind, typePill } from '../ui/vivid';
+import { speciesInfo } from '@core/dex/species';
 import { shortFormat } from './teams-scene';
 
 type Tab = 'details' | 'stats';
@@ -113,12 +116,13 @@ export class MobileTeamEditorScene {
         return {
           id: option.id,
           name: option.name,
-          detail: `${option.type} · ${option.category}`,
+          move: option.type && option.category ? { type: option.type, category: option.category } : undefined,
           right: option.category === 'Status' ? (option.accuracy ?? '') : `${option.value} · ${option.accuracy}`,
           stripe: option.type ? typeRgba(option.type) : null,
         };
       }
       if (spec.rows === 'ability') return { id: option.id, name: option.name, detail: this.dex.ability(option.name)?.desc ?? '', wrap: true };
+      if (spec.rows === 'item') return { id: option.id, name: option.name, right: option.value, item: option.name };
       return { id: option.id, name: option.name, right: option.value };
     });
     const clear = this.choosers.clearLabel();
@@ -204,10 +208,10 @@ export class MobileTeamEditorScene {
       const focused = reachable && ctx.focus.control({ id, ...box, accept: () => this.openSlot(i) });
       pressed(ctx, id, box, () => {
         ctx.renderer.rect(box.x, box.y, box.w, box.h, {
-          fill: on ? p.select : set ? p.panel : [0, 0, 0, 0],
-          stroke: focused ? p.focus : on ? p.accent : reachable ? p.outline : p.rim,
-          border: on || focused ? 3 : 2,
-          radius: 10,
+          fill: set ? typeTint(this.typesOf(set)[0] ?? 'normal') : p.button,
+          stroke: focused ? p.focus : on ? p.accent : undefined,
+          border: on || focused ? 3 : 0,
+          radius: 14,
         });
         if (set) drawSprite(ctx, this.spriteOf(set), box.x + (box.w - 56) / 2, box.y - 10, 56, 1);
         else if (i === count) label(ctx, '+', box.x + box.w / 2, box.y + box.h / 2, { size: 24, bold: true }, p.accentText, { align: 'center' }); // fits: one glyph
@@ -252,7 +256,7 @@ export class MobileTeamEditorScene {
     pressed(ctx, 'species', box, () => {
       card(ctx, box, focused);
       const art = { x: box.x + 10, y: box.y + 10, w: 96, h: 96 };
-      ctx.renderer.rect(art.x, art.y, art.w, art.h, { fill: p.select, radius: 10 });
+      ctx.renderer.rect(art.x, art.y, art.w, art.h, { fill: pokemon ? typeTint(this.choosers.formTypes()[0] ?? 'normal') : p.select, radius: 16 });
       const x = art.x + art.w + 14;
       const maxWidth = box.x + box.w - 14 - x;
       if (!pokemon) {
@@ -264,7 +268,8 @@ export class MobileTeamEditorScene {
       drawSprite(ctx, this.spriteOf(pokemon), art.x - 4, art.y - 8, art.w + 8, 1);
       const mega = this.choosers.mega();
       label(ctx, pokemon.name || mega?.name || pokemon.species, x, box.y + 34, { size: 22, bold: true }, p.ink, { maxWidth });
-      typePills(ctx, this.choosers.formTypes(), x, box.y + 54, 64, 70, 20, 12);
+      let pillX = x;
+      for (const type of this.choosers.formTypes()) pillX += typePill(ctx, type, pillX, box.y + 64, 12) + 6;
       label(ctx, mega ? this.choosers.megaSummary() : 'Tap to change species', x, box.y + 94, { size: 12 }, p.muted, { maxWidth });
     });
     return box.y + box.h;
@@ -274,7 +279,7 @@ export class MobileTeamEditorScene {
   private drawTabs(ctx: UiContext, top: number): number {
     const p = ctx.palette;
     const box = { x: MARGIN, y: top, w: STAGE.w - MARGIN * 2, h: 46 };
-    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.bar, stroke: p.outline, border: 2, radius: 10 });
+    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.rim, radius: 23 });
     const tabs: readonly [Tab, string][] = [
       ['details', 'Details'],
       ['stats', 'Stats'],
@@ -286,8 +291,8 @@ export class MobileTeamEditorScene {
       const id = `tab-${tab}`;
       const focused = this.control(ctx, id, button, () => this.setTab(tab));
       pressed(ctx, id, button, () => {
-        if (on) ctx.renderer.rect(button.x, button.y, button.w, button.h, { fill: p.accent, radius: 7 });
-        if (focused) ctx.renderer.rect(button.x, button.y, button.w, button.h, { fill: [0, 0, 0, 0], stroke: p.focus, border: 3, radius: 7 });
+        if (on) ctx.renderer.rect(button.x, button.y, button.w, button.h, { fill: p.accent, radius: 20 });
+        if (focused) ctx.renderer.rect(button.x, button.y, button.w, button.h, { fill: [0, 0, 0, 0], stroke: p.focus, border: 3, radius: 20 });
         label(ctx, name, button.x + button.w / 2, button.y + button.h / 2, { size: 15, bold: on }, on ? WHITE : p.ink, { align: 'center' }); // fits: two short names
       });
     });
@@ -311,13 +316,15 @@ export class MobileTeamEditorScene {
       const box = { x: MARGIN + i * (half + 8), y: top, w: half, h: 60 };
       const focused = this.control(ctx, field, box, () => this.openPicker(field));
       pressed(ctx, field, box, () => {
-        card(ctx, box, focused, 10);
-        label(ctx, name, box.x + 12, box.y + 18, { size: 12 }, p.muted); // fits: "Item" / "Ability"
-        label(ctx, value, box.x + 12, box.y + 40, { size: 16, bold: true }, p.ink, { maxWidth: box.w - 24 });
+        card(ctx, box, focused);
+        label(ctx, name.toUpperCase(), box.x + 14, box.y + 18, { size: 11, bold: true }, p.muted); // fits: "ITEM" / "ABILITY"
+        const icon = field === 'item' && pokemon.item ? 26 : 0;
+        if (icon) ctx.images.drawItem(pokemon.item, box.x + 10, box.y + 27, 24);
+        label(ctx, value, box.x + 14 + icon, box.y + 40, { size: 16, bold: true }, p.ink, { maxWidth: box.w - 28 - icon });
       });
     });
     let y = top + 60 + 18;
-    label(ctx, 'MOVES', MARGIN + 2, y, { size: 12, bold: true }, p.ink); // fits: fixed heading
+    label(ctx, 'MOVES', MARGIN + 2, y, { size: 12, bold: true }, p.muted); // fits: fixed heading
     y += 12;
     MOVE_FIELDS.forEach((field, i) => {
       const box = { x: MARGIN, y, w: STAGE.w - MARGIN * 2, h: 62 };
@@ -327,17 +334,16 @@ export class MobileTeamEditorScene {
       if (i > pokemon.moves.length) return;
       const focused = this.control(ctx, field, box, () => this.openPicker(field));
       pressed(ctx, field, box, () => {
-        card(ctx, box, focused, 10);
+        card(ctx, box, focused);
         if (!name) {
           label(ctx, '+ Add a move', box.x + 16, box.y + box.h / 2, { size: 16, bold: true }, p.accentText); // fits: fixed, short
           return;
         }
-        const stripe = move ? typeRgba(move.type) : null;
-        if (stripe) ctx.renderer.rect(box.x + 5, box.y + 9, 5, box.h - 18, { fill: stripe, radius: 2 });
+        if (move) ctx.renderer.rect(box.x, box.y + 12, 5, box.h - 24, { fill: typeColour(move.type), radius: 2 });
         const right = move ? (move.category === 'Status' ? 'Status' : `${move.basePower} pow`) : '';
         const accuracy = move ? (move.accuracy ? `${move.accuracy}%` : '—') : '';
         label(ctx, name, box.x + 18, box.y + 22, { size: 17, bold: true }, p.ink, { maxWidth: box.w - 110 });
-        if (move) label(ctx, `${move.type} · ${move.category}`, box.x + 18, box.y + 44, { size: 12 }, p.muted, { maxWidth: box.w - 110 });
+        if (move) moveKind(ctx, move.type, move.category, box.x + 18, box.y + 44);
         label(ctx, right, box.x + box.w - 14, box.y + 22, { size: 12 }, p.muted, { align: 'right', maxWidth: 80 });
         label(ctx, accuracy, box.x + box.w - 14, box.y + 44, { size: 12 }, p.muted, { align: 'right', maxWidth: 80 });
       });
@@ -351,7 +357,7 @@ export class MobileTeamEditorScene {
     const p = ctx.palette;
     const used = totalStatPoints(pokemon.evs);
     const total = { x: MARGIN, y: top, w: STAGE.w - MARGIN * 2, h: 64 };
-    card(ctx, total, false, 10);
+    card(ctx, total, false);
     const natureW = 128;
     const barW = total.w - 24 - natureW - 12;
     label(ctx, 'Stat points', total.x + 12, total.y + 20, { size: 13 }, p.muted); // fits: fixed
@@ -362,7 +368,7 @@ export class MobileTeamEditorScene {
     const natureBox = { x: total.x + total.w - 12 - natureW, y: total.y + 10, w: natureW, h: 44 };
     const natureFocused = this.control(ctx, 'nature', natureBox, () => this.openPicker('nature'));
     pressed(ctx, 'nature', natureBox, () => {
-      ctx.renderer.rect(natureBox.x, natureBox.y, natureBox.w, natureBox.h, { fill: p.button, stroke: natureFocused ? p.focus : p.outline, border: natureFocused ? 3 : 2, radius: 8 });
+      ctx.renderer.rect(natureBox.x, natureBox.y, natureBox.w, natureBox.h, { fill: p.select, stroke: natureFocused ? p.focus : undefined, border: natureFocused ? 3 : 0, radius: 14 });
       label(ctx, 'Nature', natureBox.x + 10, natureBox.y + 13, { size: 11 }, p.muted); // fits: fixed
       label(ctx, `${pokemon.nature || 'Serious'} ▾`, natureBox.x + 10, natureBox.y + 30, { size: 14, bold: true }, p.ink, { maxWidth: natureBox.w - 16 });
     });
@@ -372,7 +378,7 @@ export class MobileTeamEditorScene {
     let y = total.y + total.h + 10;
     for (const stat of STAT_IDS) {
       const box = { x: MARGIN, y, w: STAGE.w - MARGIN * 2, h: 56 };
-      card(ctx, box, false, 10);
+      card(ctx, box, false);
       const points = pokemon.evs[stat] ?? 0;
       const base = species?.baseStats[stat] ?? 0;
       const mark = nature?.plus === stat ? ' ▲' : nature?.minus === stat ? ' ▼' : '';
@@ -405,7 +411,7 @@ export class MobileTeamEditorScene {
     const thumbX = track.x + (travel * points) / MAX_STAT_POINTS;
     renderer.rect(track.x, cy - 4, track.w, 8, { fill: p.segmentFree, radius: 4 });
     renderer.rect(track.x, cy - 4, thumbX - track.x + SLIDER_THUMB / 2, 8, { fill: p.accent, radius: 4 });
-    renderer.rect(thumbX, cy - SLIDER_THUMB / 2 + 2, SLIDER_THUMB, SLIDER_THUMB, { fill: p.accentHover, radius: SLIDER_THUMB / 2 });
+    renderer.rect(thumbX, cy - SLIDER_THUMB / 2 + 3, SLIDER_THUMB, SLIDER_THUMB, { fill: VIVID.accentShadow, radius: SLIDER_THUMB / 2 });
     renderer.rect(thumbX, cy - SLIDER_THUMB / 2, SLIDER_THUMB, SLIDER_THUMB, { fill: WHITE, stroke: focused ? p.focus : p.accent, border: 3, radius: SLIDER_THUMB / 2 });
   }
 
@@ -674,14 +680,19 @@ export class MobileTeamEditorScene {
   private spriteOf(set: PokemonSet): string {
     return this.dex.mega(set.species, set.item)?.sprite ?? spriteId(set.species);
   }
+
+  private typesOf(set: PokemonSet): readonly string[] {
+    return this.dex.mega(set.species, set.item)?.types ?? this.dex.species(set.species)?.types ?? speciesInfo(set.species)?.types ?? [];
+  }
 }
 
 function newPokemon(): PokemonSet {
   return { name: '', species: '', item: '', ability: '', gender: '', shiny: false, evs: {}, nature: 'Serious', moves: [] };
 }
 
-/** A card: the panel colour, outlined (in the focus colour while focused). */
-function card(ctx: UiContext, box: Box, focused: boolean, radius = 12): void {
+/** A white card on a soft shadow (outlined in the focus colour while focused). */
+function card(ctx: UiContext, box: Box, focused: boolean, radius = 16): void {
   const p = ctx.palette;
-  ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.panel, stroke: focused ? p.focus : p.outline, border: focused ? 3 : 2, radius });
+  ctx.renderer.rect(box.x, box.y + 3, box.w, box.h, { fill: VIVID.cardShadow, radius, softness: 10 });
+  ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.panel, stroke: focused ? p.focus : undefined, border: focused ? 3 : 0, radius });
 }
