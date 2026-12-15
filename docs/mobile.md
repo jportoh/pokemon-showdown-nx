@@ -58,3 +58,18 @@ natively.
 Showdown's sprite server sends no CORS header either, so a browser can't read its item icons or the
 sprites not bundled. The dev server proxies them (`src/mobile-proxy.json`, used by `preview:mobile`)
 and `mobile/sprite-proxy.ts` sends those requests there, except in a packaged app.
+
+## The Android app (Capacitor)
+
+The phone build runs as an installable Android app in Capacitor's WebView (`capacitor.config.ts`,
+`android/`). CapacitorHttp sends `fetch` natively, so Showdown's login server (a guest name, logging
+in), its ladder and its sprite server answer, which they don't to a browser on another site (CORS).
+
+- `npm run build:android`: `ng build -c production,mobile`, `cap sync android`, then the debug APK
+  (`scripts/build-android.mjs`), copied to `dist/android/showdown-mobile.apk`.
+- Needs `JAVA_HOME` (Android Studio's `jbr`) and `android/local.properties` with `sdk.dir`.
+- Portrait only; the system's back gesture is the back arrow (an Escape key press, see
+  `MainActivity.java`). The page goes under the status bar (viewport-fit=cover) and reads the insets
+  from `env(safe-area-inset-*)`; WebViews older than Chromium 140 are laid out inside the bars instead.
+- Install on a phone with `adb install -r dist/android/showdown-mobile.apk`, or copy the APK to it and
+  open it ("install unknown apps" allowed).
