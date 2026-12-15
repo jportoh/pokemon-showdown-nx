@@ -1,13 +1,13 @@
 import { Component, DestroyRef, Service, computed, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { ChampionsDex } from '@core/dex/champions-dex';
+import { speciesInfo } from '@core/dex/species';
 import { CanvasFocus, focusInput } from '@core/gl/canvas-ui';
-import { Rgba } from '@core/gl/gl-renderer';
 import { GlStage, StageFrame } from '@core/gl/gl-stage';
 import { STAGE } from '@core/gl/stage-size';
 import { GlTheme } from '@core/gl/ui/gl-theme';
 import { drawSprite } from '@core/gl/ui/menu-kit';
-import { Box, UiContext, label, pressed } from '@core/gl/ui/retro-kit';
+import { Box, UiContext, label, paragraph, pressed } from '@core/gl/ui/retro-kit';
 import { BattleSession } from '@features/battle/state/battle-session';
 import { BattleRooms } from '@features/connection/battle-rooms';
 import { ServerStats } from '@features/connection/server-stats';
@@ -20,21 +20,25 @@ import { packTeam } from '@features/teambuilder/data/packed-team';
 import { inGridOrder } from '@features/teambuilder/gl/team-grid-view';
 import { Team } from '@features/teambuilder/models/team';
 import { TeamStore } from '@features/teambuilder/state/team-store';
-import { PLAYABLE_FORMATS, PlayableFormat, RANDOM_PLAY_FORMATS, TEAM_PLAY_FORMATS } from '@shared/data/formats';
+import { PLAYABLE_FORMATS, PlayableFormat } from '@shared/data/formats';
 import { groupDigits } from '@shared/utils/group-digits';
 import { spriteId } from '@shared/utils/sprite-id';
 import { toId } from '@shared/utils/to-id';
 import { DeviceKeyboard } from '../ui/device-keyboard';
+import { VIVID, typeTint } from '../ui/phone-theme';
 import { PickerSheet, SheetSpec } from '../ui/picker-sheet';
 import { Scroller } from '../ui/scroller';
 import { MobileTab, TabBar, tabBarHeight } from '../ui/tab-bar';
 import { tap } from '../ui/touch';
+import { RAISED_DEPTH, card, chip, ctaStyle, gradientHeader, plainStyle, pokeBall, raised, sectionLabel, typePill, typePillWidth } from '../ui/vivid';
+import { FormatSheet, formatTile } from './format-sheet';
 
 const MARGIN = 14;
 const CHIP_H = 40;
-const WHITE: Rgba = [1, 1, 1, 1];
-/** The phone's formats, the team ones first, as the chips list them. */
-const FORMATS: readonly PlayableFormat[] = [...TEAM_PLAY_FORMATS, ...RANDOM_PLAY_FORMATS];
+/** The chips over the team: the most played formats (the rest are behind All formats). */
+const POPULAR: readonly PlayableFormat[] = ['gen9championsvgc2026regmd', 'gen9randombattle', 'gen3randombattle', 'gen9championsbssregmd'].flatMap(
+  (id) => PLAYABLE_FORMATS.find((format) => format.id === id) ?? [],
+);
 const MAX_NAME_LENGTH = 18;
 
 /** Which of the Battle page's two formats the phone's lobby shows: the team one or the random one. */
@@ -44,7 +48,7 @@ export class MobileLobbyState {
 }
 
 /** The sheet open over the lobby. */
-type Sheet = 'team' | 'challenge' | 'incoming' | null;
+type Sheet = 'formats' | 'team' | 'challenge' | 'incoming' | null;
 
 /**
  * The Battle tab (mockup "Battle lobby with tabs"): the formats as chips a finger slides along, the
@@ -77,6 +81,7 @@ export class MobileLobbyScene {
   private readonly tabBar = new TabBar();
   private readonly chipScroll = new Scroller();
   private readonly sheetView = new PickerSheet();
+  private readonly formatSheet = new FormatSheet();
   private readonly sheet = signal<Sheet>(null);
   /** The name typed in the challenge sheet. */
   private readonly rival = signal('');
@@ -127,7 +132,7 @@ export class MobileLobbyScene {
     const stopStats = this.stats.watch();
     // A challenge that arrives rises as a sheet, over whatever else isn't being typed.
     effect(() => {
-      if (this.incoming() && this.sheet() !== 'incoming' && !this.typing()) this.openSheet('incoming');
+      if (this.incoming() && this.sheet() !== 'incoming' && !this.typing() && !this.formatSheet.typing()) this.openSheet('incoming');
       if (!this.incoming() && this.sheet() === 'incoming') this.sheet.set(null);
     });
     inject(DestroyRef).onDestroy(() => {
@@ -144,20 +149,25 @@ export class MobileLobbyScene {
     const p = this.theme.palette();
     const ctx: UiContext = { ...frame, focus: this.focus, palette: p };
     const { renderer } = frame;
-    renderer.begin(frame.now / 1000, p.bg, p.rim);
+    renderer.beginPlain(p.bg);
     this.focus.begin();
     if (this.searching() && this.searchSince === 0) this.searchSince = frame.now;
     if (!this.searching()) this.searchSince = 0;
 
-    const headerBottom = this.drawHeader(ctx);
+    const counts = this.stats.counts();
+    const headerBottom = gradientHeader(ctx, 'Battle', counts ? `${groupDigits(counts.users)} on now` : undefined);
     const chipsBottom = this.drawChips(ctx, headerBottom + 12, frame.dt);
-    label(ctx, this.format().rules, MARGIN, chipsBottom + 16, { size: 12 }, p.muted, { maxWidth: STAGE.w - MARGIN * 2 });
+    label(ctx, this.format().rules, MARGIN, chipsBottom + 14, { size: 12 }, p.muted, { maxWidth: STAGE.w - MARGIN * 2 });
     const actionsTop = STAGE.h - tabBarHeight() - ACTIONS_H;
-    this.drawTeam(ctx, { x: MARGIN, y: chipsBottom + 32, w: STAGE.w - MARGIN * 2, h: actionsTop - chipsBottom - 44 });
+    this.drawTeam(ctx, { x: MARGIN, y: chipsBottom + 30, w: STAGE.w - MARGIN * 2, h: actionsTop - chipsBottom - 30 });
     this.drawActions(ctx, actionsTop, frame.now);
     this.tabBar.draw(ctx, 'play', (tab) => this.go(tab));
-    const sheet = this.sheetSpec();
-    if (sheet) this.sheetView.draw(ctx, sheet, frame.dt);
+    if (this.sheet() === 'formats') {
+      this.formatSheet.draw(ctx, this.format().id, frame.dt, (format) => this.pickFormat(format), () => this.closeSheet());
+    } else {
+      const sheet = this.sheetSpec();
+      if (sheet) this.sheetView.draw(ctx, sheet, frame.dt);
+    }
     this.focus.end();
     renderer.end();
   }
@@ -166,46 +176,48 @@ export class MobileLobbyScene {
     void this.router.navigateByUrl(`/${tab}`);
   }
 
-  private drawHeader(ctx: UiContext): number {
-    const p = ctx.palette;
-    const top = STAGE.insetTop + 12;
-    const bottom = top + 56;
-    ctx.renderer.rect(0, 0, STAGE.w, bottom, { fill: p.bar });
-    ctx.renderer.rect(0, bottom - 2, STAGE.w, 2, { fill: p.outline });
-    label(ctx, 'Battle', 16, top + 27, { size: 20, bold: true }, p.ink); // fits: the screen's fixed title
-    const counts = this.stats.counts();
-    if (counts) label(ctx, `${groupDigits(counts.users)} on now`, STAGE.w - 16, top + 27, { size: 13 }, p.muted, { align: 'right', maxWidth: 180 });
-    return bottom;
-  }
-
-  /** Every format as a chip, in a row a finger slides sideways. Returns the row's bottom. */
+  /**
+   * "Popular" with the link to every format, then the popular formats as chips in a row a finger slides
+   * sideways (the one picked first, when it isn't one of them). Returns the row's bottom.
+   */
   private drawChips(ctx: UiContext, top: number, dt: number): number {
     const p = ctx.palette;
     const locked = this.searching() || this.rooms.joining();
+    sectionLabel(ctx, 'Popular', MARGIN, top + 14, 160);
+    const allBox = { x: STAGE.w - MARGIN - 130, y: top - 6, w: 130 + 8, h: 40 };
+    ctx.focus.control({ id: 'all-formats', ...allBox, accept: () => !locked && this.openSheet('formats') });
+    pressed(ctx, 'all-formats', allBox, () => {
+      const right = STAGE.w - MARGIN;
+      label(ctx, 'All formats', right - 16, top + 14, { size: 14, bold: true }, locked ? p.muted : p.accentText, { align: 'right' }); // fits: fixed, in its 130
+      // A chevron: two short arms meeting at the right.
+      for (let i = 0; i <= 3; i++) {
+        ctx.renderer.rect(right - 10 + i * 1.5, top + 14 - 6 + i * 1.5, 3, 3, { fill: locked ? p.muted : p.accentText, radius: 1 });
+        ctx.renderer.rect(right - 10 + i * 1.5, top + 14 + 3 - i * 1.5, 3, 3, { fill: locked ? p.muted : p.accentText, radius: 1 });
+      }
+    });
+
+    const rowTop = top + 32;
+    const current = this.format();
+    const formats = POPULAR.some((format) => format.id === current.id) ? POPULAR : [current, ...POPULAR];
     const style = { size: 14, bold: true };
-    const widths = FORMATS.map((format) => ctx.text.measure(format.label, style) + 32);
+    const widths = formats.map((format) => ctx.text.measure(chipName(format), style) + 34);
     const content = widths.reduce((sum, w) => sum + w + 8, MARGIN * 2 - 8);
-    this.chipRow = { x: 0, y: top, w: STAGE.w, h: CHIP_H };
+    const h = CHIP_H + RAISED_DEPTH;
+    this.chipRow = { x: 0, y: rowTop, w: STAGE.w, h };
     this.chipScroll.step(dt, STAGE.w, content);
-    ctx.renderer.clip({ x: 0, y: top - 4, w: STAGE.w, h: CHIP_H + 8 });
+    ctx.renderer.clip({ x: 0, y: rowTop - 4, w: STAGE.w, h: h + 8 });
     let x = MARGIN - this.chipScroll.offset;
-    FORMATS.forEach((format, i) => {
+    formats.forEach((format, i) => {
       const w = widths[i];
-      const box = { x, y: top, w, h: CHIP_H };
+      const box = { x, y: rowTop, w, h };
       x += w + 8;
       if (box.x + w < 0 || box.x > STAGE.w) return;
-      const on = format.id === this.format().id;
-      const id = `chip-${format.id}`;
       const left = Math.max(0, box.x);
-      const right = Math.min(STAGE.w, box.x + w);
-      const focused = ctx.focus.control({ id, x: left, y: top, w: right - left, h: CHIP_H, accept: () => !locked && this.setFormat(format) });
-      pressed(ctx, id, box, () => {
-        ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: on ? p.accent : p.panel, stroke: focused ? p.focus : on ? p.accentHover : p.outline, border: focused ? 3 : 2, radius: CHIP_H / 2 });
-        label(ctx, format.label, box.x + w / 2, top + CHIP_H / 2, { size: 14, bold: on }, on ? WHITE : locked ? p.muted : p.ink, { align: 'center' }); // fits: the chip is as wide as its label
-      });
+      const visible = { ...box, x: left, w: Math.min(STAGE.w, box.x + w) - left };
+      chip(ctx, `chip-${format.id}`, box, chipName(format), format.id === current.id, !locked, () => this.setFormat(format), visible);
     });
     ctx.renderer.clip(null);
-    return top + CHIP_H;
+    return rowTop + h;
   }
 
   private setFormat(format: PlayableFormat): void {
@@ -214,68 +226,104 @@ export class MobileLobbyScene {
     else this.selection.format.set(format.id);
   }
 
-  /** The team for the format, its six in two rows; or what random formats do instead. */
+  private pickFormat(format: PlayableFormat): void {
+    this.setFormat(format);
+    this.chipScroll.offset = 0;
+    this.closeSheet();
+  }
+
+  /** The team for the format, its six in two rows on the colour of their type; or what random formats do instead. */
   private drawTeam(ctx: UiContext, box: Box): void {
     const p = ctx.palette;
     const { renderer } = ctx;
     const format = this.format();
     const team = this.team();
+    card(ctx, box);
     if (format.randomTeams) {
-      const h = 120;
-      renderer.rect(box.x, box.y, box.w, h, { fill: p.panel, stroke: p.outline, border: 2, radius: 12 });
-      label(ctx, 'RANDOM TEAMS', box.x + 14, box.y + 24, { size: 12, bold: true }, p.muted); // fits: fixed heading
-      label(ctx, 'Showdown hands each player a team', box.x + 14, box.y + 52, { size: 17, bold: true }, p.ink, { maxWidth: box.w - 28 });
-      label(ctx, format.detail, box.x + 14, box.y + 80, { size: 13 }, p.muted, { maxWidth: box.w - 28 });
+      this.drawRandom(ctx, box, format);
       return;
     }
     const teams = this.selection.teams();
-    const header = 64;
-    // As tall as its rows of Pokémon (one or two), and no taller than the room.
-    const rows = team ? Math.max(1, Math.ceil(Math.min(6, team.sets.length) / 3)) : 0;
-    const cellsH = team ? Math.min(rows * 106 + (rows - 1) * 8, box.h - header - 12) : 76;
-    renderer.rect(box.x, box.y, box.w, header + cellsH + 12, { fill: p.panel, stroke: p.outline, border: 2, radius: 12 });
-    label(ctx, 'TEAM', box.x + 14, box.y + 20, { size: 12, bold: true }, p.muted); // fits: fixed heading
     const locked = this.searching() || this.rooms.joining();
-    const changeBox = { x: box.x + box.w - 12 - 96, y: box.y + 12, w: 96, h: 40 };
+    sectionLabel(ctx, 'Your team', box.x + 14, box.y + 22, 160);
+    const changeBox = { x: box.x + box.w - 14 - 96, y: box.y + 14, w: 96, h: 40 };
     if (teams.length > 1 && !locked) {
       const focused = ctx.focus.control({ id: 'change-team', ...changeBox, accept: () => this.openSheet('team') });
       pressed(ctx, 'change-team', changeBox, () => {
-        renderer.rect(changeBox.x, changeBox.y, changeBox.w, changeBox.h, { fill: p.button, stroke: focused ? p.focus : p.outline, border: focused ? 3 : 2, radius: 8 });
-        label(ctx, 'Change', changeBox.x + changeBox.w / 2, changeBox.y + 20, { size: 13, bold: true }, p.ink, { align: 'center' }); // fits: fixed, in its 96
+        renderer.rect(changeBox.x, changeBox.y, changeBox.w, changeBox.h, { fill: p.select, stroke: focused ? p.focus : undefined, border: focused ? 3 : 0, radius: 14 });
+        label(ctx, 'Change', changeBox.x + changeBox.w / 2, changeBox.y + 20, { size: 14, bold: true }, p.accentText, { align: 'center' }); // fits: fixed, in its 96
       });
     }
     const nameW = box.w - 28 - (teams.length > 1 ? 108 : 0);
     if (!team) {
-      label(ctx, 'No team for this format', box.x + 14, box.y + 44, { size: 18, bold: true }, p.ink, { maxWidth: nameW });
-      const build = { x: box.x + 14, y: box.y + header + 8, w: box.w - 28, h: 52 };
-      const focused = ctx.focus.control({ id: 'build-team', ...build, accept: () => this.buildTeam() });
-      pressed(ctx, 'build-team', build, () => {
-        renderer.rect(build.x, build.y, build.w, build.h, { fill: p.button, stroke: focused ? p.focus : p.outline, border: focused ? 3 : 2, radius: 10 });
-        label(ctx, '+ Build one', build.x + build.w / 2, build.y + build.h / 2, { size: 16, bold: true }, p.accentText, { align: 'center' }); // fits: fixed, short
-      });
+      label(ctx, 'No team for this format', box.x + 14, box.y + 46, { size: 20, bold: true }, p.ink, { maxWidth: nameW });
+      paragraph(ctx, 'Build one and it shows here, ready to search with.', box.x + 14, box.y + 70, box.w - 28, 20, { size: 14 }, p.muted, 2);
+      const build = { x: box.x + 14, y: box.y + 124, w: box.w - 28, h: 57 };
+      raised(ctx, 'build-team', build, '+ Build one', { fill: p.accent, shadow: VIVID.accentShadow, ink: VIVID.white, size: 18 }, true, () => this.buildTeam());
       return;
     }
-    label(ctx, `${team.favourite ? '★ ' : ''}${team.name}`, box.x + 14, box.y + 44, { size: 18, bold: true }, p.ink, { maxWidth: nameW });
+    label(ctx, `${team.favourite ? '★ ' : ''}${team.name}`, box.x + 14, box.y + 46, { size: 20, bold: true }, p.ink, { maxWidth: nameW });
+    const header = 68;
     const gap = 8;
+    const sets = team.sets.slice(0, 6);
+    const rows = Math.max(1, Math.ceil(sets.length / 3));
     const cellW = (box.w - 24 - gap * 2) / 3;
-    const cellH = (cellsH - gap * (rows - 1)) / rows;
-    team.sets.slice(0, 6).forEach((set, i) => {
+    const cellH = Math.min(190, (box.h - header - 12 - gap * (rows - 1)) / rows);
+    sets.forEach((set, i) => {
       const cell = { x: box.x + 12 + (i % 3) * (cellW + gap), y: box.y + header + Math.floor(i / 3) * (cellH + gap), w: cellW, h: cellH };
-      renderer.rect(cell.x, cell.y, cell.w, cell.h, { fill: p.select, stroke: p.rim, border: 2, radius: 10 });
-      const size = Math.min(64, cellH - 40);
-      drawSprite(ctx, this.dex.mega(set.species, set.item)?.sprite ?? spriteId(set.species), cell.x + (cell.w - size) / 2, cell.y + 2, size, 1);
-      label(ctx, set.species, cell.x + cell.w / 2, cell.y + cell.h - 30, { size: 13, bold: true }, p.ink, { align: 'center', maxWidth: cell.w - 8 });
-      label(ctx, set.item || 'No item', cell.x + cell.w / 2, cell.y + cell.h - 13, { size: 11 }, p.muted, { align: 'center', maxWidth: cell.w - 8 });
+      this.drawMon(ctx, cell, set.species, set.item);
     });
+  }
+
+  /** One Pokémon on its type's tint: sprite, name, type pills, item with its icon. */
+  private drawMon(ctx: UiContext, cell: Box, species: string, item: string): void {
+    const p = ctx.palette;
+    const mega = this.dex.mega(species, item);
+    const types = mega?.types ?? this.dex.species(species)?.types ?? speciesInfo(species)?.types ?? [];
+    ctx.renderer.rect(cell.x, cell.y, cell.w, cell.h, { fill: typeTint(types[0] ?? 'normal'), radius: 16 });
+    const bottom = cell.y + cell.h;
+    const size = Math.max(32, Math.min(80, cell.h - 62));
+    drawSprite(ctx, mega?.sprite ?? spriteId(species), cell.x + (cell.w - size) / 2, cell.y + (cell.h - 62 - size) / 2 + 2, size, 1);
+    label(ctx, species, cell.x + cell.w / 2, bottom - 50, { size: 14, bold: true }, p.ink, { align: 'center', maxWidth: cell.w - 8 });
+    const widths = types.map((type) => typePillWidth(ctx, type));
+    let x = cell.x + (cell.w - widths.reduce((sum, w) => sum + w, 0) - (widths.length - 1) * 3) / 2;
+    types.forEach((type, i) => {
+      typePill(ctx, type, x, bottom - 31);
+      x += widths[i] + 3;
+    });
+    const text = item || 'No item';
+    const style = { size: 11 };
+    const textW = Math.min(cell.w - 34, ctx.text.measure(text, style));
+    const icon = item ? 22 : 0;
+    const left = cell.x + (cell.w - textW - icon - (icon ? 2 : 0)) / 2;
+    if (item) ctx.images.drawItem(item, left, bottom - 24, 22);
+    label(ctx, text, left + icon + (icon ? 2 : 0), bottom - 13, style, VIVID.softInk, { maxWidth: cell.w - 34 });
+  }
+
+  /** A random format's card: its tile, its name and how it's played. */
+  private drawRandom(ctx: UiContext, box: Box, format: PlayableFormat): void {
+    const p = ctx.palette;
+    sectionLabel(ctx, 'Random teams', box.x + 14, box.y + 22, 160);
+    const tile = formatTile(format.id);
+    const size = Math.min(120, box.h - 190);
+    const cx = box.x + box.w / 2;
+    const top = box.y + (box.h - size - 110) / 2 + 10;
+    if (size > 40) {
+      ctx.renderer.rect(cx - size / 2, top + 6, size, size, { fill: [0, 0, 0, 0.2], radius: 28 });
+      ctx.renderer.rect(cx - size / 2, top, size, size, { fill: tile?.colour ?? p.accent, radius: 28 });
+      if (tile) label(ctx, tile.glyph, cx, top + size / 2, { size: Math.round(size * 0.5), bold: true }, VIVID.white, { align: 'center' }); // fits: one character
+      else pokeBall(ctx, cx, top + size / 2, size * 0.3, VIVID.ballRed, p.ink);
+    }
+    const textTop = top + Math.max(0, size) + 30;
+    label(ctx, format.label, cx, textTop, { size: 20, bold: true }, p.ink, { align: 'center', maxWidth: box.w - 28 });
+    label(ctx, format.detail, cx, textTop + 26, { size: 14 }, p.muted, { align: 'center', maxWidth: box.w - 28 });
+    label(ctx, 'Showdown hands each player a team', cx, textTop + 50, { size: 13 }, p.muted, { align: 'center', maxWidth: box.w - 28 });
   }
 
   /** Find a match, the line saying what it does, then Challenge and Edit team. */
   private drawActions(ctx: UiContext, top: number, now: number): void {
     const p = ctx.palette;
-    const { renderer } = ctx;
-    renderer.rect(0, top, STAGE.w, ACTIONS_H, { fill: p.bar });
-    renderer.rect(0, top, STAGE.w, 2, { fill: p.outline });
-    const find = { x: MARGIN, y: top + 12, w: STAGE.w - MARGIN * 2, h: 60 };
+    const find = { x: MARGIN, y: top + 14, w: STAGE.w - MARGIN * 2, h: 62 + RAISED_DEPTH };
     const enabled = this.session.active() || this.searching() || (this.online() && this.hasTeam());
     const title = this.session.active()
       ? 'Back to battle'
@@ -284,32 +332,19 @@ export class MobileLobbyScene {
         : this.searching()
           ? `Searching… ${clock(now - this.searchSince)}`
           : 'Find a match';
-    const findFocused = ctx.focus.control({ id: 'find', ...find, accept: () => this.find() });
-    pressed(ctx, 'find', find, () => {
-      const fill = enabled ? (this.searching() ? p.accentHover : p.accent) : p.button;
-      renderer.rect(find.x, find.y + 4, find.w, find.h, { fill: enabled ? p.accentHover : p.rim, radius: 12 });
-      renderer.rect(find.x, find.y, find.w, find.h, { fill, stroke: findFocused ? p.focus : enabled ? p.accentHover : p.rim, border: findFocused ? 3 : 2, radius: 12 });
-      label(ctx, title, find.x + find.w / 2, find.y + find.h / 2, { size: 20, bold: enabled }, enabled ? WHITE : p.muted, { align: 'center', maxWidth: find.w - 24 });
-    });
-    label(ctx, this.status(), STAGE.w / 2, find.y + find.h + 16, { size: 12 }, p.muted, { align: 'center', maxWidth: STAGE.w - MARGIN * 2 });
+    const style = this.searching() || this.session.active() ? { fill: p.accent, shadow: VIVID.accentShadow, ink: VIVID.white, size: 22, radius: 20 } : ctaStyle();
+    raised(ctx, 'find', find, title, style, enabled, () => this.find());
+    label(ctx, this.status(), STAGE.w / 2, find.y + find.h + 14, { size: 12 }, p.muted, { align: 'center', maxWidth: STAGE.w - MARGIN * 2 });
 
-    const rowY = find.y + find.h + 30;
+    const rowY = find.y + find.h + 28;
     const half = (STAGE.w - MARGIN * 2 - 10) / 2;
     const outgoing = this.challenges.outgoing();
     const waiting = this.challenges.incoming().length - this.unanswered().length;
     const challengeText = outgoing ? 'Cancel challenge' : waiting > 0 ? `Challenges (${waiting})` : 'Challenge a user';
-    this.secondary(ctx, 'challenge', { x: MARGIN, y: rowY, w: half, h: 48 }, challengeText, this.online(), () => this.challengeAction());
+    const h = 50 + RAISED_DEPTH;
+    raised(ctx, 'challenge', { x: MARGIN, y: rowY, w: half, h }, challengeText, plainStyle(ctx), this.online(), () => this.challengeAction());
     const team = this.team();
-    this.secondary(ctx, 'edit-team', { x: MARGIN + half + 10, y: rowY, w: half, h: 48 }, 'Edit team', team !== null, () => team && void this.router.navigateByUrl(`/teams/${team.id}`));
-  }
-
-  private secondary(ctx: UiContext, id: string, box: Box, text: string, enabled: boolean, accept: () => void): void {
-    const p = ctx.palette;
-    const focused = ctx.focus.control({ id, ...box, accept: () => enabled && accept() });
-    pressed(ctx, id, box, () => {
-      ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: enabled ? p.panel : p.button, stroke: focused ? p.focus : enabled ? p.outline : p.rim, border: focused ? 3 : 2, radius: 10 });
-      label(ctx, text, box.x + box.w / 2, box.y + box.h / 2, { size: 15, bold: enabled }, enabled ? p.ink : p.muted, { align: 'center', maxWidth: box.w - 16 });
-    });
+    raised(ctx, 'edit-team', { x: MARGIN + half + 10, y: rowY, w: half, h }, 'Edit team', plainStyle(ctx), team !== null, () => team && void this.router.navigateByUrl(`/teams/${team.id}`));
   }
 
   // ---------------------------------------------------------------- actions
@@ -349,7 +384,10 @@ export class MobileLobbyScene {
       const row = this.chipRow;
       this.dragging = this.sheet() ? 'sheet' : startY >= row.y && startY < row.y + row.h ? 'chips' : null;
     }
-    if (this.dragging === 'sheet') this.sheetView.drag(dy, ended);
+    if (this.dragging === 'sheet') {
+      if (this.sheet() === 'formats') this.formatSheet.drag(dy, ended);
+      else this.sheetView.drag(dy, ended);
+    }
     // The chips slide sideways: the scroller's "down" is their "left".
     else if (this.dragging === 'chips') this.chipScroll.drag(dx, ended);
     if (ended) this.dragging = null;
@@ -361,6 +399,7 @@ export class MobileLobbyScene {
     if (DeviceKeyboard.open) DeviceKeyboard.stop();
     this.sheet.set(sheet);
     this.sheetView.reset();
+    this.formatSheet.reset();
   }
 
   private closeSheet(): void {
@@ -475,7 +514,12 @@ export class MobileLobbyScene {
 }
 
 /** The action panel's height, over the tab bar. */
-const ACTIONS_H = 150;
+const ACTIONS_H = 180;
+
+/** A format as its chip names it. */
+function chipName(format: PlayableFormat): string {
+  return format.label.replace(/^VGC 2026 /, 'VGC ').replace(/ Random Battle$/, ' Random');
+}
 
 /** m:ss. */
 function clock(ms: number): string {

@@ -1,0 +1,8 @@
+{
+  "/ps-sprites": {
+    "target": "https://play.pokemonshowdown.com",
+    "secure": true,
+    "changeOrigin": true,
+    "pathRewrite": { "^/ps-sprites": "/sprites" }
+  }
+}
