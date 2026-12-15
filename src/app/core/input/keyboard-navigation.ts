@@ -207,6 +207,8 @@ export class KeyboardNavigation {
   }
 
   private onKeyDown(event: KeyboardEvent): void {
+    // The phone version's text fields type with the device's keyboard, into a text input of their own.
+    if ((event.target as Element | null)?.tagName === 'INPUT') return;
     if (this.textInput && !(ON_CONSOLE && this.gamepadConnected) && this.textInput(event)) {
       event.preventDefault();
       return;

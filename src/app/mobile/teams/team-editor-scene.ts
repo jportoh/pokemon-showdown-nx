@@ -9,22 +9,31 @@ import { GlTheme } from '@core/gl/ui/gl-theme';
 import { drawSprite } from '@core/gl/ui/menu-kit';
 import { Box, UiContext, label, pressed } from '@core/gl/ui/retro-kit';
 import { MAX_STAT_POINTS, MAX_TOTAL_STAT_POINTS, NATURES, STAT_IDS, calcStat, totalStatPoints } from '@features/teambuilder/data/game-rules';
+import { matching, searchWords } from '@features/teambuilder/gl/chooser-view';
 import { MOVE_FIELDS, SetChoosers } from '@features/teambuilder/gl/set-choosers';
 import { DetailsField } from '@features/teambuilder/gl/set-rows-view';
 import { typePills, typeRgba } from '@features/teambuilder/gl/tb-draw';
 import { MAX_TEAM_SIZE, PokemonSet, StatId } from '@features/teambuilder/models/team';
 import { TeamStore } from '@features/teambuilder/state/team-store';
+import { TEAM_FORMATS } from '@shared/data/formats';
 import { spriteId } from '@shared/utils/sprite-id';
 import { toId } from '@shared/utils/to-id';
 import { PickerSheet, SheetRow, SheetSpec } from '../ui/picker-sheet';
+import { DeviceKeyboard } from '../ui/device-keyboard';
 import { backHeader } from '../ui/screen-header';
 import { Scroller } from '../ui/scroller';
 import { tap } from '../ui/touch';
 import { shortFormat } from './teams-scene';
 
 type Tab = 'details' | 'stats';
-/** The list open over the editor: a field of the set, or the nature. */
-type Picking = DetailsField | 'nature' | null;
+/**
+ * The sheet open over the editor: a field of the set, the nature, the team's menu (⋯), its format,
+ * its new name, or asking before removing the Pokémon or deleting the team.
+ */
+type Picking = DetailsField | 'nature' | 'menu' | 'format' | 'rename' | 'remove' | 'delete' | null;
+const NOT_FIELDS: ReadonlySet<Picking> = new Set<Picking>(['nature', 'menu', 'format', 'rename', 'remove', 'delete']);
+const MAX_QUERY_LENGTH = 24;
+const MAX_TEAM_NAME_LENGTH = 30;
 
 const MARGIN = 14;
 const WHITE: Rgba = [1, 1, 1, 1];
@@ -71,10 +80,16 @@ export class MobileTeamEditorScene {
   private readonly picking = signal<Picking>(null);
   private readonly field = computed(() => {
     const picking = this.picking();
-    return picking && picking !== 'nature' ? picking : null;
+    return picking && !NOT_FIELDS.has(picking) ? (picking as DetailsField) : null;
   });
   private readonly choosers = new SetChoosers(this.pokemon, this.field);
   private readonly sheetFilter = signal(0);
+  /** What's typed in the list's search. */
+  private readonly query = signal('');
+  /** The team's name while it's being renamed. */
+  private readonly nameDraft = signal('');
+  /** The device's keyboard is up. */
+  private readonly typing = signal(false);
 
   /** The sheet's rows: the open field's options through its filter, or the natures. */
   private readonly sheetRows = computed((): SheetRow[] => {
@@ -87,8 +102,11 @@ export class MobileTeamEditorScene {
     }
     const spec = this.choosers.spec();
     if (!spec) return [];
+    // As on the console: a search goes through every option when the filter on "searches all".
     const filter = spec.filters[this.sheetFilter()];
-    const options = filter ? spec.options.filter((option) => filter.test(option)) : spec.options;
+    const words = searchWords(this.query());
+    const pool = !filter || (words.length > 0 && filter.searchesAll) ? spec.options : spec.options.filter((option) => filter.test(option));
+    const options = matching(pool, words);
     const rows: SheetRow[] = options.map((option) => {
       if (spec.rows === 'species') return { id: option.id, name: option.name, sprite: option.sprite, types: option.types };
       if (spec.rows === 'move') {
@@ -104,7 +122,7 @@ export class MobileTeamEditorScene {
       return { id: option.id, name: option.name, right: option.value };
     });
     const clear = this.choosers.clearLabel();
-    return clear ? [{ id: '', name: clear }, ...rows] : rows;
+    return clear && words.length === 0 ? [{ id: '', name: clear }, ...rows] : rows;
   });
 
   /** Where the last tap landed: a slider's track is set from it. */
@@ -132,12 +150,13 @@ export class MobileTeamEditorScene {
     });
     inject(DestroyRef).onDestroy(() => {
       hide();
+      if (DeviceKeyboard.open) DeviceKeyboard.stop();
       this.store.flush();
     });
   }
 
   private back(): boolean {
-    if (this.picking()) this.picking.set(null);
+    if (this.picking()) this.closeSheet();
     else void this.router.navigateByUrl('/teams');
     return true;
   }
@@ -154,7 +173,7 @@ export class MobileTeamEditorScene {
     const team = this.team();
     const count = team?.sets.length ?? 0;
     const subtitle = team ? `${shortFormat(team.format)} · ${Math.min(this.slot() + 1, MAX_TEAM_SIZE)} of ${Math.max(count, this.slot() + 1)}` : '';
-    const headerBottom = backHeader(ctx, team?.name || 'Team', subtitle, () => this.back());
+    const headerBottom = backHeader(ctx, team?.name || 'Team', subtitle, () => this.back(), team ? () => this.openPicker('menu') : undefined);
     if (!team) {
       label(ctx, 'This team is gone', STAGE.w / 2, headerBottom + 80, { size: 16 }, p.muted, { align: 'center' }); // fits: fixed, short
     } else {
@@ -401,7 +420,7 @@ export class MobileTeamEditorScene {
       else this.dragging = this.sliders.find((s) => startX >= s.x - 8 && startX < s.x + s.w + 8 && startY >= s.y && startY < s.y + s.h)?.stat ?? 'scroll';
     }
     const what = this.dragging;
-    if (what === 'sheet') this.sheet.scroller.drag(dy, ended);
+    if (what === 'sheet') this.sheet.drag(dy, ended);
     else if (what === 'scroll') this.scroller.drag(dy, ended);
     else if (!ended) {
       const track = this.sliders.find((s) => s.stat === what);
@@ -429,16 +448,62 @@ export class MobileTeamEditorScene {
   // ---------------------------------------------------------------- picking
 
   private openPicker(picking: Exclude<Picking, null>): void {
+    if (DeviceKeyboard.open) DeviceKeyboard.stop();
     this.picking.set(picking);
     this.sheetFilter.set(0);
+    this.query.set('');
     this.sheet.reset();
+  }
+
+  private closeSheet(): void {
+    if (DeviceKeyboard.open) DeviceKeyboard.stop();
+    this.picking.set(null);
+  }
+
+  /** The search field tapped: the device's keyboard types in it. */
+  private search(): void {
+    this.typing.set(true);
+    DeviceKeyboard.start({
+      value: this.query(),
+      maxLength: MAX_QUERY_LENGTH,
+      enter: 'search',
+      input: (value) => {
+        this.query.set(value);
+        this.sheet.reset();
+      },
+      closed: () => this.typing.set(false),
+    });
+  }
+
+  /** The name field tapped (or Rename chosen): the device's keyboard types the team's new name. */
+  private editName(): void {
+    this.typing.set(true);
+    DeviceKeyboard.start({
+      value: this.nameDraft(),
+      maxLength: MAX_TEAM_NAME_LENGTH,
+      enter: 'done',
+      input: (value) => this.nameDraft.set(value),
+      submit: () => this.saveName(),
+      closed: () => this.typing.set(false),
+    });
+  }
+
+  private saveName(): void {
+    const team = this.team();
+    const name = this.nameDraft().trim();
+    if (team && name) this.store.rename(team.id, name);
+    this.closeSheet();
   }
 
   private sheetSpec(): SheetSpec {
     const picking = this.picking();
     const pokemon = this.pokemon();
     const who = pokemon?.species || `Slot ${this.slot() + 1}`;
-    const close = () => this.picking.set(null);
+    const close = () => this.closeSheet();
+    const team = this.team();
+    if (picking === 'menu' || picking === 'format' || picking === 'rename' || picking === 'remove' || picking === 'delete') {
+      return { ...this.teamSheet(picking, team?.name ?? '', pokemon), close };
+    }
     if (picking === 'nature') {
       return {
         subtitle: who,
@@ -463,10 +528,118 @@ export class MobileTeamEditorScene {
       selectedId: spec?.selectedId ?? '',
       filters: spec?.filters.map((filter) => filter.name) ?? [],
       filter: this.sheetFilter(),
-      setFilter: (index) => this.sheetFilter.set(index),
+      setFilter: (index) => {
+        this.sheetFilter.set(index);
+        this.sheet.reset();
+      },
       pick: (id) => this.pick(id),
       close,
+      field: spec?.searchable
+        ? { value: this.query(), placeholder: spec.rows === 'species' ? 'Name, ability or move' : 'Search', typing: this.typing(), edit: () => this.search(), search: true }
+        : undefined,
     };
+  }
+
+  /** The team's own sheets: its menu, its format, its name, and the two that ask first. */
+  private teamSheet(picking: 'menu' | 'format' | 'rename' | 'remove' | 'delete', name: string, pokemon: PokemonSet | undefined): Omit<SheetSpec, 'close'> {
+    const team = this.team();
+    const none = { selectedId: '', filters: [], filter: 0, setFilter: () => undefined };
+    if (picking === 'format') {
+      return {
+        ...none,
+        subtitle: name,
+        title: 'Format',
+        rows: TEAM_FORMATS.map((format) => ({ id: format.id, name: shortFormat(format.id) })),
+        selectedId: team?.format ?? '',
+        pick: (id) => {
+          if (team) this.store.setFormat(team.id, id);
+          this.closeSheet();
+        },
+      };
+    }
+    if (picking === 'rename') {
+      return {
+        ...none,
+        subtitle: name,
+        title: 'Rename team',
+        rows: [{ id: 'save', name: 'Save' }],
+        pick: () => this.saveName(),
+        field: { value: this.nameDraft(), placeholder: 'Team name', typing: this.typing(), edit: () => this.editName() },
+      };
+    }
+    if (picking === 'remove') {
+      const species = pokemon?.species ?? '';
+      return {
+        ...none,
+        subtitle: name,
+        title: `Remove ${species}?`,
+        rows: [
+          { id: 'yes', name: `Remove ${species}`, detail: 'Its moves, item and stats go with it', danger: true },
+          { id: 'no', name: 'Cancel' },
+        ],
+        pick: (id) => (id === 'yes' ? this.removePokemon() : this.closeSheet()),
+      };
+    }
+    if (picking === 'delete') {
+      return {
+        ...none,
+        subtitle: name,
+        title: 'Delete this team?',
+        rows: [
+          { id: 'yes', name: 'Delete team', detail: `${team?.sets.length ?? 0} Pokémon; it can't be undone`, danger: true },
+          { id: 'no', name: 'Cancel' },
+        ],
+        pick: (id) => (id === 'yes' ? this.deleteTeam() : this.closeSheet()),
+      };
+    }
+    const rows: SheetRow[] = [
+      { id: 'rename', name: 'Rename team' },
+      { id: 'format', name: 'Format', right: team ? shortFormat(team.format) : '' },
+      { id: 'favourite', name: team?.favourite ? '★ Favourite' : 'Make favourite', detail: team?.favourite ? 'Tap to stop' : 'The first team chosen for its format' },
+    ];
+    if (pokemon) rows.push({ id: 'remove', name: `Remove ${pokemon.species}`, danger: true });
+    rows.push({ id: 'delete', name: 'Delete team', danger: true });
+    return {
+      ...none,
+      subtitle: name,
+      title: 'Team',
+      rows,
+      pick: (id) => this.menuPick(id),
+    };
+  }
+
+  private menuPick(id: string): void {
+    const team = this.team();
+    if (!team) return;
+    if (id === 'favourite') {
+      this.store.toggleFavourite(team.id);
+      this.closeSheet();
+    } else if (id === 'rename') {
+      this.openPicker('rename');
+      this.nameDraft.set(team.name);
+      // This tap is the finger's own: the keyboard may open now.
+      this.editName();
+    } else if (id === 'format' || id === 'remove' || id === 'delete') {
+      this.openPicker(id);
+    }
+  }
+
+  private removePokemon(): void {
+    const team = this.team();
+    if (!team) return;
+    const left = team.sets.length - 1;
+    this.store.removePokemon(team.id, this.slot());
+    this.slot.set(Math.max(0, Math.min(this.slot(), left - 1)));
+    this.scroller.offset = 0;
+    this.closeSheet();
+  }
+
+  private deleteTeam(): void {
+    const team = this.team();
+    this.closeSheet();
+    if (!team) return;
+    this.store.remove(team.id);
+    void this.router.navigateByUrl('/teams');
   }
 
   private pick(id: string): void {
@@ -474,7 +647,7 @@ export class MobileTeamEditorScene {
     if (!field) return;
     if (field === 'species') this.pickSpecies(id);
     else this.update(this.choosers.picked(field, id));
-    this.picking.set(null);
+    this.closeSheet();
   }
 
   /** A species, or a Mega: its base species with the Mega Stone (as the console's editor does). */

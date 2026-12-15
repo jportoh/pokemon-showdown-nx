@@ -6,9 +6,10 @@ const HEADER_H = 60;
 
 /**
  * A screen opened from a tab (a team, a Pokémon being edited): the bar along the top with a back
- * arrow, its title and an optional second line. Returns the header's bottom.
+ * arrow, its title and an optional second line, and a "more" button (⋯) at the right when it has a
+ * `menu`. Returns the header's bottom.
  */
-export function backHeader(ctx: UiContext, title: string, subtitle: string, back: () => void): number {
+export function backHeader(ctx: UiContext, title: string, subtitle: string, back: () => void, menu?: () => void): number {
   const p = ctx.palette;
   const { renderer } = ctx;
   const top = STAGE.insetTop + 8;
@@ -28,7 +29,16 @@ export function backHeader(ctx: UiContext, title: string, subtitle: string, back
     }
   });
   const x = box.x + box.w + 6;
-  const maxWidth = STAGE.w - x - 16;
+  let maxWidth = STAGE.w - x - 16;
+  if (menu) {
+    const more = { x: STAGE.w - 52, y: top + 6, w: 48, h: 48 };
+    const moreFocused = ctx.focus.control({ id: 'menu', ...more, accept: menu });
+    pressed(ctx, 'menu', more, () => {
+      if (moreFocused) renderer.rect(more.x + 2, more.y + 2, more.w - 4, more.h - 4, { fill: [0, 0, 0, 0], stroke: p.focus, border: 3, radius: 10 });
+      for (let i = -1; i <= 1; i++) renderer.rect(more.x + more.w / 2 - 3 + i * 10, more.y + more.h / 2 - 3, 6, 6, { fill: p.ink, radius: 3 });
+    });
+    maxWidth = more.x - 8 - x;
+  }
   if (subtitle) {
     label(ctx, title, x, top + 22, { size: 18, bold: true }, p.ink, { maxWidth });
     label(ctx, subtitle, x, top + 42, { size: 12 }, p.muted, { maxWidth });

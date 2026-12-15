@@ -3,7 +3,9 @@ import { STAGE } from '@core/gl/stage-size';
 import { drawSprite } from '@core/gl/ui/menu-kit';
 import { Box, UiContext, label, paragraph, pressed } from '@core/gl/ui/retro-kit';
 import { typePills } from '@features/teambuilder/gl/tb-draw';
+import { DeviceKeyboard } from './device-keyboard';
 import { Scroller } from './scroller';
+import { textField } from './text-field';
 
 const WHITE: Rgba = [1, 1, 1, 1];
 const HEADER_H = 64;
@@ -20,6 +22,8 @@ export interface SheetRow {
   detail?: string;
   /** At the row's right (a move's power and accuracy, an item's kind). */
   right?: string;
+  /** In the danger colour (deleting a team). */
+  danger?: boolean;
   /** A move's type colour, as a stripe down the row's left. */
   stripe?: Rgba | null;
   /** A species' sprite and types. */
@@ -42,6 +46,20 @@ export interface SheetSpec {
   setFilter: (index: number) => void;
   pick: (id: string) => void;
   close: () => void;
+  /** A text field over the list (a search, a name), typed with the device's keyboard. */
+  field?: SheetField;
+}
+
+/** The sheet's text field. */
+export interface SheetField {
+  value: string;
+  placeholder: string;
+  /** The keyboard is up for it. */
+  typing: boolean;
+  /** A tap on it: opens the keyboard. */
+  edit: () => void;
+  /** A magnifying glass in it. */
+  search?: boolean;
 }
 
 /**
@@ -53,6 +71,12 @@ export class PickerSheet {
   readonly scroller = new Scroller();
   /** The sheet's top, where it was last drawn: a drag under it scrolls its list. */
   top = 0;
+
+  /** A finger dragging the list: it scrolls, and the keyboard goes (as phones do). */
+  drag(dy: number, ended: boolean): void {
+    if (DeviceKeyboard.open) DeviceKeyboard.stop();
+    this.scroller.drag(dy, ended);
+  }
 
   /** Opening it again starts at the top of its list. */
   reset(): void {
@@ -81,11 +105,18 @@ export class PickerSheet {
     });
 
     let y = top + HEADER_H + 4;
+    if (spec.field) {
+      const field = spec.field;
+      textField(ctx, 'sheet', { x: 14, y, w: STAGE.w - 28, h: 46 }, field.value, field.placeholder, field.typing, field.edit, field.search);
+      y += 46 + 10;
+    }
     if (spec.filters.length > 1) {
       this.drawFilters(ctx, spec, y);
       y += CHIP_H + 10;
     }
-    this.drawRows(ctx, spec, { x: 0, y, w: STAGE.w, h: STAGE.h - y - STAGE.insetBottom }, dt);
+    // The device's keyboard lays over the bottom: the list ends above it.
+    const bottom = STAGE.h - Math.max(STAGE.insetBottom, DeviceKeyboard.cover());
+    this.drawRows(ctx, spec, { x: 0, y, w: STAGE.w, h: Math.max(0, bottom - y) }, dt);
   }
 
   /** The filters, as many as fit on one line. */
@@ -155,17 +186,18 @@ export class PickerSheet {
       const rightW = row.right ? Math.min(110, ctx.text.measure(row.right, { size: 12 })) + 12 : 0;
       const maxWidth = box.x + box.w - 12 - rightW - x;
       const name = `${selected ? '✓ ' : ''}${row.name}`;
+      const ink = row.danger ? p.danger : p.ink;
       if (row.types?.length) {
-        label(ctx, name, x, box.y + box.h / 2 - 10, { size: 16, bold: true }, p.ink, { maxWidth });
+        label(ctx, name, x, box.y + box.h / 2 - 10, { size: 16, bold: true }, ink, { maxWidth });
         typePills(ctx, row.types, x, box.y + box.h / 2 + 4, 62, 68, 18, 11);
       } else if (row.detail && row.wrap) {
-        label(ctx, name, x, box.y + 20, { size: 16, bold: true }, p.ink, { maxWidth });
+        label(ctx, name, x, box.y + 20, { size: 16, bold: true }, ink, { maxWidth });
         paragraph(ctx, row.detail, x, box.y + 32, maxWidth, 17, { size: 12 }, p.muted, 2);
       } else if (row.detail) {
-        label(ctx, name, x, box.y + box.h / 2 - 9, { size: 16, bold: true }, p.ink, { maxWidth });
+        label(ctx, name, x, box.y + box.h / 2 - 9, { size: 16, bold: true }, ink, { maxWidth });
         label(ctx, row.detail, x, box.y + box.h / 2 + 12, { size: 12 }, p.muted, { maxWidth });
       } else {
-        label(ctx, name, x, box.y + box.h / 2, { size: 16, bold: true }, p.ink, { maxWidth });
+        label(ctx, name, x, box.y + box.h / 2, { size: 16, bold: true }, ink, { maxWidth });
       }
       if (row.right) label(ctx, row.right, box.x + box.w - 12, box.y + box.h / 2, { size: 12 }, p.muted, { align: 'right', maxWidth: 110 });
     });

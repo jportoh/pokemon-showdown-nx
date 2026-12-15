@@ -18,9 +18,18 @@ teams, formats, settings, themes) and the same one-canvas rendering, with its ow
 - **Screens**: `src/app/mobile/`. Top-level screens show the tab bar (`mobile/ui/tab-bar.ts`: Home,
   Battle, Teams, Live, More); a screen opened from them (a battle, a team being edited) has a back
   arrow instead. Everything is portrait, battles included. Touch only.
+- **Touch**: with `STAGE.touchScroll` a tap counts when the finger lifts without moving, and a
+  moving finger drags (lists scroll, sliders slide). Taps leave no focus ring (`mobile/ui/touch.ts`).
+- **Typing**: the one exception to the canvas-only rule. The phone types with the device's own
+  keyboard, not CanvasKeyboard: `mobile/ui/device-keyboard.ts` keeps one invisible text input,
+  focused from the tap on a canvas field (`mobile/ui/text-field.ts`), and the canvas draws its text.
+  A phone only opens its keyboard from a finger's own tap, so a field never opens it on its own.
 
 ## State of the prototype
 
-Home (mockup B) is built; the other tabs are placeholders. In a browser a guest connects but gets
+Home (mockup B) and Teams (the team list and the Pokémon editor: Details, Stats with sliders,
+searchable lists, the team's menu) are built; Battle, Live and More are placeholders. To try it on a
+phone on the same network: `npm run start:mobile -- --host 0.0.0.0` and open the PC's address on
+port 4300. In a browser a guest connects but gets
 no name: Showdown's login server only answers its own site. A packaged app (Capacitor) would ask it
 natively.
