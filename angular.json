@@ -55,6 +55,10 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "mobile": {
+              "browser": "src/main.mobile.ts",
+              "outputPath": "dist/mobile"
             }
           },
           "defaultConfiguration": "production"
@@ -67,6 +71,9 @@
             },
             "development": {
               "buildTarget": "pokemon-showdown-nx:build:development"
+            },
+            "mobile": {
+              "buildTarget": "pokemon-showdown-nx:build:development,mobile"
             }
           },
           "defaultConfiguration": "development"

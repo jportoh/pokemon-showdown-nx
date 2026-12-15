@@ -149,6 +149,8 @@ Path aliases: `@core/*`, `@features/*` and `@shared/*` (see `tsconfig.json`).
 The router uses hash URLs (`withHashLocation`): on the console the location only lives in memory
 (`native/app/dom-shim.ts`).
 
+A portrait phone build shares all of this with its own screens and routes: see [mobile.md](mobile.md).
+
 ### App-wide services
 
 `App` (`app.ts`) starts the services that must run on every screen: incoming challenges, saved login,

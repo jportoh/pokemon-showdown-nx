@@ -1,4 +1,4 @@
-import { STAGE_H, STAGE_W } from './gl-stage';
+import { STAGE } from './stage-size';
 
 /** The events a tap or a click can arrive as: browsers send several for one press, a console engine maybe only some. */
 const PRESS_EVENTS = ['touchstart', 'pointerdown', 'mousedown', 'touchend', 'pointerup', 'mouseup', 'click'] as const;
@@ -136,8 +136,8 @@ export class PointerInput {
   private point(event: PressEvent): Point | null {
     const source = event.changedTouches?.[0] ?? event.touches?.[0] ?? event;
     const rect = this.canvas.getBoundingClientRect?.();
-    const width = rect?.width || STAGE_W;
-    const height = rect?.height || STAGE_H;
+    const width = rect?.width || STAGE.w;
+    const height = rect?.height || STAGE.h;
     let x: number;
     let y: number;
     if (isNumber(source.clientX) && isNumber(source.clientY)) {
@@ -152,9 +152,9 @@ export class PointerInput {
     } else {
       return null;
     }
-    x = (x * STAGE_W) / width;
-    y = (y * STAGE_H) / height;
-    if (x < 0 || y < 0 || x >= STAGE_W || y >= STAGE_H) return null;
+    x = (x * STAGE.w) / width;
+    y = (y * STAGE.h) / height;
+    if (x < 0 || y < 0 || x >= STAGE.w || y >= STAGE.h) return null;
     return { x, y };
   }
 
