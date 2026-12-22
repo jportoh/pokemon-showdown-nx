@@ -18,8 +18,9 @@ import { SpriteStage } from '@features/teambuilder/gl/sprite-stage';
 import { EDIT_RIGHT, LEGEND_H, LegendEntry, controlsLegend, keyPillButton, shortcutButton } from '@features/teambuilder/gl/tb-draw';
 import { NEW_TEAM_ID, TeamGridView, inGridOrder } from '@features/teambuilder/gl/team-grid-view';
 import { MAX_TEAM_NAME_LENGTH, TEAM_FORMAT_ID, TEAM_RENAME_ID, TeamView, slotId } from '@features/teambuilder/gl/team-view';
+import { PerformanceView } from '@features/teambuilder/gl/performance-view';
 import { TRACK_CANCEL_ID, TrackView } from '@features/teambuilder/gl/track-view';
-import { trackingChip, trackingChipWidth } from '@features/teambuilder/gl/tracking-chip';
+import { battleCount, trackingButton, trackingChipWidth } from '@features/teambuilder/gl/tracking-chip';
 import { VALIDATION_BACK_ID, ValidationView } from '@features/teambuilder/gl/validation-view';
 import { Team } from '@features/teambuilder/models/team';
 import { PokePasteImport, pasteId } from '@features/teambuilder/state/pokepaste-import';
@@ -27,7 +28,7 @@ import { TeamStore } from '@features/teambuilder/state/team-store';
 import { TrackingStore } from '@features/tracking/state/tracking-store';
 
 /** 'track' and 'untrack' are the questions over the team: tracking it, and deleting it with its history. */
-type View = 'teams' | 'team' | 'validate' | 'track' | 'untrack' | 'edit';
+type View = 'teams' | 'team' | 'validate' | 'track' | 'untrack' | 'performance' | 'edit';
 const LEAVE_MS = 180;
 /** How long the grid's legend shows how an import went. */
 const IMPORT_NOTICE_MS = 8000;
@@ -66,6 +67,7 @@ export class TeambuilderScene {
   private readonly teamView = new TeamView(this.focus, this.spriteStage);
   private readonly validation = new ValidationView();
   private readonly trackView = new TrackView();
+  private readonly performance = new PerformanceView(this.focus);
   /** Validate shows why the team can't be tracked (it was asked from there). */
   private trackRefused = false;
 
@@ -134,6 +136,8 @@ export class TeambuilderScene {
       this.navigation.registerButton('buttonR', () => this.view !== 'teams' && this.pressLR(1)),
       this.navigation.registerButton(ROLE_KEYS.favourite.button, () => this.view === 'teams' && this.pressFavourite()),
       this.navigation.registerButton(ROLE_KEYS.editRival.button, () => this.leaving !== null || (this.view === 'edit' && this.editor.pressEditRival())),
+      this.navigation.registerButton(ROLE_KEYS.versionOnly.button, () => this.leaving === null && this.view === 'performance' && this.hasVersions() && this.performance.pressVersion()),
+      this.navigation.registerButton(ROLE_KEYS.hardestFirst.button, () => this.leaving === null && this.view === 'performance' && this.performance.pressOrder()),
       this.navigation.registerButton(ROLE_KEYS.clear.button, () => this.leaving !== null || (this.view === 'edit' && this.editor.pressOption())),
       // An open list's search, without walking up to its box first.
       ...[...new Set<PageButton>(['buttonR3', ROLE_KEYS.search.button])].map((button) =>
@@ -170,6 +174,7 @@ export class TeambuilderScene {
     switch (this.view) {
       case 'edit':
         return this.editor.back();
+      case 'performance':
       case 'track':
       case 'untrack':
       case 'validate':
@@ -186,6 +191,10 @@ export class TeambuilderScene {
   private pressLR(by: 1 | -1): boolean {
     if (this.leaving) return true;
     if (this.view === 'edit') return this.editor.pressLR(by);
+    if (this.view === 'performance') {
+      this.performance.step(by);
+      return true;
+    }
     if (this.view !== 'team') return false;
     const teams = inGridOrder(this.store.teams());
     const index = teams.findIndex((team) => team.id === this.selectedId());
@@ -312,7 +321,7 @@ export class TeambuilderScene {
 
   /**
    * +: asks to track the team, which starts checking it on the server; on the question, + is held to
-   * agree. A tracked team has nothing to press: tracking can't be turned off.
+   * agree. On a tracked team, + opens its performance: tracking can't be turned off.
    */
   private pressTrack(): boolean {
     const team = this.team();
@@ -320,8 +329,13 @@ export class TeambuilderScene {
       this.trackView.pressTrack();
       return true;
     }
-    if (this.view !== 'team' || !team || this.tracking.isTracked(team.id)) return false;
+    if (this.view !== 'team' || !team) return false;
     this.teamView.reset();
+    if (this.tracking.isTracked(team.id)) {
+      this.view = 'performance';
+      this.performance.open();
+      return true;
+    }
     this.trackView.openTrack(team);
     this.view = 'track';
     this.focus.focus(TRACK_CANCEL_ID);
@@ -402,6 +416,8 @@ export class TeambuilderScene {
       });
     } else if (this.view === 'edit' && team) {
       this.editor.draw(ctx);
+    } else if (this.view === 'performance' && team) {
+      this.performance.draw(ctx, team, this.tracking.summary(team)?.version ?? 1);
     } else if (team) {
       this.teamView.draw(ctx, team, {
         rename: () => this.teamView.rename(team, (name) => this.store.rename(team.id, name)),
@@ -440,6 +456,8 @@ export class TeambuilderScene {
     const page = { title: 'TEAMBUILDER', icon: 'teambuilder' as const };
     if (this.view === 'edit' && team) {
       this.bar.drawHeader(ctx, { ...page, crumbs: this.editor.crumbs(), trailing: (c, right, cy) => this.editor.drawSlots(c, right, cy) });
+    } else if (this.view === 'performance' && team) {
+      this.bar.drawHeader(ctx, { ...page, crumbs: [team.name, 'Performance'], trailing: (c, right, cy) => this.drawScope(c, team, right, cy) });
     } else if (this.view !== 'teams' && team) {
       this.bar.drawHeader(ctx, { ...page, crumbs: [team.name], trailing: (c, right, cy) => this.drawTracking(c, team, this.drawPlace(c, team.id, right, cy) - 24, cy) });
     } else {
@@ -470,12 +488,26 @@ export class TeambuilderScene {
     if (tracked) {
       const note = tracked.edited ? ' edited' : '';
       const width = trackingChipWidth(ctx, tracked, 16, note);
-      trackingChip(ctx, tracked, right - width, cy, width, 16, note);
-      return right - width;
+      const box: Box = { x: right - width - 44, y: cy - 20, w: width + 44, h: 40 };
+      trackingButton(ctx, 'team-track', box, tracked, note, () => this.pressTrack());
+      return box.x;
     }
     const box: Box = { x: right - 156, y: cy - 20, w: 156, h: 40 };
     shortcutButton(ctx, 'team-track', box, ROLE_KEYS.trackTeam.label, 'Track team', { size: 17, primary: true, accept: () => this.pressTrack() });
     return box.x;
+  }
+
+  /** Whether the team has been played in more than one version, so there's one to pick. */
+  private hasVersions(): boolean {
+    return (this.tracking.history(this.team()?.id ?? '')?.versions.length ?? 0) > 1;
+  }
+
+  /** Which battles the performance counts, ending at `right`: every version's, or the last one's. */
+  private drawScope(ctx: UiContext, team: Team, right: number, cy: number): number {
+    const tracked = this.tracking.summary(team);
+    if (!tracked) return right;
+    const text = this.performance.isOnlyLast ? `Version ${tracked.version} only` : tracked.versions > 1 ? `All ${tracked.versions} versions · ${battleCount(tracked.battles)}` : battleCount(tracked.battles);
+    return right - label(ctx, text, right, cy, { size: 20 }, ctx.palette.ink, { align: 'right', maxWidth: 340 });
   }
 
   /** "L  Team 2 of 8  R": where the team is among them, in the grid's order; ends at `right`. */
@@ -526,6 +558,15 @@ export class TeambuilderScene {
       controlsLegend(ctx, [{ keys: ['B'], text: this.view === 'validate' ? 'Close' : 'Cancel' }]);
       return;
     }
+    if (this.view === 'performance') {
+      const scope = this.performance.isOnlyLast ? 'All versions' : 'Last version only';
+      const entries: LegendEntry[] = [{ keys: ['B'], text: 'Team' }, { keys: ['L', 'R'], text: 'Page' }];
+      if (this.hasVersions()) entries.push({ keys: [ROLE_KEYS.versionOnly.label], text: scope });
+      if (this.performance.tab === 'overview') entries.unshift({ keys: ['A'], text: 'See more' });
+      if (this.performance.tab === 'matchups') entries.push({ keys: [ROLE_KEYS.hardestFirst.label], text: this.performance.isHardestFirst ? 'Most met first' : 'Hardest first' });
+      controlsLegend(ctx, entries);
+      return;
+    }
     const sets = this.team()?.sets.length ?? 0;
     const tracked = this.tracking.isTracked(this.team()?.id ?? '');
     const action = focused === TEAM_RENAME_ID ? 'Rename' : focused === TEAM_FORMAT_ID ? 'Next format' : focused === slotId(sets) ? 'Add Pokémon' : 'Edit';
@@ -535,7 +576,7 @@ export class TeambuilderScene {
     ];
     if (this.store.teams().length > 1) entries.push({ keys: ['L', 'R'], text: 'Other team' });
     entries.push({ keys: ['ZL'], text: 'Validate' }, { keys: ['ZR'], text: tracked ? 'Delete' : 'Hold to delete' });
-    if (!tracked) entries.push({ keys: [ROLE_KEYS.trackTeam.label], text: 'Track' });
+    entries.push({ keys: [ROLE_KEYS.trackTeam.label], text: tracked ? 'Performance' : 'Track' });
     controlsLegend(ctx, entries);
   }
 }
