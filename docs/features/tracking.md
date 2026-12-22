@@ -30,6 +30,7 @@ tracked team has a Performance page.
 | `data/battle-digest.ts` | What the statistics need of a battle, read once from its log |
 | `data/team-stats.ts` | The statistics: results, each Pokémon and its moves, matchups |
 | `data/standouts.ts` | The facts worth pointing out, and how many battles each needs |
+| `data/version-changes.ts`, `data/restore-version.ts` | What changed between two versions, and a team taken back to one |
 | `state/team-performance.ts` | Reads a team's battles a few per frame and keeps its statistics |
 
 The questions (track, delete with its history) are the teambuilder's `gl/track-view.ts`, and the
@@ -49,10 +50,10 @@ A battle that ends before turn 1 is kept but doesn't count (`started`).
 
 ## The Performance page
 
-+ on a tracked team opens it (`gl/performance-view.ts`, in the teambuilder), in three tabs that go from
++ on a tracked team opens it (`gl/performance-view.ts`, in the teambuilder), in tabs that go from
 the answer to the detail: Overview (win rate, last results, what stands out, how often each is brought),
-Pokémon (brought, led, won with it, each move) and Matchups (their Pokémon, and what they set up). X counts
-only the version last played; Y sorts the matchups by the hardest.
+Pokémon (brought, led, won with it, each move) Matchups (their Pokémon, and what they set up) and Versions. X counts
+only the version the team is now; Y sorts the matchups by the hardest.
 
 - **Challenges** count for how the team is used, never for the win rate or the matchups.
 - **What stays keeps its numbers**: the page shows the team as it is now, and each Pokémon and move counts
@@ -62,6 +63,13 @@ only the version last played; Y sorts the matchups by the hardest.
 - **Few battles**: a rate always has its count beside it. With under 10 battles, a Pokémon shows its score
   instead of a rate; with under 5, a matchup has none.
 - **What stands out** says facts, not advice, and each needs a minimum of battles (`standouts.ts`).
+
+### Versions
+
+`gl/versions-view.ts` lists the versions with their results and what each changed from the one before; + goes
+back to the one shown, after a question that says what changes in the team. The version's battles then go on
+from where they were. Nicknames, shinies, genders and places aren't part of a version, so the Pokémon that
+stay keep them. Changes not played yet are in no version: the question says they'll be lost, and + is held.
 
 ## Files on the device
 

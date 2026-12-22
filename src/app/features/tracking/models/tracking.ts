@@ -63,7 +63,7 @@ export interface TrackedTeam {
 
 /** A tracked team at a glance. */
 export interface TrackingSummary {
-  /** The version last played (1 before the first battle). */
+  /** The version the team is now, or the one it was edited from (1 before the first battle). */
   version: number;
   /** How many versions have been played. */
   versions: number;

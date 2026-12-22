@@ -12,23 +12,21 @@ import type { BattleOutcome } from '@features/tracking/models/tracking';
 import { TeamPerformance } from '@features/tracking/state/team-performance';
 import { conditionColor, namedCondition } from '@features/battle/state/field-conditions';
 import { EDIT_BODY_BOTTOM, EDIT_BODY_Y, EDIT_RIGHT, EDIT_X, WHITE, entrance, fadeIn, menuCard, tabStrip, typeRgba } from './tb-draw';
+import { TrackingStore } from '@features/tracking/state/tracking-store';
+import { percent, resultFill, score } from './performance-marks';
+import { VersionsView } from './versions-view';
 import { battleCount } from './tracking-chip';
 
-export type PerformanceTab = 'overview' | 'pokemon' | 'matchups';
+export type PerformanceTab = 'overview' | 'pokemon' | 'matchups' | 'versions';
 
 const TABS: readonly { tab: PerformanceTab; text: string }[] = [
   { tab: 'overview', text: 'Overview' },
   { tab: 'pokemon', text: 'Pokémon' },
   { tab: 'matchups', text: 'Matchups' },
+  { tab: 'versions', text: 'Versions' },
 ];
 
-/** The results' colours, green and red as the replays' pills (lighter over dark panels); a letter or a number always goes with them. */
-const RESULT_FILL: Readonly<Record<'light' | 'dark', Readonly<Record<BattleOutcome, Rgba>>>> = {
-  light: { win: rgba('#1e7b3c'), loss: rgba('#a3271f'), tie: rgba('#5b5b58') },
-  dark: { win: rgba('#43b26d'), loss: rgba('#ea6a5e'), tie: rgba('#9ca3af') },
-};
 const RESULT_LETTER: Readonly<Record<BattleOutcome, string>> = { win: 'W', loss: 'L', tie: 'T' };
-const resultFill = (ctx: UiContext, outcome: BattleOutcome): Rgba => RESULT_FILL[ctx.palette.appearance][outcome];
 
 /** Under this many battles against something, its row has no percentage: the score says it all. */
 const FEW_MET = 5;
@@ -37,22 +35,19 @@ const BODY_H = EDIT_BODY_BOTTOM - EDIT_BODY_Y;
 const PAD = 24;
 const ROW_H = 78;
 
-const percent = (share: number): string => `${Math.round(share * 100)}%`;
 const shareOf = (part: number, whole: number): number => (whole === 0 ? 0 : part / whole);
-/** "12–8", with ties only when there are ("12–8–1"). */
-const score = ({ wins, losses, ties }: Tally): string => `${wins}–${losses}${ties > 0 ? `–${ties}` : ''}`;
 
 /**
- * A tracked team's performance, in three tabs that go from the answer to the detail: how it's doing and
- * what stands out, what each Pokémon does, and what it wins and loses against. A rate always comes with
+ * A tracked team's performance, in tabs that go from the answer to the detail: how it's doing and
+ * what stands out, what each Pokémon does, what it wins and loses against, and its versions. A rate always comes with
  * how many battles are behind it.
  */
 export class PerformanceView {
   private readonly dex = inject(ChampionsDex);
   private readonly performance = inject(TeamPerformance);
   tab: PerformanceTab = 'overview';
-  /** Only the battles of the version last played. */
-  private onlyLast = false;
+  /** Only the battles of the version the team is now. */
+  private onlyVersion = false;
   private hardestFirst = false;
   private enteredAt: number | null = null;
   private slot = 0;
@@ -64,11 +59,16 @@ export class PerformanceView {
   private readonly rivals = new ListView('perf-rival', 58, 7, 8);
   private readonly conditions = new ListView('perf-condition', 58, 7, 8);
 
-  constructor(private readonly focus: CanvasFocus) {}
+  private readonly tracking = inject(TrackingStore);
+  readonly versions: VersionsView;
+
+  constructor(private readonly focus: CanvasFocus) {
+    this.versions = new VersionsView(focus);
+  }
 
   open(): void {
     this.tab = 'overview';
-    this.onlyLast = false;
+    this.onlyVersion = false;
     this.slot = 0;
     this.show('overview');
   }
@@ -77,18 +77,21 @@ export class PerformanceView {
     this.tab = tab;
     this.enteredAt = null;
     this.entering = tab === 'overview';
+    if (tab === 'versions') return this.versions.open();
     this.focus.focus(tab === 'overview' ? 'perf-standout-0' : tab === 'pokemon' ? `perf-pokemon-${this.slot}` : 'perf-rival-0');
   }
 
   /** L/R. */
   step(by: 1 | -1): void {
+    if (this.versions.isAsking) return;
     const next = TABS[TABS.findIndex(({ tab }) => tab === this.tab) + by];
     if (next) this.show(next.tab);
   }
 
-  /** X. */
+  /** X: the versions are all there on their own tab. */
   pressVersion(): boolean {
-    this.onlyLast = !this.onlyLast;
+    if (this.tab === 'versions') return false;
+    this.onlyVersion = !this.onlyVersion;
     this.rivals.start = this.conditions.start = 0;
     return true;
   }
@@ -102,8 +105,8 @@ export class PerformanceView {
     return true;
   }
 
-  get isOnlyLast(): boolean {
-    return this.onlyLast;
+  get isOnlyVersion(): boolean {
+    return this.onlyVersion;
   }
 
   get isHardestFirst(): boolean {
@@ -113,7 +116,12 @@ export class PerformanceView {
   draw(ctx: UiContext, team: Team, version: number): void {
     this.enteredAt ??= ctx.now;
     tabStrip(ctx, TABS.map(({ tab, text }) => ({ id: `perf-tab-${tab}`, text, on: tab === this.tab, accept: () => this.show(tab) })), true);
-    const { stats, loaded } = this.performance.of(team, this.onlyLast ? version : undefined);
+    if (this.tab === 'versions') {
+      const history = this.tracking.history(team.id);
+      if (!history?.versions.length) return this.drawMessage(ctx, 'No versions yet', 'The first one is made when you play with this team.');
+      return this.versions.draw(ctx, team, history);
+    }
+    const { stats, loaded } = this.performance.of(team, this.onlyVersion ? version : undefined);
     if (!stats) return this.drawMessage(ctx, 'Reading its battles…', percent(loaded));
     if (stats.battles === 0) return this.drawMessage(ctx, 'No battles yet', 'Play with this team: its results, its Pokémon and its matchups show here.');
     if (this.entering) {

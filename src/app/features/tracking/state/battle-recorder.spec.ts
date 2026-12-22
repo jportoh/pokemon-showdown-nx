@@ -84,6 +84,8 @@ describe('BattleRecorder', () => {
     play(`battle-${FORMAT}-3`);
     expect(store.history('a')?.battles.map(({ version }) => version)).toEqual([1, 2, 1]);
     expect(store.history('a')?.versions).toHaveLength(2);
+    expect(store.summary(team('a'))).toMatchObject({ version: 1, edited: false });
+    expect(store.summary(team('a', changed))).toMatchObject({ version: 2, edited: false });
   });
 
   it('tells which team a battle is played with when another was sent since', () => {
