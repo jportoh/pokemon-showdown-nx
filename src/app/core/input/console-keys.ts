@@ -189,9 +189,9 @@ export const ROLE_KEYS = {
   cardHistory: { button: 'buttonX', label: 'X' },
   /** The Trainer Card's Random avatar, on the card and in its avatar picker (it has a button too). */
   randomAvatar: { button: 'buttonY', label: 'Y' },
-  /** The teambuilder's team: tracking its performance, asked for and (held) confirmed; once tracked, seeing it. */
+  /** The teambuilder's team: tracking its performance, asked for and (held) confirmed; once tracked, seeing it, and going back to a version. */
   trackTeam: { button: 'buttonPlus', label: '+' },
-  /** A team's performance: only the version last played, or all of them; and the matchups' order. */
+  /** A team's performance: only the version the team is now, or all of them; and the matchups' order. */
   versionOnly: { button: 'buttonX', label: 'X' },
   hardestFirst: { button: 'buttonY', label: 'Y' },
   /** Calcs: the field (weather, terrain, screens…). */

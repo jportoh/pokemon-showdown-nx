@@ -133,7 +133,10 @@ function matchups(battles: readonly CountedBattle[], met: (digest: BattleDigest)
     .sort((a, b) => total(b.record) - total(a.record) || a.name.localeCompare(b.name));
 }
 
-function tally(battles: readonly CountedBattle[]): Tally {
-  const count = (outcome: BattleEntry['outcome']): number => battles.filter(({ entry }) => entry.outcome === outcome).length;
+const tally = (battles: readonly CountedBattle[]): Tally => results(battles.map(({ entry }) => entry));
+
+/** How a list of battles went. */
+export function results(battles: readonly Pick<BattleEntry, 'outcome'>[]): Tally {
+  const count = (result: BattleEntry['outcome']): number => battles.filter(({ outcome }) => outcome === result).length;
   return { wins: count('win'), losses: count('loss'), ties: count('tie') };
 }

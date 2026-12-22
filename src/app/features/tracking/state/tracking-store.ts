@@ -2,6 +2,7 @@ import { Service, signal } from '@angular/core';
 import { readJson, readRecord, removeJson, writeJson, writeRecord } from '@core/persistence/device-storage';
 import type { PokemonSet, Team } from '@features/teambuilder/models/team';
 import { findVersion } from '@features/tracking/data/team-version';
+import { nearestVersion } from '@features/tracking/data/version-changes';
 import type { BattleRecord, TeamVersion, TrackedTeam, TrackingSummary } from '@features/tracking/models/tracking';
 
 /** The tracked teams' IDs. Each team's versions and battle list, and each battle, have a file of their own. */
@@ -19,6 +20,8 @@ const battleKey = (room: string): string => `psb.tracking.${room}.v1`;
 @Service()
 export class TrackingStore {
   private readonly teams = signal<ReadonlyMap<string, TrackedTeam>>(load());
+  /** By the team's contents: it's asked for every frame, and neither they nor the history change in place. */
+  private readonly summaries = new WeakMap<readonly PokemonSet[], { of: TrackedTeam; summary: TrackingSummary }>();
 
   isTracked(teamId: string): boolean {
     return this.teams().has(teamId);
@@ -33,13 +36,18 @@ export class TrackingStore {
   summary(team: Pick<Team, 'id' | 'sets'>): TrackingSummary | null {
     const tracked = this.teams().get(team.id);
     if (!tracked) return null;
+    const known = this.summaries.get(team.sets);
+    if (known?.of === tracked) return known.summary;
     const { battles, versions } = tracked;
-    return {
-      version: battles.at(-1)?.version ?? 1,
+    const current = findVersion(versions, team.sets);
+    const summary: TrackingSummary = {
+      version: current?.number ?? nearestVersion(versions, team.sets)?.number ?? 1,
       versions: versions.length,
       battles: battles.filter((battle) => battle.started).length,
-      edited: versions.length > 0 && !findVersion(versions, team.sets),
+      edited: versions.length > 0 && !current,
     };
+    this.summaries.set(team.sets, { of: tracked, summary });
+    return summary;
   }
 
   /** Starts tracking a team: its battles count from now on. Returns false when it couldn't be saved. */

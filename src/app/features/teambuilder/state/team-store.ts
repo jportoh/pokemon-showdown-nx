@@ -53,6 +53,11 @@ export class TeamStore {
     );
   }
 
+  /** All of a team's Pokémon at once (going back to a version). */
+  setSets(id: string, sets: PokemonSet[]): void {
+    this.update((teams) => teams.map((team) => (team.id === id ? { ...team, sets } : team)));
+  }
+
   /** Saves now what's waiting to be saved (on leaving the teambuilder). */
   flush(): void {
     if (this.saveTimer !== null) this.save();

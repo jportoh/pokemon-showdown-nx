@@ -175,6 +175,8 @@ export class TeambuilderScene {
       case 'edit':
         return this.editor.back();
       case 'performance':
+        if (this.performance.versions.cancel()) return;
+        return this.showSlot(this.teamView.slot);
       case 'track':
       case 'untrack':
       case 'validate':
@@ -321,12 +323,17 @@ export class TeambuilderScene {
 
   /**
    * +: asks to track the team, which starts checking it on the server; on the question, + is held to
-   * agree. On a tracked team, + opens its performance: tracking can't be turned off.
+   * agree. On a tracked team, + opens its performance (tracking
+   * can't be turned off), and there, on its versions, goes back to one.
    */
   private pressTrack(): boolean {
     const team = this.team();
     if (this.view === 'track') {
       this.trackView.pressTrack();
+      return true;
+    }
+    if (this.view === 'performance' && this.performance.tab === 'versions' && team) {
+      this.performance.versions.press(team);
       return true;
     }
     if (this.view !== 'team' || !team) return false;
@@ -417,7 +424,7 @@ export class TeambuilderScene {
     } else if (this.view === 'edit' && team) {
       this.editor.draw(ctx);
     } else if (this.view === 'performance' && team) {
-      this.performance.draw(ctx, team, this.tracking.summary(team)?.version ?? 1);
+      this.performance.draw(ctx, team, this.version());
     } else if (team) {
       this.teamView.draw(ctx, team, {
         rename: () => this.teamView.rename(team, (name) => this.store.rename(team.id, name)),
@@ -497,16 +504,22 @@ export class TeambuilderScene {
     return box.x;
   }
 
+  /** The version the team is now, or was edited from. */
+  private version(): number {
+    const team = this.team();
+    return (team && this.tracking.summary(team)?.version) ?? 1;
+  }
+
   /** Whether the team has been played in more than one version, so there's one to pick. */
   private hasVersions(): boolean {
     return (this.tracking.history(this.team()?.id ?? '')?.versions.length ?? 0) > 1;
   }
 
-  /** Which battles the performance counts, ending at `right`: every version's, or the last one's. */
+  /** Which battles the performance counts, ending at `right`: every version's, or the team's version now. */
   private drawScope(ctx: UiContext, team: Team, right: number, cy: number): number {
     const tracked = this.tracking.summary(team);
     if (!tracked) return right;
-    const text = this.performance.isOnlyLast ? `Version ${tracked.version} only` : tracked.versions > 1 ? `All ${tracked.versions} versions · ${battleCount(tracked.battles)}` : battleCount(tracked.battles);
+    const text = this.performance.isOnlyVersion ? `Version ${tracked.version} only` : tracked.versions > 1 ? `All ${tracked.versions} versions · ${battleCount(tracked.battles)}` : battleCount(tracked.battles);
     return right - label(ctx, text, right, cy, { size: 20 }, ctx.palette.ink, { align: 'right', maxWidth: 340 });
   }
 
@@ -558,8 +571,15 @@ export class TeambuilderScene {
       controlsLegend(ctx, [{ keys: ['B'], text: this.view === 'validate' ? 'Close' : 'Cancel' }]);
       return;
     }
+    if (this.view === 'performance' && this.performance.tab === 'versions') {
+      const { isAsking, canGoBack } = this.performance.versions;
+      const entries: LegendEntry[] = isAsking ? [{ keys: ['B'], text: 'Cancel' }] : [{ keys: ['B'], text: 'Team' }, { keys: ['L', 'R'], text: 'Page' }];
+      if (canGoBack && !isAsking) entries.push({ keys: [ROLE_KEYS.trackTeam.label], text: 'Go back to it' });
+      controlsLegend(ctx, entries);
+      return;
+    }
     if (this.view === 'performance') {
-      const scope = this.performance.isOnlyLast ? 'All versions' : 'Last version only';
+      const scope = this.performance.isOnlyVersion ? 'All versions' : `Only version ${this.version()}`;
       const entries: LegendEntry[] = [{ keys: ['B'], text: 'Team' }, { keys: ['L', 'R'], text: 'Page' }];
       if (this.hasVersions()) entries.push({ keys: [ROLE_KEYS.versionOnly.label], text: scope });
       if (this.performance.tab === 'overview') entries.unshift({ keys: ['A'], text: 'See more' });
