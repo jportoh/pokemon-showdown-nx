@@ -56,7 +56,7 @@ export class ValidationView {
     this.validation.validate(team);
   }
 
-  draw(ctx: UiContext, team: Team, close: () => void): void {
+  draw(ctx: UiContext, team: Team, close: () => void, title = 'Validate'): void {
     const p = ctx.palette;
     this.openedAt ??= ctx.now;
     const shown = entrance(ctx.now, this.openedAt, 0, 220);
@@ -70,9 +70,10 @@ export class ValidationView {
 
     const x = box.x + PAD;
     const right = box.x + box.w - PAD;
-    label(ctx, 'Validate', x, box.y + 44, { size: 30, bold: true }, p.ink);
     const format = shortFormat(team.format);
-    drawChip(ctx, { text: format, tone: 'muted' }, right - ctx.text.measure(format, { size: 16, bold: true }) - 24, box.y + 44, 1, 32);
+    const chipX = right - ctx.text.measure(format, { size: 16, bold: true }) - 24;
+    label(ctx, title, x, box.y + 44, { size: 30, bold: true }, p.ink, { maxWidth: chipX - 20 - x });
+    drawChip(ctx, { text: format, tone: 'muted' }, chipX, box.y + 44, 1, 32);
     this.drawVerdict(ctx, team, problems.length, x, box.y, right);
 
     if (rows > 0) {

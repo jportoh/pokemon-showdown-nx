@@ -189,6 +189,8 @@ export const ROLE_KEYS = {
   cardHistory: { button: 'buttonX', label: 'X' },
   /** The Trainer Card's Random avatar, on the card and in its avatar picker (it has a button too). */
   randomAvatar: { button: 'buttonY', label: 'Y' },
+  /** The teambuilder's team: tracking its performance, asked for and (held) confirmed. */
+  trackTeam: { button: 'buttonPlus', label: '+' },
   /** Calcs: the field (weather, terrain, screens…). */
   calcsField: { button: 'buttonPlus', label: '+' },
 } as const satisfies Record<string, RoleKey>;

@@ -8,7 +8,6 @@ import { CanvasKeyboard } from '@core/gl/ui/canvas-keyboard';
 import { drawChip, drawField, drawRoundButton, drawSlantedButton, menuModal, menuPanel } from '@core/gl/ui/menu-kit';
 import { Box, UiContext, label, paragraph, pill, pressed } from '@core/gl/ui/retro-kit';
 import { Challenge, ShowdownChallenges } from '@features/connection/showdown-challenges';
-import { packTeam } from '@features/teambuilder/data/packed-team';
 import { MAX_TEAM_SIZE, Team } from '@features/teambuilder/models/team';
 import { PLAYABLE_FORMATS, PlayableFormat } from '@shared/data/formats';
 import { spriteId } from '@shared/utils/sprite-id';
@@ -137,7 +136,7 @@ export class ChallengePopupView {
     }
     if (canAccept) {
       const box = { x: left + 6, y: buttonsY, w: inner - 12, h: 68 };
-      const focused = ctx.focus.control({ id: 'popup-accept', ...box, accept: () => this.challenges.accept(challenge, team ? packTeam(team.sets) : null) });
+      const focused = ctx.focus.control({ id: 'popup-accept', ...box, accept: () => this.challenges.accept(challenge, team ?? null) });
       this.acceptFocus += ((focused ? 1 : 0) - this.acceptFocus) * 0.25;
       drawSlantedButton(ctx, { ...box, f: this.acceptFocus, press: ctx.focus.pressAmount('popup-accept'), alpha: 1, title: 'ACCEPT', titleSize: 30, plate: p.accent, primary: true });
     }
@@ -282,7 +281,7 @@ export class ChallengeFormView {
       this.error = `Pick a team for ${format.label} first.`;
       return;
     }
-    this.challenges.challenge(name, format.id, team ? packTeam(team.sets) : null);
+    this.challenges.challenge(name, format.id, team);
     close();
   }
 }

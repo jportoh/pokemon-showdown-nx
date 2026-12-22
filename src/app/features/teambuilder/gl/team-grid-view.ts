@@ -6,8 +6,10 @@ import { ImagePriority } from '@core/gl/sprite-bitmaps';
 import { Box, UiContext, label, pressed } from '@core/gl/ui/retro-kit';
 
 import { MAX_TEAM_SIZE, Team } from '@features/teambuilder/models/team';
+import { TrackingStore } from '@features/tracking/state/tracking-store';
 import { formatLabel } from '@shared/data/formats';
 import { STAR_FILL, EDIT_X, TOP, WHITE, arrow, entrance, fadeIn, typeRgba, LIFT, SLIDE_MS } from './tb-draw';
+import { trackingChip } from './tracking-chip';
 
 const BLACK: Rgba = [0, 0, 0, 1];
 
@@ -45,13 +47,14 @@ export function favouriteStar(ctx: UiContext, x: number, y: number): void {
 /**
  * The teams, as cards in a grid (the teambuilder's first page, its "boxes"): New team first, then the
  * teams in the user's order (a new one first), each with its name, its format, how many Pokémon it has
- * and their sprites, and a star on its format's favourite. Three rows show at a time: the d-pad past
+ * and their sprites, a star on its format's favourite, and a tracked one's version and battles. Three rows show at a time: the d-pad past
  * the last one scrolls the grid a row. The cards come in one after another when the grid is shown, and
  * the focused card's Pokémon hop. ZL picks a team up: the d-pad carries it through the grid (the others
  * make room), A puts it down there and B puts it back.
  */
 export class TeamGridView {
   private readonly dex = inject(ChampionsDex);
+  private readonly tracking = inject(TrackingStore);
 
   /** The first row shown, and the scroll easing towards it. */
   private firstRow = 0;
@@ -324,6 +327,13 @@ export class TeamGridView {
     const chipW = Math.min(card.w - 40, ctx.text.measure(format, { size: 14 }) + 24);
     renderer.rect(card.x + 20, card.y + 50, chipW, 26, { fill: p.rim, radius: 13 });
     label(ctx, format, card.x + 32, card.y + 63, { size: 14 }, p.ink, { maxWidth: chipW - 24 });
+
+    // Tracked: the version last played and its battles, beside the format.
+    const tracked = this.tracking.summary(team);
+    if (tracked) {
+      const chipX = card.x + 28 + chipW;
+      trackingChip(ctx, tracked, chipX, card.y + 63, card.x + card.w - 20 - chipX);
+    }
 
     const step = (card.w - 28) / MAX_TEAM_SIZE;
     const ground = card.y + card.h - 22;

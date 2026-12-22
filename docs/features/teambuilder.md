@@ -13,7 +13,7 @@ always goes back one step (editor → team → grid → home menu):
 | View | File | What |
 | --- | --- | --- |
 | **Grid** | `gl/team-grid-view.ts` | The teams as cards, New team first, newest first. ZR imports a PokePaste |
-| **Team** | `gl/team-view.ts` | A team as the games' party screen: the focused Pokémon's card, six slot rows. Rename and format in the header, L/R go through the teams, ZL validates, ZR (held) deletes |
+| **Team** | `gl/team-view.ts` | A team as the games' party screen: the focused Pokémon's card, six slot rows. Rename and format in the header, L/R go through the teams, ZL validates, ZR (held) deletes, + asks to [track it](tracking.md) |
 | **Editor** | `gl/set-editor-view.ts` | One Pokémon across the page: its card, and Details, Stats or Calcs beside it (L/R switch tabs). ZL/ZR go through the team's Pokémon and - (held) removes it, X is the open list's none / Stats' undo, + opens the Calcs field and - swaps who attacks there (see `ROLE_KEYS`) |
 
 ### The editor's parts
@@ -31,6 +31,7 @@ always goes back one step (editor → team → grid → home menu):
 | `gl/rival-editor.ts` | Calcs: the rival's set edited (R3): item, ability and moves as in Details, points and nature as the Stats; the first change makes it a Custom set |
 | `gl/set-choosers.ts` | The lists' options, filters and picks for a set (the editor's and the edited rival's) |
 | `gl/validation-view.ts` | The server's verdict on a team |
+| `gl/track-view.ts`, `gl/tracking-chip.ts` | [Tracking](tracking.md): the questions to track a team and to delete a tracked one, and the chip with its version and battles |
 | `gl/tb-draw.ts` | Drawing helpers shared by the views |
 
 ## Data and state
