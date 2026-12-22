@@ -99,6 +99,28 @@ export function writePrivateJson(key: string, value: unknown): boolean {
   }
 }
 
+/**
+ * A value kept once and seldom read (a battle's record): on the console only its file, so a long history
+ * doesn't fill the memory that stands for localStorage there; in a browser, localStorage.
+ */
+export function writeRecord(key: string, value: unknown): boolean {
+  return switchFiles() ? writePrivateJson(key, value) : writeJson(key, value);
+}
+
+export function readRecord<T>(key: string, fallback: T): T {
+  return switchFiles() ? readPrivateJson(key, fallback) : readJson(key, fallback);
+}
+
+/** Deletes a value from everywhere it's kept. */
+export function removeJson(key: string): void {
+  removePrivate(key);
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Unavailable: nothing was kept there.
+  }
+}
+
 /** Deletes a private value's file (or empties it, where files can't be deleted). */
 export function removePrivate(key: string): void {
   const files = switchFiles();

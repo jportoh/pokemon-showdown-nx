@@ -10,6 +10,7 @@ to watch out for when changing it. Each feature lives in `src/app/features/<name
 | [Battle lobby](play.md) | `/play` | `play` |
 | [Battle](battle.md) | `/battle` | `battle` |
 | [Teambuilder and damage calc](teambuilder.md) | `/teambuilder` | `teambuilder` |
+| [Team tracking](tracking.md) | in the Teambuilder | `tracking` |
 | [Watch Live, Replays and history](watching.md) | `/live`, `/replays`, `/history` | `live`, `replays` |
 | [Chats](chats.md) | `/chats` | `lobby` |
 | [Settings](settings.md) | `/settings` | `settings` |

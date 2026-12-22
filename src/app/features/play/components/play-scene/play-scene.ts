@@ -25,7 +25,6 @@ import { FormatCard, FormatCarouselView } from '@features/play/gl/format-carouse
 import { FormatGridView, formatTileId } from '@features/play/gl/format-grid';
 import { ShowcaseTeam, TeamShowcaseView } from '@features/play/gl/team-showcase';
 import { PlaySelection, preferredTeam } from '@features/play/state/play-selection';
-import { packTeam } from '@features/teambuilder/data/packed-team';
 import { MAX_TEAM_SIZE } from '@features/teambuilder/models/team';
 import { inGridOrder } from '@features/teambuilder/gl/team-grid-view';
 import { TeamStore } from '@features/teambuilder/state/team-store';
@@ -379,8 +378,7 @@ export class PlayScene {
       return;
     }
     if (!this.canBattle()) return;
-    const team = this.chosenTeam();
-    this.search.search(this.format().id, team ? packTeam(team.sets) : null);
+    this.search.search(this.format().id, this.chosenTeam());
   }
 
   /** The challenge button: cancels the challenge sent, brings back the ones left for later, or opens the form. */

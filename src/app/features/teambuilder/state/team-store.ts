@@ -1,6 +1,7 @@
-import { Service, signal } from '@angular/core';
+import { Service, inject, signal } from '@angular/core';
 import { readJson, writeJson } from '@core/persistence/device-storage';
 import { toStatPoints } from '@features/teambuilder/data/game-rules';
+import { TrackingStore } from '@features/tracking/state/tracking-store';
 import { MAX_TEAM_SIZE, PokemonSet, Team } from '@features/teambuilder/models/team';
 import { DEFAULT_TEAM_FORMAT, TEAM_FORMATS, currentFormat } from '@shared/data/formats';
 
@@ -15,6 +16,7 @@ const SAVE_DELAY_MS = 400;
  */
 @Service()
 export class TeamStore {
+  private readonly tracking = inject(TrackingStore);
   private readonly teamsSignal = signal<Team[]>(loadTeams());
   private readonly saveFailedSignal = signal(false);
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -106,7 +108,9 @@ export class TeamStore {
     });
   }
 
+  /** Deletes a team, and its history if it's tracked. */
   remove(id: string): void {
+    this.tracking.forget(id);
     this.update((teams) => teams.filter((team) => team.id !== id));
   }
 

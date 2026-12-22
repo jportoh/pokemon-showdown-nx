@@ -3,6 +3,8 @@ import { BattleMusic } from '@core/audio/battle-music';
 import { RenderScheduler } from '@core/runtime/render-scheduler';
 import { AppSettings } from '@core/settings/app-settings';
 import { merge } from 'rxjs';
+import { packTeam } from '@features/teambuilder/data/packed-team';
+import type { Team } from '@features/teambuilder/models/team';
 import { SentTeams } from './sent-teams';
 import { ShowdownConnection } from './showdown-connection';
 import { LOBBY_ROOM_ID, spectatorsCommand, splitLine } from './showdown-protocol';
@@ -55,14 +57,14 @@ export class ShowdownSearch {
     merge(this.connection.opened, this.connection.ended).subscribe(() => this.set(null, null));
   }
 
-  /** Searches in a format (its ID) with a team in Showdown's packed format, or none (null) in random formats. */
-  search(format: string, packedTeam: string | null = null): void {
+  /** Searches in a format (its ID) with a team, or none (null) in random formats. */
+  search(format: string, team: Team | null = null): void {
     if (this.searchingSignal()) return;
     this.searchedAt = Date.now();
     this.connection.send('', spectatorsCommand(this.settings.settings().allowSpectators));
-    this.connection.send('', `/utm ${packedTeam ?? 'null'}`);
+    this.connection.send('', `/utm ${team ? packTeam(team.sets) : 'null'}`);
     this.connection.send('', `/search ${format}`);
-    this.sentTeams.remember(format, packedTeam);
+    this.sentTeams.remember(format, team);
     this.music.prepareNext();
     // Shown at once; the server's `updatesearch` confirms it (or a popup refuses it).
     this.set(format, null);

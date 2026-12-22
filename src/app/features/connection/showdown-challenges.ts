@@ -8,6 +8,8 @@ import { formatName } from '@shared/data/formats';
 import { toId } from '@shared/utils/to-id';
 import { BattleRooms } from './battle-rooms';
 import { ShowdownConnection } from './showdown-connection';
+import { packTeam } from '@features/teambuilder/data/packed-team';
+import type { Team } from '@features/teambuilder/models/team';
 import { SentTeams } from './sent-teams';
 import { ShowdownLogin } from './showdown-login';
 import { spectatorsCommand, splitLine } from './showdown-protocol';
@@ -98,14 +100,14 @@ export class ShowdownChallenges {
     this.rooms.started.subscribe(() => this.setAccepted(null));
   }
 
-  /** Challenges a player, with our packed team in formats that need one (null in random formats). */
-  challenge(to: string, format: string, team: string | null = null): void {
+  /** Challenges a player, with our team in formats that need one (null in random formats). */
+  challenge(to: string, format: string, team: Team | null = null): void {
     if (this.outgoingSignal()) return;
     this.answeredAt = Date.now();
     this.errorSignal.set(null);
     const id = toId(to);
     this.connection.send('', spectatorsCommand(this.settings.settings().allowSpectators));
-    this.connection.send('', `/utm ${team ?? 'null'}`);
+    this.connection.send('', `/utm ${team ? packTeam(team.sets) : 'null'}`);
     this.connection.send('', `/challenge ${id}, ${format}`);
     this.sentTeams.remember(format, team);
     this.music.prepareNext();
@@ -127,11 +129,11 @@ export class ShowdownChallenges {
     this.setOutgoing(null);
   }
 
-  /** Accepts, with our packed team when the format needs one (null in random formats). */
-  accept(challenge: Challenge, team: string | null = null): void {
+  /** Accepts, with our team when the format needs one (null in random formats). */
+  accept(challenge: Challenge, team: Team | null = null): void {
     this.answer(challenge);
     this.connection.send('', spectatorsCommand(this.settings.settings().allowSpectators));
-    this.connection.send('', `/utm ${team ?? 'null'}`);
+    this.connection.send('', `/utm ${team ? packTeam(team.sets) : 'null'}`);
     this.connection.send('', `/accept ${challenge.fromId}`);
     this.sentTeams.remember(challenge.format, team);
     this.music.prepareNext();
