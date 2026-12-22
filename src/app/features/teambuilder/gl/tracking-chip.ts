@@ -1,5 +1,7 @@
 import { Rgba } from '@core/gl/gl-renderer';
-import { UiContext, label } from '@core/gl/ui/retro-kit';
+import { ROLE_KEYS } from '@core/input/console-keys';
+import { menuFocus } from '@core/gl/ui/menu-kit';
+import { Box, UiContext, label, pressed } from '@core/gl/ui/retro-kit';
 import type { TrackingSummary } from '@features/tracking/models/tracking';
 import { WHITE, arrow } from './tb-draw';
 
@@ -34,4 +36,18 @@ export function trackingChip(ctx: UiContext, tracked: TrackingSummary, x: number
 
 export function trackingChipWidth(ctx: UiContext, tracked: TrackingSummary, size: number, note = ''): number {
   return Math.ceil(ctx.text.measure(`v${tracked.version}${note} · ${battleCount(tracked.battles)}`, { size, bold: true })) + CHIP_TEXT_X + CHIP_END + 1;
+}
+
+/** The chip as a button (click only, + does the same) that opens the team's performance. */
+export function trackingButton(ctx: UiContext, id: string, box: Box, tracked: TrackingSummary, note: string, accept: () => void): void {
+  const p = ctx.palette;
+  const focused = ctx.focus.control({ id, ...box, accept, skip: true });
+  const cy = box.y + box.h / 2;
+  pressed(ctx, id, box, () => {
+    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.accent, radius: box.h / 2 });
+    ctx.renderer.rect(box.x + 9, cy - 12, 28, 24, { fill: p.accentHover, radius: 6 });
+    label(ctx, ROLE_KEYS.trackTeam.label, box.x + 23, cy, { size: 14, bold: true }, WHITE, { align: 'center' }); // fits: a button's name
+    trackingChip(ctx, tracked, box.x + 36, cy, box.w - 40, 16, note);
+    if (focused) menuFocus(ctx, box);
+  });
 }
