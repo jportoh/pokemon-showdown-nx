@@ -2,7 +2,7 @@ import type { PokemonSet } from '@features/teambuilder/models/team';
 import type { BattleEntry, TeamVersion } from '@features/tracking/models/tracking';
 import type { BattleDigest } from './battle-digest';
 
-/** Results; a rate is only as good as how many there are (see fewBattles). */
+/** Results; a rate is only as good as how many there are (see hasRate and fewBattles). */
 export interface Tally {
   wins: number;
   losses: number;
@@ -59,10 +59,14 @@ export interface CountedBattle {
 
 /** How many of the latest results are shown. */
 const RECENT = 10;
-/** Under this many battles, a rate says little: 6 wins in 10 can be a team that wins 3 in 10, or 8. */
+/** From this many battles on there's a rate; under it, just the score. */
+export const RATE_BATTLES = 3;
+/** Under this many battles, a rate says little (6 wins in 10 can be a team that wins 3 in 10, or 8): it comes with a warning. */
 export const FEW_BATTLES = 10;
 
 export const total = ({ wins, losses, ties }: Tally): number => wins + losses + ties;
+
+export const hasRate = (record: Tally): boolean => total(record) >= RATE_BATTLES;
 
 export const fewBattles = (record: Tally): boolean => total(record) < FEW_BATTLES;
 

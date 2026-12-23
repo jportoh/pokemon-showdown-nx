@@ -7,7 +7,7 @@ import { drawSprite } from '@core/gl/ui/menu-kit';
 import { Box, ListRow, ListView, UiContext, label, pressed } from '@core/gl/ui/retro-kit';
 import type { Team } from '@features/teambuilder/models/team';
 import { Standout, standouts } from '@features/tracking/data/standouts';
-import { Matchup, PokemonStats, Tally, TeamStats, fewBattles, total, winRate } from '@features/tracking/data/team-stats';
+import { FEW_BATTLES, Matchup, PokemonStats, RATE_BATTLES, Tally, TeamStats, fewBattles, hasRate, total, winRate } from '@features/tracking/data/team-stats';
 import type { BattleOutcome } from '@features/tracking/models/tracking';
 import { TeamPerformance } from '@features/tracking/state/team-performance';
 import { conditionColor, namedCondition } from '@features/battle/state/field-conditions';
@@ -27,9 +27,6 @@ const TABS: readonly { tab: PerformanceTab; text: string }[] = [
 ];
 
 const RESULT_LETTER: Readonly<Record<BattleOutcome, string>> = { win: 'W', loss: 'L', tie: 'T' };
-
-/** Under this many battles against something, its row has no percentage: the score says it all. */
-const FEW_MET = 5;
 
 const BODY_H = EDIT_BODY_BOTTOM - EDIT_BODY_Y;
 const PAD = 24;
@@ -115,7 +112,7 @@ export class PerformanceView {
 
   draw(ctx: UiContext, team: Team, version: number): void {
     this.enteredAt ??= ctx.now;
-    tabStrip(ctx, TABS.map(({ tab, text }) => ({ id: `perf-tab-${tab}`, text, on: tab === this.tab, accept: () => this.show(tab) })), true);
+    const tabsRight = tabStrip(ctx, TABS.map(({ tab, text }) => ({ id: `perf-tab-${tab}`, text, on: tab === this.tab, accept: () => this.show(tab) })), true);
     if (this.tab === 'versions') {
       const history = this.tracking.history(team.id);
       if (!history?.versions.length) return this.drawMessage(ctx, 'No versions yet', 'The first one is made when you play with this team.');
@@ -128,10 +125,22 @@ export class PerformanceView {
       this.entering = false;
       if (this.standouts(stats).length === 0) this.focus.focus('perf-team-0');
     }
+    if (stats.battles < FEW_BATTLES) this.drawEarly(ctx, tabsRight + 16, stats.battles);
     if (this.tab === 'overview') this.drawOverview(ctx, stats);
     else if (this.tab === 'pokemon') this.drawPokemon(ctx, stats);
     else this.drawMatchups(ctx, stats);
     fadeIn(ctx, { x: 0, y: EDIT_BODY_Y, w: STAGE_W, h: BODY_H }, entrance(ctx.now, this.enteredAt, 0, 200));
+  }
+
+  /** Beside the tabs while there are few battles: what the page says is worth little yet. */
+  private drawEarly(ctx: UiContext, x: number, battles: number): void {
+    const p = ctx.palette;
+    const box = { x, y: EDIT_BODY_Y - 58, w: EDIT_RIGHT - x, h: 36 };
+    const cy = box.y + box.h / 2;
+    ctx.renderer.rect(box.x, box.y, box.w, box.h, { fill: p.panel, stroke: p.danger, border: 2, radius: 18 });
+    ctx.renderer.rect(box.x + 10, cy - 13, 26, 26, { fill: p.danger, radius: 13 });
+    label(ctx, '!', box.x + 23, cy, { size: 17, bold: true }, p.contrast, { align: 'center' }); // fits: a mark
+    label(ctx, `Only ${battleCount(battles)}: too few to rely on yet`, box.x + 46, cy, { size: 17 }, p.ink, { maxWidth: box.w - 60, minSize: 14 });
   }
 
   // ---------------------------------------------------------------- overview
@@ -154,10 +163,9 @@ export class PerformanceView {
     const rate = winRate(stats.record);
     label(ctx, 'Win rate', x, card.y + 34, { size: 20, bold: true }, p.muted); // fits: a heading
     label(ctx, rate === null ? '–' : percent(rate), x, card.y + 100, { size: 84, bold: true }, p.ink); // fits: a percentage
-    if (fewBattles(stats.record)) {
-      const count = total(stats.record);
-      label(ctx, count === 0 ? 'No ladder battles yet' : `Only ${battleCount(count)}: it can still change a lot`, x, card.y + 160, { size: 17 }, p.muted, { maxWidth: w });
-    } else label(ctx, `in ${battleCount(total(stats.record))}`, x, card.y + 160, { size: 19 }, p.muted, { maxWidth: w });
+    const count = total(stats.record);
+    if (count > 0 && fewBattles(stats.record)) label(ctx, `Only ${battleCount(count)}: it can still change a lot`, x, card.y + 160, { size: 17 }, p.muted, { maxWidth: w });
+    else label(ctx, count === 0 ? 'No ladder battles yet' : `in ${battleCount(count)}`, x, card.y + 160, { size: 19 }, p.muted, { maxWidth: w });
     this.splitBar(ctx, { x, y: card.y + 184, w, h: 14 }, stats.record);
     const { wins, losses, ties } = stats.record;
     label(ctx, `${wins} won`, x, card.y + 220, { size: 19, bold: true }, p.ink, { maxWidth: 120 });
@@ -190,8 +198,9 @@ export class PerformanceView {
     if (found.length === 0) {
       const box = { x: area.x, y: top, w: area.w, h: area.h - 34 };
       menuCard(ctx, box);
-      label(ctx, stats.battles < 10 ? 'Too early to tell' : 'Nothing out of the ordinary', box.x + box.w / 2, box.y + box.h / 2 - 16, { size: 24, bold: true }, p.ink, { align: 'center', maxWidth: box.w - 40 });
-      const text = stats.battles < 10 ? 'After about 10 battles, what works and what is hardly used shows here.' : 'It uses all it has, and no matchup is far from its win rate.';
+      const early = stats.battles < RATE_BATTLES;
+      label(ctx, early ? 'Too early to tell' : 'Nothing out of the ordinary', box.x + box.w / 2, box.y + box.h / 2 - 16, { size: 24, bold: true }, p.ink, { align: 'center', maxWidth: box.w - 40 });
+      const text = early ? `After ${RATE_BATTLES} battles, what works and what is hardly used shows here.` : 'It uses all it has, and no matchup is far from its win rate.';
       label(ctx, text, box.x + box.w / 2, box.y + box.h / 2 + 18, { size: 18 }, p.muted, { align: 'center', maxWidth: box.w - 40 });
       return;
     }
@@ -309,10 +318,10 @@ export class PerformanceView {
     if (shown) this.drawDetail(ctx, { x: EDIT_X + w + 20, y: EDIT_BODY_Y, w: EDIT_RIGHT - EDIT_X - w - 20, h: BODY_H }, shown);
   }
 
-  /** The win rate with a Pokémon, or just the score while there are few battles. */
+  /** The win rate with a Pokémon, or just the score while there are too few battles for one. */
   private wonWith(record: Tally): string {
     if (total(record) === 0) return '–';
-    return fewBattles(record) ? score(record) : percent(winRate(record) ?? 0);
+    return hasRate(record) ? percent(winRate(record) ?? 0) : score(record);
   }
 
   /** A Pokémon's own numbers: brought, led and won with it, and how many of its battles each move is used in. */
@@ -327,7 +336,7 @@ export class PerformanceView {
     const tiles = [
       { name: 'Brought', value: percent(shareOf(pokemon.brought, pokemon.battles)), text: `${pokemon.brought} of ${pokemon.battles}` },
       { name: 'Led', value: percent(shareOf(pokemon.led, pokemon.battles)), text: `${pokemon.led} of ${pokemon.battles}` },
-      { name: 'Won with it', value: this.wonWith(pokemon.record), text: fewBattles(pokemon.record) ? 'few ladder battles' : `${score(pokemon.record)} on ladder` },
+      { name: 'Won with it', value: this.wonWith(pokemon.record), text: hasRate(pokemon.record) ? `${score(pokemon.record)} on ladder` : 'few ladder battles' },
     ];
     const tileW = (w - 24) / 3;
     tiles.forEach((tile, i) => {
@@ -384,7 +393,7 @@ export class PerformanceView {
     label(ctx, matchup.name, box.x + 72, cy, { size: 19, bold: true }, p.ink, { maxWidth: 190 });
     this.splitBar(ctx, { x: box.x + 272, y: cy - 6, w: 150, h: 12 }, matchup.record);
     label(ctx, score(matchup.record), box.x + 498, cy, { size: 19, bold: true }, p.ink, { align: 'right', maxWidth: 70 });
-    const few = total(matchup.record) < FEW_MET;
+    const few = !hasRate(matchup.record);
     label(ctx, few ? 'few' : percent(winRate(matchup.record) ?? 0), box.x + box.w - 18, cy, { size: few ? 16 : 20, bold: !few }, few ? p.muted : p.ink, { align: 'right', maxWidth: 70 });
   }
 
@@ -393,7 +402,7 @@ export class PerformanceView {
     if (!this.hardestFirst) return rows;
     const known = this.hardest.get(rows);
     if (known) return known;
-    const few = ({ record }: Matchup): number => (total(record) < FEW_MET ? 1 : 0);
+    const few = ({ record }: Matchup): number => (hasRate(record) ? 0 : 1);
     const rate = ({ record }: Matchup): number => winRate(record) ?? 0;
     const sorted = [...rows].sort((a, b) => few(a) - few(b) || rate(a) - rate(b));
     this.hardest.set(rows, sorted);
