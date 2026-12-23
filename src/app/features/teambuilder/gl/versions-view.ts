@@ -11,7 +11,7 @@ import { KeyboardNavigation } from '@core/input/keyboard-navigation';
 import type { PokemonSet, Team } from '@features/teambuilder/models/team';
 import { TeamStore } from '@features/teambuilder/state/team-store';
 import { restoreVersion } from '@features/tracking/data/restore-version';
-import { Tally, fewBattles, results, total } from '@features/tracking/data/team-stats';
+import { Tally, hasRate, results, total } from '@features/tracking/data/team-stats';
 import { findVersion } from '@features/tracking/data/team-version';
 import { Change, PokemonChange, nearestVersion, versionChanges } from '@features/tracking/data/version-changes';
 import type { TrackedTeam } from '@features/tracking/models/tracking';
@@ -167,8 +167,7 @@ export class VersionsView {
     }
     label(ctx, row.number === null ? 'A new version when you play it' : battleCount(row.battles), x, cy + 15, { size: 17 }, p.muted, { maxWidth: 270 });
     if (row.number === null) return;
-    // Under 10 battles the score says it all (fewBattles).
-    const few = fewBattles(row.record);
+    const few = !hasRate(row.record);
     const right = box.x + box.w - 18;
     label(ctx, total(row.record) === 0 ? '–' : few ? score(row.record) : percent(row.record.wins / total(row.record)), right, cy - 12, { size: 25, bold: true }, p.ink, { align: 'right', maxWidth: 110 });
     label(ctx, total(row.record) === 0 ? 'no ladder' : few ? 'won–lost' : score(row.record), right, cy + 16, { size: 16 }, p.muted, { align: 'right', maxWidth: 110 });

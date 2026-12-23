@@ -1,4 +1,4 @@
-import { Matchup, MoveStats, PokemonStats, TeamStats, Tally, total, winRate } from './team-stats';
+import { FEW_BATTLES, Matchup, MoveStats, PokemonStats, RATE_BATTLES, TeamStats, Tally, fewBattles, total, winRate } from './team-stats';
 
 /** Something of a team's statistics worth looking at: a fact, never what to do about it. */
 export type Standout =
@@ -6,7 +6,10 @@ export type Standout =
   | { kind: 'benched'; pokemon: PokemonStats }
   | { kind: 'worst' | 'best'; matchup: Matchup; isCondition: boolean };
 
-/** The least battles behind each fact: fewer would point at chance. */
+/**
+ * The least battles behind each fact: fewer would point at chance. While the team has few battles in all,
+ * RATE_BATTLES are enough: the page warns that it's early.
+ */
 const MIN_CHANCES = 8;
 const MIN_BATTLES = 10;
 const MIN_MET = 5;
@@ -20,10 +23,12 @@ const MATCHUP_GAP = 0.15;
 export function standouts(stats: TeamStats): Standout[] {
   const found: Standout[] = [];
   const usual = winRate(stats.record);
+  const early = stats.battles < FEW_BATTLES;
+  const minMet = fewBattles(stats.record) ? RATE_BATTLES : MIN_MET;
   const met = [
     ...stats.conditions.map((matchup) => ({ matchup, isCondition: true })),
     ...stats.rivals.map((matchup) => ({ matchup, isCondition: false })),
-  ].filter(({ matchup }) => total(matchup.record) >= MIN_MET);
+  ].filter(({ matchup }) => total(matchup.record) >= minMet);
   const gap = (record: Tally): number => (winRate(record) ?? 0) - (usual ?? 0);
   // Of two as far, the one met more often (they come in that order, conditions first).
   const worst = met.reduce<(typeof met)[number] | null>((a, b) => (a && gap(a.matchup.record) <= gap(b.matchup.record) ? a : b), null);
@@ -34,12 +39,12 @@ export function standouts(stats: TeamStats): Standout[] {
   const share = ({ battles, chances }: MoveStats): number => battles / chances;
   const [move] = stats.pokemon
     .flatMap((pokemon) => pokemon.moves.map((each) => ({ pokemon, move: each })))
-    .filter(({ move: each }) => each.chances >= MIN_CHANCES && share(each) <= HARDLY_USED)
+    .filter(({ move: each }) => each.chances >= (early ? RATE_BATTLES : MIN_CHANCES) && share(each) <= HARDLY_USED)
     .sort((a, b) => share(a.move) - share(b.move) || b.move.chances - a.move.chances);
   if (move) found.push({ kind: 'move', ...move });
 
   const [benched] = stats.pokemon
-    .filter((pokemon) => pokemon.battles >= MIN_BATTLES && pokemon.brought / pokemon.battles <= HARDLY_BROUGHT)
+    .filter((pokemon) => pokemon.battles >= (early ? RATE_BATTLES : MIN_BATTLES) && pokemon.brought / pokemon.battles <= HARDLY_BROUGHT)
     .sort((a, b) => a.brought / a.battles - b.brought / b.battles);
   if (benched) found.push({ kind: 'benched', pokemon: benched });
 

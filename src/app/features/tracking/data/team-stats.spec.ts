@@ -1,7 +1,7 @@
 import type { PokemonSet } from '@features/teambuilder/models/team';
 import type { BattleEntry, TeamVersion } from '@features/tracking/models/tracking';
 import { standouts } from './standouts';
-import { CountedBattle, fewBattles, teamStats, winRate } from './team-stats';
+import { CountedBattle, fewBattles, hasRate, teamStats, winRate } from './team-stats';
 
 const set = (species: string, ...moves: string[]): PokemonSet => ({ name: '', species, item: '', ability: '', gender: '', shiny: false, evs: {}, nature: '', moves });
 const V1 = [set('Whimsicott', 'Tailwind', 'Protect'), set('Garchomp', 'Earthquake'), set('Pelipper', 'Hurricane')];
@@ -58,6 +58,8 @@ describe('teamStats', () => {
   it('has no rate with no battles, and says when there are few', () => {
     expect(winRate({ wins: 0, losses: 0, ties: 0 })).toBeNull();
     expect(winRate({ wins: 1, losses: 1, ties: 2 })).toBe(0.25);
+    expect(hasRate({ wins: 1, losses: 1, ties: 0 })).toBe(false);
+    expect(hasRate({ wins: 2, losses: 1, ties: 0 })).toBe(true);
     expect(fewBattles({ wins: 5, losses: 4, ties: 0 })).toBe(true);
     expect(fewBattles({ wins: 6, losses: 4, ties: 0 })).toBe(false);
   });
@@ -79,7 +81,18 @@ describe('standouts', () => {
     expect(found[3]).toMatchObject({ matchup: { name: 'Torkoal' } });
   });
 
-  it('says nothing with few battles', () => {
-    expect(standouts(teamStats(V2, VERSIONS, times(4, () => battle(2, 'loss', { Whimsicott: [] }, { rivals: ['Torkoal'] }))))).toEqual([]);
+  it('needs only three battles while the team has few', () => {
+    const early = (count: number) => standouts(teamStats(V2, VERSIONS, times(count, () => battle(2, 'win', { Whimsicott: ['Tailwind'], Garchomp: ['Earthquake'] }))));
+    expect(early(2)).toEqual([]);
+    expect(early(3)).toMatchObject([{ kind: 'move', move: { move: 'Taunt', chances: 3 } }, { kind: 'benched', pokemon: { species: 'Kingambit' } }]);
+  });
+
+  it('asks for more behind each fact once there are enough battles', () => {
+    const battles = times(20, (i) => battle(1, i < 17 ? 'win' : 'loss', {}, { brought: ['Whimsicott', 'Garchomp', 'Pelipper'], rivals: i < 17 ? [] : ['Torkoal'] }));
+    expect(standouts(teamStats(V1, VERSIONS, battles))).toEqual([]);
+  });
+
+  it('says nothing of a matchup as good as the rest', () => {
+    expect(standouts(teamStats(V1, VERSIONS, times(4, () => battle(1, 'loss', {}, { brought: ['Whimsicott', 'Garchomp', 'Pelipper'], rivals: ['Torkoal'] }))))).toEqual([]);
   });
 });

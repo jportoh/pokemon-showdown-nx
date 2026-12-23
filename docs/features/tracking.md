@@ -60,9 +60,11 @@ only the version the team is now; Y sorts the matchups by the hardest.
   the battles of every version that had it. A new move starts from none.
 - **A move's battles** are the ones its Pokémon came out in, not the ones it was brought to.
 - **Their Pokémon** are the ones in team preview: which ones they brought isn't always seen.
-- **Few battles**: a rate always has its count beside it. With under 10 battles, a Pokémon shows its score
-  instead of a rate; with under 5, a matchup has none.
-- **What stands out** says facts, not advice, and each needs a minimum of battles (`standouts.ts`).
+- **Few battles**: a rate always has its count beside it. A Pokémon, a version or a matchup has one
+  from 3 battles on, and just its score before. With under 10 battles in all, a warning beside the tabs says
+  they're too few to rely on.
+- **What stands out** says facts, not advice, and each needs a minimum of battles: 3 while the team has
+  under 10, more after (`standouts.ts`).
 
 ### Versions
 
