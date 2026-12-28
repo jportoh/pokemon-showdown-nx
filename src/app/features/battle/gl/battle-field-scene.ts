@@ -102,6 +102,9 @@ const CONFUSED_MS = 1000;
 const CONFUSED_SWAYS = 2;
 const CONFUSED_SWAY_PX = 14;
 const CONFUSED_DIP_PX = 5;
+/** Commander: Tatsugiri hops this high into Dondozo's mouth. */
+const COMMANDER_MS = 700;
+const COMMANDER_HOP_PX = 90;
 /** Eating a berry: it dips this much at each bite. */
 const BERRY_DIP_MS = 160;
 const BERRY_DIP_PX = 6;
@@ -280,6 +283,8 @@ export class BattleFieldScene {
   private readonly anims = new Map<SlotKey, SlotAnim>();
   private readonly shownIdents = new Map<SlotKey, string>();
   private readonly fainting = new Set<SlotKey>();
+  /** Tatsugiri on its way into Dondozo's mouth: shown until it's in. */
+  private readonly hopping = new Set<SlotKey>();
   /** Pokémon behind a substitute using a move: shown themselves until then (performance.now()). */
   private readonly acting = new Map<SlotKey, number>();
   /** Slots whose Pokémon went back to its ball: empty until the next one comes in. */
@@ -442,6 +447,7 @@ export class BattleFieldScene {
       this.shownIdents.set(slot.key, ident);
       this.anims.delete(slot.key);
       this.fainting.delete(slot.key);
+      this.hopping.delete(slot.key);
       this.withdrawn.delete(slot.key);
       this.acting.delete(slot.key);
       if (ident) this.entering.set(slot.key, performance.now());
@@ -563,6 +569,25 @@ export class BattleFieldScene {
           v.dx = sway * CONFUSED_SWAY_PX;
           v.dy = Math.abs(sway) * CONFUSED_DIP_PX;
         });
+        return;
+      }
+      case 'commander': {
+        const partner = this.slotData(`${event.slot.slice(0, 2)}${event.slot.endsWith('a') ? 'b' : 'a'}`);
+        if (!slot || !partner) return;
+        const dx = partner.left + partner.size / 2 - (slot.left + slot.size / 2);
+        const dy = partner.top + partner.size * 0.6 - (slot.top + slot.size * 0.6);
+        this.entering.delete(event.slot);
+        this.hopping.add(event.slot);
+        this.animate(
+          event.slot,
+          COMMANDER_MS,
+          (v, p) => {
+            v.dx = dx * p;
+            v.dy = dy * p - Math.sin(p * Math.PI) * COMMANDER_HOP_PX;
+            v.alpha = Math.min(1, (1 - p) * 4);
+          },
+          { done: () => this.hopping.delete(event.slot) },
+        );
         return;
       }
       case 'confusion-hit': {
@@ -1099,7 +1124,7 @@ export class BattleFieldScene {
   /** Moves a slot's animation on (ending it when due): how its Pokémon looks now, or null when it isn't shown. */
   private step(slot: Slot, now: number): Visual | null {
     const pokemon = slot.pokemon;
-    if (!pokemon || (pokemon.fainted && !this.fainting.has(slot.key)) || this.withdrawn.has(slot.key)) return null;
+    if (!pokemon || this.isAway(slot, pokemon)) return null;
     const entering = this.entering.get(slot.key);
     if (entering !== undefined) {
       // No send-out coming (a spectator catching up, Illusion's reveal): it just appears.
@@ -1115,12 +1140,21 @@ export class BattleFieldScene {
       if (p >= 1) {
         this.anims.delete(slot.key);
         anim.done?.();
-        // Gone for good now (fainted, or back in its ball): not one more frame standing in its place.
-        if ((pokemon.fainted && !this.fainting.has(slot.key)) || this.withdrawn.has(slot.key)) return null;
+        // Gone for good now (fainted, back in its ball, in Dondozo's mouth): not one more frame standing in its place.
+        if (this.isAway(slot, pokemon)) return null;
         Object.assign(visual, { dx: 0, dy: 0, alpha: 1, bright: 1 });
       }
     }
     return visual;
+  }
+
+  /** Whether a slot's Pokémon isn't to be seen: fainted, back in its ball, or in Dondozo's mouth (Commander). */
+  private isAway(slot: Slot, pokemon: BattlePokemon): boolean {
+    return (
+      (pokemon.fainted && !this.fainting.has(slot.key)) ||
+      this.withdrawn.has(slot.key) ||
+      (!!pokemon.volatiles['commanding'] && !this.hopping.has(slot.key))
+    );
   }
 
   private drawPokemon(renderer: GlRenderer, slot: Slot, now: number): void {

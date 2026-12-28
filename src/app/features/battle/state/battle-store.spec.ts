@@ -299,3 +299,56 @@ describe('BattleStore, watching real battles', () => {
     expect(pokemonOf(store, 'p2: Delphox')?.species).toBe('Delphox-Mega');
   });
 });
+
+describe('Commander', () => {
+  const start = [
+    '|init|battle',
+    '|gametype|doubles',
+    '|player|p1|Player1|',
+    '|player|p2|Player2|',
+    '|gen|9',
+    '|start',
+    '|switch|p1a: Dondozo|Dondozo, L50|100/100',
+    '|switch|p1b: Tatsugiri|Tatsugiri, L50|100/100',
+    '|switch|p2a: Raichu|Raichu, L50|100/100',
+    '|switch|p2b: Gengar|Gengar, L50|100/100',
+    '|-activate|p1b: Tatsugiri|ability: Commander|[of] p1a: Dondozo',
+    '|turn|1',
+  ];
+  const commanding = (lines: string[]) => !!pokemonOf(watchBattle([...start, ...lines].join('\n')), 'p1: Tatsugiri')?.volatiles['commanding'];
+
+  it('keeps Tatsugiri off the field while Dondozo stands', () => {
+    expect(commanding([])).toBe(true);
+    expect(commanding(['|faint|p2a: Raichu', '|switch|p2a: Zapdos|Zapdos, L50|100/100'])).toBe(true);
+  });
+
+  it('brings it back once Dondozo faints', () => {
+    expect(commanding(['|faint|p1a: Dondozo'])).toBe(false);
+  });
+});
+
+describe('undoing the choice sent', () => {
+  const request = '|request|{"teamPreview":true,"rqid":3,"side":{"name":"Player1","id":"p1","pokemon":[]}}';
+
+  /** Our battle at team preview with the picks sent, then `frame`: whether they can still be taken back. */
+  function canUndoAfter(frame: string): boolean {
+    const store = watchBattle('|init|battle');
+    let send: (frame: string) => void = () => undefined;
+    store.start({ roomId: 'battle-test', start: (onMessage) => void (send = onMessage), choose() {}, undo() {}, forfeit() {}, stop() {} });
+    send(`|init|battle\n|player|p1|Player1|\n|player|p2|Player2|\n|poke|p1|Raichu|\n|poke|p2|Gengar|\n|teampreview\n${request}`);
+    store.choose('team 1');
+    expect(store.canUndo()).toBe(true);
+    send(frame);
+    return store.canUndo();
+  }
+
+  it('stays possible while the room only talks, or the opponent drops and comes back', () => {
+    expect(canUndoAfter('|player|p2|\n|l|☆Player2')).toBe(true);
+    expect(canUndoAfter('|player|p2|Player2|101|')).toBe(true);
+    expect(canUndoAfter('|-message|All players are inactive.')).toBe(true);
+  });
+
+  it('ends once the battle goes on', () => {
+    expect(canUndoAfter('|t:|1\n|start')).toBe(false);
+  });
+});

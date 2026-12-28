@@ -49,6 +49,8 @@ export interface RequestPokemon {
   /** Its Tera type (Gen 9), and whether it has Terastallized. */
   teraType?: string;
   terastallized?: string;
+  /** Tatsugiri inside Dondozo (Commander): it has nothing to choose. */
+  commanding?: boolean;
 }
 
 /** What the player has to choose now: `|request|` in Showdown's protocol. */
@@ -247,7 +249,8 @@ export interface FieldEvent {
     | 'confusion-end'
     | 'substitute'
     | 'substitute-end'
-    | 'berry';
+    | 'berry'
+    | 'commander';
   slot: SlotKey;
   /** The berry eaten, for its colour. */
   item?: string;

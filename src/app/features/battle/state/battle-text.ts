@@ -295,6 +295,8 @@ export function activateText(ident: string, effect: string, names: BattleNames):
       return `${who} hung on using its Focus Sash!`;
     case 'Substitute':
       return `The substitute took damage for ${names.pokemon(ident, false)}!`;
+    case 'Commander':
+      return `${who} was swallowed by Dondozo and became its commander!`;
     default:
       return null;
   }
