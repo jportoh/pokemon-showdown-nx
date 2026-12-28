@@ -19,7 +19,7 @@ Refresh and when a row is opened. `LiveScene` is a good example of how little a 
 `features/live/`
 
 - `state/live-battles.ts`: the battles being played in a format, from `/cmd roomlist <format>` (the
-  latest 100), best rated first.
+  latest 100), best rated first or, with Y (`ROLE_KEYS.liveOrder`), the newest first.
 - `state/player-ratings.ts`: players' current ladder ratings, used to show the average rating of
   Best-of-3 games (the room list doesn't rate them). Downloaded only for the rows shown
   (`shared/utils/row-lookups.ts`), a couple at a time.

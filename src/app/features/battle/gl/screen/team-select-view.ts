@@ -1,5 +1,6 @@
 import { computed, inject, linkedSignal } from '@angular/core';
 import { ROLE_KEYS } from '@core/input/console-keys';
+import { KeyboardNavigation } from '@core/input/keyboard-navigation';
 import { ChampionsDex } from '@core/dex/champions-dex';
 import { abilityName, itemName } from '@core/dex/names';
 import { speciesInfo } from '@core/dex/species';
@@ -41,6 +42,7 @@ export type SheetButton = 'sheet' | 'accept' | 'waiting';
 export class TeamSelectView {
   private readonly store = inject(BattleStore);
   private readonly dex = inject(ChampionsDex);
+  private readonly navigation = inject(KeyboardNavigation);
 
   /** The server's team preview request, while it waits for our choice. */
   private readonly pending = computed(() => {
@@ -154,6 +156,12 @@ export class TeamSelectView {
     this.store.choose(`team ${this.order().map((i) => i + 1).join('')}`);
   }
 
+  /** Done's button: once sent, a tap on it takes Done back as B does (not A, which a second press of Done would undo). */
+  private pressDoneBox(): void {
+    if (!this.standingBy()) this.done();
+    else if (this.navigation.fromTap()) this.undo();
+  }
+
   /** R: Done from anywhere on the screen; too soon, the count shakes. False when it isn't ours to use. */
   pressDone(): boolean {
     if (!this.pending()) return false;
@@ -219,7 +227,7 @@ export class TeamSelectView {
       this.nudgeAsked = false;
       this.nudgeAt = ctx.now;
     }
-    const focused = ctx.focus.control({ id: DONE_ID, ...DONE_BOX, accept: () => this.done(), move: (direction) => this.moveFromDone(ctx, direction) });
+    const focused = ctx.focus.control({ id: DONE_ID, ...DONE_BOX, accept: () => this.pressDoneBox(), move: (direction) => this.moveFromDone(ctx, direction) });
     pressed(ctx, DONE_ID, DONE_BOX, () => this.drawDone(ctx, ready, standing, focused));
     if (sheet) {
       const label = { sheet: 'Sheet', accept: 'Accept open TS', waiting: 'Waiting' }[sheet.button];
@@ -232,11 +240,11 @@ export class TeamSelectView {
     write(ctx, status, CARD.left + shake, 640, { size: 18, bold: true }, nudge < 1 ? p.danger : ready || standing ? p.teal : p.ink, 'left', 290);
     write(ctx, this.hint(sheet?.button ?? null), CARD.left, 672, { size: 14 }, p.muted, 'left', 290);
     const stats = `${ROLE_KEYS.fieldView.label} stats`;
-    write(ctx, standing ? (this.store.canUndo() ? `B change picks · ${stats}` : stats) : `B undo · ${stats}`, CARD.left, 696, { size: 14 }, p.muted, 'left', 290);
+    write(ctx, standing ? stats : `B undo · ${stats}`, CARD.left, 696, { size: 14 }, p.muted, 'left', 290);
   }
 
   /**
-   * Done, with R's chip. Once all are picked it beats (a glow swelling out of it, the button growing a
+   * Done, with R's chip; once sent, B's to change the picks while the opponent is still choosing. Once all are picked it beats (a glow swelling out of it, the button growing a
    * little) until it's pressed, so it's clear the picks wait for it.
    */
   private drawDone(ctx: ScreenContext, ready: boolean, standing: boolean, focused: boolean): void {
@@ -258,9 +266,14 @@ export class TeamSelectView {
       const h = box.h * grow;
       box = { x: box.x - (w - box.w) / 2, y: box.y - (h - box.h) / 2, w, h };
     }
-    renderer.rect(box.x, box.y, box.w, box.h, { fill: ready ? p.accent : p.disabledFill, stroke: focused ? p.accentText : ready ? p.accent : p.disabledBorder, radius: box.h / 2, border: focused ? 3 : 1 });
+    // Sent, the opponent still choosing: the button takes it back (B).
+    const undoable = standing && this.store.canUndo();
+    renderer.rect(box.x, box.y, box.w, box.h, { fill: ready ? p.accent : undoable ? p.panel : p.disabledFill, stroke: focused || undoable ? p.accentText : ready ? p.accent : p.disabledBorder, radius: box.h / 2, border: focused ? 3 : 1 });
     const cy = box.y + box.h / 2;
-    if (standing) {
+    if (undoable) {
+      const keyW = keyChip(ctx, 'B', box.x + 10, cy, 28);
+      write(ctx, 'Change picks', box.x + keyW + 18, cy, { size: 16, bold: true }, p.ink, 'left', box.w - keyW - 28);
+    } else if (standing) {
       write(ctx, 'Sent', box.x + box.w / 2, cy, { size: 22, bold: true }, p.disabledInk, 'center');
     } else {
       const ink = ready ? INK.white : p.disabledInk;

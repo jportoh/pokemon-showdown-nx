@@ -201,6 +201,8 @@ export function volatileLook(v: Volatile, turn: number, lastMove = ''): Volatile
       return { name: 'Type changed', color: NEUTRAL, detail: v.extra ? `Now ${v.extra.replace('/', ' and ')} type` : '' };
     case 'typeadd':
       return { name: 'Type added', color: NEUTRAL, detail: v.extra ? `Also ${v.extra} type` : '' };
+    case 'commanding':
+      return { name: 'Commanding', color: BOOSTING, detail: "Inside Dondozo · can't move or be hit" };
     case 'imprison':
       return { name: 'Imprison', color: NEUTRAL, detail: 'Foes can’t use its moves' };
     default:

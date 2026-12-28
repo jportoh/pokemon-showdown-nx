@@ -309,7 +309,7 @@ export class BattleChoices {
       return !!request.forceSwitch[slot] && inReserve;
     }
     const pokemon = request.side.pokemon[slot];
-    return !!pokemon && !parseCondition(pokemon.condition, 100).fainted;
+    return !!pokemon && !pokemon.commanding && !parseCondition(pokemon.condition, 100).fainted;
   }
 }
 

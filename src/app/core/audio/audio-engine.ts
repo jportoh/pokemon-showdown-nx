@@ -164,8 +164,13 @@ export class AudioEngine {
     const gain = this.duckBus?.gain;
     if (!context || !gain || context.state !== 'running') return;
     const now = context.currentTime;
-    gain.cancelScheduledValues(now);
-    gain.setValueAtTime(gain.value, now);
+    // Every change scheduled before goes, the past ones too: the console's engine keeps them forever and
+    // walks through them all for each sample, so after a few hundred hits the audio thread couldn't keep up
+    // and all the sound came out choppy. Set first, so the volume stays where it is meanwhile.
+    const level = gain.value;
+    gain.value = level;
+    gain.cancelScheduledValues(0);
+    gain.setValueAtTime(level, now);
     gain.linearRampToValueAtTime(DUCK_LEVEL, now + 0.03);
     gain.setValueAtTime(DUCK_LEVEL, now + 0.03 + seconds);
     gain.linearRampToValueAtTime(1, now + 0.03 + seconds + DUCK_RELEASE_S);
@@ -179,6 +184,8 @@ export class AudioEngine {
     source.buffer = buffer;
     source.playbackRate.value = rate;
     source.connect(this.soundBus);
+    // Unplugged once played: the console's engine goes on mixing in what's still connected.
+    source.onended = () => source.disconnect();
     source.start(0);
   }
 
@@ -213,6 +220,10 @@ export class AudioEngine {
     gain.gain.linearRampToValueAtTime(1, now + FADE_S);
     source.connect(gain);
     gain.connect(this.musicBus);
+    source.onended = () => {
+      source.disconnect();
+      gain.disconnect();
+    };
     source.start(0);
     this.playing = { id: track.id, source, gain };
   }

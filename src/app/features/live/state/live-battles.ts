@@ -1,7 +1,10 @@
-import { Service, inject, signal } from '@angular/core';
+import { Service, computed, inject, signal } from '@angular/core';
 import { RenderScheduler } from '@core/runtime/render-scheduler';
 import { ShowdownConnection } from '@features/connection/showdown-connection';
 import { LOBBY_ROOM_ID, splitLine } from '@features/connection/showdown-protocol';
+
+/** How the battles are listed: the best rated first, or the newest. */
+export type LiveOrder = 'rating' | 'newest';
 
 /** A battle being played on Showdown right now. */
 export interface LiveBattle {
@@ -18,19 +21,28 @@ export interface LiveBattle {
 /**
  * The battles being played on Showdown in a format, from `/cmd roomlist <format>`, answered with
  * `|queryresponse|roomlist|{"rooms":{"battle-…":{"p1":"…","p2":"…","minElo":1234}}}` (the latest 100).
- * Listed by rating, the best first, then the unrated ones (the newest first).
+ * Listed by rating, the best first, then the unrated ones (the newest first), or all of them the newest
+ * first (see order, kept while the app is open).
  */
 @Service()
 export class LiveBattles {
   private readonly connection = inject(ShowdownConnection);
   private readonly render = inject(RenderScheduler);
+  /** As the server lists them: the newest first. */
   private readonly battlesSignal = signal<readonly LiveBattle[]>([]);
   private readonly loadingSignal = signal(false);
   /** The format asked for, whose answer is awaited (the answer doesn't say which format it's for). */
   private pendingFormat: string | null = null;
   private readonly formatSignal = signal<string | null>(null);
 
-  readonly battles = this.battlesSignal.asReadonly();
+  /** The order chosen for the list. */
+  readonly order = signal<LiveOrder>('rating');
+
+  /** In the order chosen. The server lists the newest first, an order the sort keeps among equals. */
+  readonly battles = computed(() => {
+    const battles = this.battlesSignal();
+    return this.order() === 'newest' ? battles : [...battles].sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1));
+  });
   readonly loading = this.loadingSignal.asReadonly();
   /** The format the list is for. */
   readonly format = this.formatSignal.asReadonly();
@@ -78,8 +90,6 @@ export class LiveBattles {
         rating: typeof room.minElo === 'number' ? room.minElo : null,
         tournament: room.minElo === 'tour',
       }));
-    // Rated first, the best first; the rest keep the server's order (the newest first).
-    battles.sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1));
     this.battlesSignal.set(battles);
     this.formatSignal.set(format);
     this.loadingSignal.set(false);

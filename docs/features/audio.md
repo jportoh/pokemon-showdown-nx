@@ -23,6 +23,11 @@ following the volumes in Settings.
 UI sounds play by themselves: `KeyboardNavigation` plays `move`, `accept`, `back` or `page` for every
 press a screen used, and `hold` when a hold-to-confirm completes ([input.md](../input.md)).
 
+The console's engine keeps every volume change ever scheduled on a gain and goes through them all for
+each sample, and mixes in every source still connected. On a gain that lives as long as the app, clear
+the past ones before scheduling more (`cancelScheduledValues(0)`, see `duck`), and disconnect sources
+when they end; otherwise the sound goes choppy in a long session.
+
 In a desktop browser the context starts suspended until the first key or click, so anything before
 that is silent.
 

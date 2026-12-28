@@ -53,7 +53,7 @@ A battle takes the whole stage, with no page bar. **The route can't be left whil
 
 | Button | What it does |
 | --- | --- |
-| D-pad, A, B | Choose moves, targets and switches; B steps back |
+| D-pad, A, B | Choose moves, targets and switches; B steps back, or takes back what was sent (team preview's Done too) while the opponent is still choosing. A held while a turn plays skips to its end |
 | R | Mega Evolution or Terastallization while choosing a move; at team preview: Done |
 | + | The menu (team preview too) |
 | L | Held: the last turn's log over the field (its chip in the top bar) |

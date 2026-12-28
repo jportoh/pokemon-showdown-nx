@@ -4,6 +4,8 @@ import { hasAbilities, hasItems } from '@core/dex/generations';
 import { moveInfo } from '@core/dex/moves';
 import { abilityName, itemName } from '@core/dex/names';
 import { Rgba, Texture, mixRgba, rgba, withAlpha } from '@core/gl/gl-renderer';
+import { HoldAction } from '@core/gl/ui/hold-action';
+import { KeyboardNavigation } from '@core/input/keyboard-navigation';
 import { ImagePriority } from '@core/gl/sprite-bitmaps';
 import { CATEGORY_ICON_H, CATEGORY_ICON_W, categoryIcon } from '@core/gl/ui/category-icons';
 import { SLANT } from '@core/gl/ui/menu-kit';
@@ -50,6 +52,8 @@ const LEAN = Math.round((MOVE_H / 2) * SLANT);
 const WHITE: Rgba = [1, 1, 1, 1];
 /** Skip to end, on the bar's right while the turn plays (as Cancel while the opponent chooses). */
 const SKIP_ID = 'skip-to-end';
+/** How long A is held to skip: a press meant for the next choice doesn't skip the turn. */
+const SKIP_HOLD_MS = 600;
 const SKIP = { x: RIGHT - 190, y: BAR_TOP + Math.round(BAR_H / 2) - 21, w: 190, h: 42 };
 
 /** What the bar's buttons do beyond the battle's own state. */
@@ -82,6 +86,8 @@ export class PlayPanelView {
   private readonly store = inject(BattleStore);
   private readonly choices = inject(BattleChoices);
   private readonly dex = inject(ChampionsDex);
+  /** Skip to end, filling while A (or a finger) is held on it. */
+  private readonly skipHold = new HoldAction(inject(KeyboardNavigation), 'accept', SKIP_HOLD_MS);
   /** Each control's eased focus, by id (the cards lift as the focus reaches them). */
   private readonly lift = new Map<string, number>();
 
@@ -146,12 +152,13 @@ export class PlayPanelView {
     return slots.map((pokemon, slot) => {
       const plan = submitted.find((p) => p.slot === slot);
       if (plan) return { ...plan, color: rgba(typeColor(plan.type) || '#4b5563') as Rgba | null };
-      const action = !pokemon ? '' : pokemon.fainted ? 'Fainted' : 'Getting ready';
+      const action = !pokemon ? '' : pokemon.fainted ? 'Fainted' : pokemon.volatiles['commanding'] ? 'Commanding' : 'Getting ready';
       return { slot, name: pokemon?.name ?? '', action, detail: '', color: null as Rgba | null };
     });
   });
 
   draw(ctx: ScreenContext, actions: PlayActions): string[] {
+    if (this.skipHold.step(ctx.now, this.turnPlaying())) this.store.skipToEnd();
     drawCommandBar(ctx);
     if (this.store.result() || this.store.lost()) return this.drawResult(ctx, actions);
     if (this.choices.slot() !== null) {
@@ -165,17 +172,27 @@ export class PlayPanelView {
       drawMessage(ctx, this.store.log());
       return [];
     }
-    // The turn playing out: its message, and Skip to end on the bar's right.
+    // The turn playing out: its message, and Skip to end (A held) on the bar's right.
     drawMessage(ctx, this.store.log(), { x: 28, w: SKIP.x - 28 - GAP });
-    const focused = ctx.focus.control({ id: SKIP_ID, ...SKIP, accept: () => this.store.skipToEnd() });
+    const focused = ctx.focus.control({ id: SKIP_ID, ...SKIP, accept: () => this.skipHold.press() });
     const p = ctx.palette;
     pressed(ctx, SKIP_ID, SKIP, () => {
       ctx.renderer.rect(SKIP.x, SKIP.y, SKIP.w, SKIP.h, { fill: focused ? p.select : p.panel, stroke: focused ? p.accentText : p.rim, radius: SKIP.h / 2, border: focused ? 3 : 1 });
+      const held = this.skipHold.progress;
+      if (held > 0) {
+        const width = (SKIP.w - 2) * held;
+        ctx.renderer.rect(SKIP.x + 1, SKIP.y + 1, width, SKIP.h - 2, { fill: withAlpha(p.accentText, 0.35), radius: Math.min(SKIP.h / 2 - 1, width / 2) });
+      }
       const keyW = keyChip(ctx, 'A', SKIP.x + 8, SKIP.y + SKIP.h / 2, 28);
-      write(ctx, 'Skip to end', SKIP.x + keyW + 18, SKIP.y + SKIP.h / 2, { size: 17, bold: true }, p.ink);
+      write(ctx, 'Hold to skip', SKIP.x + keyW + 18, SKIP.y + SKIP.h / 2, { size: 17, bold: true }, p.ink);
       if (focused) ring(ctx, SKIP, SKIP.h / 2);
     });
     return [SKIP_ID];
+  }
+
+  /** The turn is playing out, with nothing to choose: Skip to end shows. */
+  private turnPlaying(): boolean {
+    return this.store.playing() && this.choices.slot() === null && !this.store.result() && !this.store.lost();
   }
 
   /** A control's eased focus, 0 to 1 (`target` 1 while it has the focus). */

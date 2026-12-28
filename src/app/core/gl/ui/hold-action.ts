@@ -39,6 +39,8 @@ export class HoldAction {
     private readonly navigation: KeyboardNavigation,
     /** The button held: a page button, or A (a focused row confirmed by holding A on it). */
     private readonly button: PageButton | 'accept',
+    /** How long it's held to confirm: shorter for what's only easy to press by accident. */
+    private readonly holdMs = HOLD_MS,
   ) {}
 
   /** How full it is, 0 to 1 (for the button's fill). */
@@ -77,9 +79,9 @@ export class HoldAction {
     const hold = this.hold;
     const down = hold !== null && (hold.finger ? this.navigation.pointer?.pressing === true : this.navigation.isHeld(this.button));
     if (hold && allowed && down) {
-      hold.since ??= now - this.filled * HOLD_MS;
+      hold.since ??= now - this.filled * this.holdMs;
       this.drain = null;
-      this.filled = Math.min(1, (now - hold.since) / HOLD_MS);
+      this.filled = Math.min(1, (now - hold.since) / this.holdMs);
       if (this.filled < 1) return false;
       this.reset();
       // Swallows the button until it's let go (a finger's lift makes no tap after a hold) and thuds.

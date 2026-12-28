@@ -95,14 +95,19 @@ const ALLY_EFFECT_ABILITIES = new Set(['Curious Medicine', 'Hospitality', 'Paste
 const MAX_POPUPS = 8;
 /** Lines that start the next action: a move's own damage lines come before any of these. */
 const ACTION_BOUNDARIES = new Set(['move', 'switch', 'drag', 'cant', 'turn', 'upkeep', 'win', 'tie']);
-/** Lines that aren't the battle itself: chat, joins and leaves, server HTML, timer notices. */
-const ROOM_LINES = new Set([
-  '', 'c', 'c:', 'chat', 'j', 'J', 'l', 'L', 'n', 'N', 'raw', 'html', 'uhtml', 'uhtmlchange', 'inactive', 'inactiveoff', 'error', 'init', 'title',
-  'showteam', 'tempnotify', 'tempnotifyoff',
+/** The lines a battle moves on with, besides the minor ones (`|-damage|`…). */
+const BATTLE_LINES = new Set([
+  't:', 'start', 'move', 'switch', 'drag', 'replace', 'swap', 'cant', 'faint', 'detailschange', 'turn', 'upkeep', 'win', 'tie',
 ]);
 
+/**
+ * Whether a line says the battle has moved on (everyone has chosen). Named one by one: anything else the
+ * room says doesn't count (chat, the timer, HTML, or the opponent dropping and coming back, `|player|`).
+ */
 function isBattleLine(line: string): boolean {
-  return line.startsWith('|') && !ROOM_LINES.has(line.slice(1).split('|')[0]);
+  if (!line.startsWith('|')) return false;
+  const command = line.slice(1).split('|')[0];
+  return BATTLE_LINES.has(command) || (command.startsWith('-') && command !== '-message' && command !== '-hint');
 }
 
 /** A `message-error` box's text, without its HTML: the app never renders HTML from the server. */
@@ -1125,6 +1130,7 @@ export class BattleStore {
         this.actionSignal.set(null);
         if (command !== 'replace' && this.withdrawFirst(args[0], line)) return WITHDRAW_MS;
         const pokemon = this.switchIn(args[0], args[1], args[2], command === 'replace');
+        if (command !== 'replace') this.freeCommander(args[0]);
         if (!pokemon || command === 'replace') return 0;
         this.emit('send-out', args[0]);
         if (command === 'drag') return this.say(`${this.label(args[0])} was dragged out!`);
@@ -1283,6 +1289,11 @@ export class BattleStore {
         else if (effectName(args[1]) === 'Substitute') this.emit('hit', args[0]);
         // A binding move (Fire Spin, Wrap…) starting, or Mean Look, Block… holding it in.
         if (isTrapping(args[1]) || args[1] === 'trapped') this.addVolatile(args[0], args[1]);
+        // Tatsugiri jumps into its ally Dondozo's mouth, off the field until Dondozo goes.
+        if (effectName(args[1]) === 'Commander') {
+          this.addVolatile(args[0], 'Commanding');
+          this.emit('commander', args[0]);
+        }
         return this.sayIf(activateText(args[0], args[1], names));
       case '-start':
       case '-end':
@@ -1338,6 +1349,7 @@ export class BattleStore {
       case 'faint':
         this.emit('faint', args[0]);
         this.updatePokemon(args[0], (p) => ({ ...p, hp: 0, fainted: true, substitute: false, volatiles: {} }));
+        this.freeCommander(args[0]);
         return this.say(`${this.label(args[0])} fainted!`);
       case 'turn':
         this.afterUpkeep = false;
@@ -1806,6 +1818,16 @@ export class BattleStore {
   /** A volatile condition starting on a Pokémon, counted from the turn it first counts for. */
   private addVolatile(ident: string, effect: string, extra?: string, until?: Volatile['until']): void {
     this.updatePokemon(ident, (p) => ({ ...p, volatiles: startVolatile(p.volatiles, effect, this.startTurn(), extra, until) }));
+  }
+
+  /** A Pokémon left the field (fainted, or another came in its place): a Tatsugiri in its mouth is back. The server says nothing of it. */
+  private freeCommander(ident: string): void {
+    const { side } = parseIdent(ident);
+    const slot = this.slotOf(ident);
+    if (!side || !slot) return;
+    this.sidesSignal()[side].active.forEach((p, i) => {
+      if (p?.volatiles['commanding'] && `${side}${'ab'[i]}` !== slot) this.updatePokemon(p.ident, (t) => ({ ...t, volatiles: endVolatile(t.volatiles, 'Commanding') }));
+    });
   }
 
   /** The turn's over: what lasted only for it (Protect, Helping Hand…) is gone from everyone. */
