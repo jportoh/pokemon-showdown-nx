@@ -185,6 +185,8 @@ export const ROLE_KEYS = {
   calcsSwap: { button: 'buttonMinus', label: '-' },
   /** Watch Live: the focused battle's details (its teams and turn), in a box over the list. */
   battleDetails: { button: 'buttonX', label: 'X' },
+  /** Watch Live: the battles' order, the best rated or the newest first. */
+  liveOrder: { button: 'buttonY', label: 'Y' },
   /** The Trainer Card's battle history (it has a button too). */
   cardHistory: { button: 'buttonX', label: 'X' },
   /** The Trainer Card's Random avatar, on the card and in its avatar picker (it has a button too). */

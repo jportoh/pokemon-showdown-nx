@@ -87,6 +87,8 @@ export interface FormatListModel {
   pickFormat(id: string): void;
   canRefresh(): boolean;
   refresh(): void;
+  /** The rows' order, changed with a key (Watch Live): its button says the one in use. */
+  order?: { key: RoleKey; label(): string; next(): void };
   /** Said in the box instead of the rows (loading, offline, nothing found). */
   message(): string | null;
   rows(): readonly FormatListRow[];
@@ -164,6 +166,7 @@ export class FormatListScreen {
       this.navigation.registerButton('buttonL', () => (this.picker.isOpen ? this.picker.page(-1) : this.movePage(-1))),
       this.navigation.registerButton('buttonR', () => (this.picker.isOpen ? this.picker.page(1) : this.movePage(1))),
       ...(model.details?.mode === 'popup' && model.details.key ? [this.navigation.registerButton(model.details.key.button, () => !this.picker.isOpen && this.pressDetails())] : []),
+      ...(model.order ? [this.navigation.registerButton(model.order.key.button, () => this.pressOrder())] : []),
       this.navigation.registerButton('buttonZR', () => {
         if (this.picker.isOpen || this.popup !== null) return this.popup !== null;
         if (this.overlay?.pressZR()) return true;
@@ -259,6 +262,13 @@ export class FormatListScreen {
     return true;
   }
 
+  /** The order's key: the next one, unless something is open over the list. */
+  private pressOrder(): boolean {
+    if (this.picker.isOpen || this.popup !== null || this.overlay?.isOpen() || !this.rowsShown()) return false;
+    this.model.order?.next();
+    return true;
+  }
+
   private leave(): void {
     if (this.leaving) return;
     const { backTo } = this.model;
@@ -339,7 +349,10 @@ export class FormatListScreen {
     const logIn = this.overlay?.offline?.() ?? false;
     drawKeyButton(ctx, 'refresh', { x: 540, y: TOP + 10, w: 150, h: 44 }, 'ZR', logIn ? 'Log in' : 'Refresh', () => void ctx.press('buttonZR'), true, !logIn && !this.model.canRefresh());
     const count = this.model.rows().length;
-    if (this.rowsShown()) label(ctx, this.list.range(count), 712, TOP + 32, { size: 16, bold: true }, p.muted, { maxWidth: 180 });
+    const { order } = this.model;
+    if (order) drawKeyButton(ctx, 'order', { x: 704, y: TOP + 10, w: 180, h: 44 }, order.key.label, order.label(), () => this.pressOrder(), true, !this.rowsShown());
+    // Where the list is: beside Refresh, or at the foot where the order's button takes its place.
+    if (this.rowsShown()) label(ctx, this.list.range(count), order ? ROW_X : 712, order ? LEGEND_Y : TOP + 32, { size: 16, bold: true }, p.muted, { maxWidth: 180 });
     const atStart = this.list.start === 0;
     const atEnd = this.list.start + ROWS >= count;
     drawKeyButton(ctx, 'previous', { x: 900, y: TOP + 10, w: 160, h: 44 }, 'L', 'Previous', () => this.movePage(-1), true, !this.rowsShown() || atStart);

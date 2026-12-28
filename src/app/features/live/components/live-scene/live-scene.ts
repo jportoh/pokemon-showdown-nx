@@ -27,7 +27,7 @@ const FORMAT_OPTIONS: readonly PickerOption[] = PLAYABLE_FORMATS.map((format) =>
 
 /**
  * Watch Live, drawn on the stage: the battles being played on Showdown in a format, the best rated
- * first; picking one opens it on the battle screen as a spectator. Needs the connection (made from
+ * or the newest first (Y); picking one opens it on the battle screen as a spectator. Needs the connection (made from
  * the home screen). See FormatListScreen for the page and its controls.
  */
 @Component({
@@ -81,6 +81,11 @@ export class LiveScene {
     pickFormat: (id) => this.shownFormat.set(id),
     canRefresh: () => this.connected() && !this.live.loading(),
     refresh: () => this.refresh(),
+    order: {
+      key: ROLE_KEYS.liveOrder,
+      label: () => (this.live.order() === 'rating' ? 'Top rated' : 'Newest'),
+      next: () => this.live.order.update((order) => (order === 'rating' ? 'newest' : 'rating')),
+    },
     message: () => this.message(),
     rows: () => this.rows(),
     detailX: 880,
